@@ -10,23 +10,34 @@ namespace ShipbreakerVR
     // Bild/NeuerCutter: a model of one's own for the cutter, from cutter.obj and cutter.png in BepInEx\ShipbreakerVR-Modelle,
     // in the axes and size of SM_CuttingTool_02 (muzzle at +z). Without those files the game's model stays. The rail,
     // the barrel and the beam stay where the game has them; the file's model is placed to meet them. The game's maps
-    // for glow and heat follow its own model's UVs, so they go black here.
+    // follow its own model's UVs: cutter-bc02.png, cutter-bc03.png, cutter-em.png and cutter-heat.png are those maps
+    // for the new UVs. Without them both base colors use cutter.png, and glow and heat go black.
     internal static class VrCutterModel
     {
         private const string MeshPrefix = "SM_CuttingTool_";
         private const string ModelFile = "cutter.obj";
         private const string TextureFile = "cutter.png";
+        private const string ColorFile = "cutter-bc02.png";
+        private const string WornFile = "cutter-bc03.png";
+        private const string GlowFile = "cutter-em.png";
+        private const string HeatFile = "cutter-heat.png";
         private const string BenchCutter = "PRF_HAB_CuttingTool";
 
-        // Of the material's shader graph (Shader Graphs/LynxBlendDamage 1): the two base colors, then glow and heat.
-        private static readonly string[] Colors = { "Texture2D_DA9BD997", "Texture2D_9D771D85", "_BaseColorMap", "_MainTex" };
-        private static readonly string[] Glows = { "Texture2D_9F333178", "Texture2D_AEE920C6", "Texture2D_D175FDC5", "_EmissiveColorMap" };
+        // Of the material's shader graph (Shader Graphs/LynxBlendDamage 1), holding T_CuttingTool_BC_02, _BC_03, _EM_02 and _HeatMap.
+        private static readonly string[] Colors = { "Texture2D_DA9BD997", "_BaseColorMap", "_MainTex" };
+        private const string Worn = "Texture2D_9D771D85";
+        private static readonly string[] Glows = { "Texture2D_9F333178", "Texture2D_AEE920C6", "_EmissiveColorMap" };
+        private const string Heat = "Texture2D_D175FDC5";
 
         private static readonly Dictionary<MeshFilter, (Mesh Mesh, Renderer Renderer, Material Material)> replaced =
             new Dictionary<MeshFilter, (Mesh, Renderer, Material)>();
         private static readonly List<Material> materials = new List<Material>();
         private static Mesh mesh;
-        private static Texture2D texture;
+        private static readonly List<Texture2D> textures = new List<Texture2D>();
+        private static Texture2D color;
+        private static Texture2D worn;
+        private static Texture2D glow;
+        private static Texture2D heat;
         private static bool failed;
         private static Renderer bench;
         private static GameObject benchModel;
@@ -91,14 +102,30 @@ namespace ShipbreakerVR
         private static Material Dressed(Material original)
         {
             var material = new Material(original);
-            foreach (var color in Colors)
-                if (material.HasProperty(color)) material.SetTexture(color, texture);
-            foreach (var glow in Glows)
-                if (material.HasProperty(glow)) material.SetTexture(glow, Texture2D.blackTexture);
+            foreach (var name in Colors) Set(material, name, color);
+            Set(material, Worn, worn);
+            foreach (var name in Glows) Set(material, name, glow);
+            Set(material, Heat, heat);
             if (material.HasProperty("_NormalMap")) material.SetTexture("_NormalMap", Texture2D.normalTexture);
             if (material.HasProperty("_MaskMap")) material.SetTexture("_MaskMap", Texture2D.linearGrayTexture);
             materials.Add(material);
             return material;
+        }
+
+        private static void Set(Material material, string name, Texture2D map)
+        {
+            if (material.HasProperty(name)) material.SetTexture(name, map);
+        }
+
+        private static Texture2D Picture(string file, bool linear = false)
+        {
+            var path = Path.Combine(Folder, file);
+            if (!File.Exists(path)) return null;
+            var image = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
+            if (!image.LoadImage(File.ReadAllBytes(path))) throw new InvalidDataException($"cannot read {path}");
+            image.hideFlags = HideFlags.HideAndDontSave;
+            textures.Add(image);
+            return image;
         }
 
         private static bool Load()
@@ -107,17 +134,16 @@ namespace ShipbreakerVR
             try
             {
                 var model = Path.Combine(Folder, ModelFile);
-                var picture = Path.Combine(Folder, TextureFile);
-                if (!File.Exists(model) || !File.Exists(picture))
+                color = File.Exists(model) ? Picture(ColorFile) ?? Picture(TextureFile) : null;
+                if (color == null)
                 {
                     failed = true;
                     Plugin.Log.LogInfo($"Cutter model: nothing in {Folder}, the game's model stays");
                     return false;
                 }
-                var image = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-                if (!image.LoadImage(File.ReadAllBytes(picture))) throw new InvalidDataException($"cannot read {picture}");
-                image.hideFlags = HideFlags.HideAndDontSave;
-                texture = image;
+                worn = Picture(WornFile) ?? color;
+                glow = Picture(GlowFile) ?? Texture2D.blackTexture;
+                heat = Picture(HeatFile, true) ?? Texture2D.blackTexture;
                 var data = ObjModel.Parse(File.ReadAllLines(model));
                 mesh = new Mesh { name = "Cutter model", hideFlags = HideFlags.HideAndDontSave };
                 mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -156,9 +182,10 @@ namespace ShipbreakerVR
         {
             Restore();
             if (mesh != null) UnityEngine.Object.Destroy(mesh);
-            if (texture != null) UnityEngine.Object.Destroy(texture);
+            foreach (var image in textures)
+                if (image != null) UnityEngine.Object.Destroy(image);
+            textures.Clear();
             mesh = null;
-            texture = null;
         }
     }
 
