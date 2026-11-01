@@ -16,10 +16,11 @@ namespace ShipbreakerVR
         private const string MeshPrefix = "SM_CuttingTool_";
         private const string ModelFile = "cutter.obj";
         private const string TextureFile = "cutter.png";
+        private const string BenchCutter = "PRF_HAB_CuttingTool";
 
         // Of the material's shader graph (Shader Graphs/LynxBlendDamage 1): the two base colors, then glow and heat.
-        private static readonly string[] Colors = { "Texture2D_DA9BD997", "Texture2D_9D771D85" };
-        private static readonly string[] Glows = { "Texture2D_9F333178", "Texture2D_AEE920C6", "Texture2D_D175FDC5" };
+        private static readonly string[] Colors = { "Texture2D_DA9BD997", "Texture2D_9D771D85", "_BaseColorMap", "_MainTex" };
+        private static readonly string[] Glows = { "Texture2D_9F333178", "Texture2D_AEE920C6", "Texture2D_D175FDC5", "_EmissiveColorMap" };
 
         private static readonly Dictionary<MeshFilter, (Mesh Mesh, Renderer Renderer, Material Material)> replaced =
             new Dictionary<MeshFilter, (Mesh, Renderer, Material)>();
@@ -27,6 +28,8 @@ namespace ShipbreakerVR
         private static Mesh mesh;
         private static Texture2D texture;
         private static bool failed;
+        private static Renderer bench;
+        private static GameObject benchModel;
 
         private static string Folder => Path.Combine(Paths.BepInExRootPath, "ShipbreakerVR-Modelle");
 
@@ -47,11 +50,53 @@ namespace ShipbreakerVR
             }
         }
 
+        // The cutter on the Hab's workbench. It may be part of a static batch, so its mesh cannot be swapped: it is hidden, and
+        // the new model stands in its place as an object of its own. Runs every frame in the Hab.
+        public static void UpdateBench()
+        {
+            var shown = Wanted;
+            if (shown == (benchModel != null)) return;
+            if (!shown)
+            {
+                ClearBench();
+                return;
+            }
+            var room = VrHab.Room;
+            var cutter = room != null ? room.Find(BenchCutter) : null;
+            var renderer = cutter != null ? cutter.GetComponent<MeshRenderer>() : null;
+            if (renderer == null || !Load()) return;
+            var filter = renderer.GetComponent<MeshFilter>();
+            benchModel = new GameObject("Cutter model");
+            benchModel.layer = cutter.gameObject.layer;
+            benchModel.transform.SetParent(cutter, false);
+            benchModel.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var stand = benchModel.AddComponent<MeshRenderer>();
+            stand.sharedMaterial = Dressed(renderer.sharedMaterial);
+            stand.shadowCastingMode = renderer.shadowCastingMode;
+            stand.receiveShadows = renderer.receiveShadows;
+            stand.renderingLayerMask = renderer.renderingLayerMask;
+            renderer.enabled = false;
+            bench = renderer;
+            Plugin.Log.LogInfo($"Cutter model: on the workbench instead of '{(filter != null && filter.sharedMesh != null ? filter.sharedMesh.name : "-")}', material '{renderer.sharedMaterial.name}' with shader '{renderer.sharedMaterial.shader.name}', static batch {renderer.isPartOfStaticBatch}, its size {renderer.bounds.size}, new {stand.bounds.size}");
+        }
+
+        private static void ClearBench()
+        {
+            if (bench != null) bench.enabled = true;
+            bench = null;
+            if (benchModel != null) UnityEngine.Object.Destroy(benchModel);
+            benchModel = null;
+        }
+
         private static Material Dressed(Material original)
         {
             var material = new Material(original);
-            foreach (var color in Colors) material.SetTexture(color, texture);
-            foreach (var glow in Glows) material.SetTexture(glow, Texture2D.blackTexture);
+            foreach (var color in Colors)
+                if (material.HasProperty(color)) material.SetTexture(color, texture);
+            foreach (var glow in Glows)
+                if (material.HasProperty(glow)) material.SetTexture(glow, Texture2D.blackTexture);
+            if (material.HasProperty("_NormalMap")) material.SetTexture("_NormalMap", Texture2D.normalTexture);
+            if (material.HasProperty("_MaskMap")) material.SetTexture("_MaskMap", Texture2D.linearGrayTexture);
             materials.Add(material);
             return material;
         }
@@ -95,6 +140,7 @@ namespace ShipbreakerVR
         // The game's model goes back onto the filters (switched off, or on unload).
         public static void Restore()
         {
+            ClearBench();
             foreach (var entry in replaced)
             {
                 if (entry.Key != null) entry.Key.sharedMesh = entry.Value.Mesh;
