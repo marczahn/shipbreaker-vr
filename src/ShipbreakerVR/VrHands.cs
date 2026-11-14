@@ -1592,6 +1592,8 @@ namespace ShipbreakerVR
             var found = false;
             for (var i = 0; i < count; i++)
                 if (!WallHits[i].collider.transform.IsChildOf(body)) found = true;
+            // Local test tool: the probe shown in the edge view.
+            VrEdgeView.Probe(point - palm * probe, point + palm * probe, found);
             return found;
         }
 
@@ -1736,9 +1738,14 @@ namespace ShipbreakerVR
             wrist += arm.OffController;
             var aimed = aim * hold;
             var frame = Quaternion.LookRotation(aimed * Vector3.forward, aimed * Vector3.up);
+            // Local test tool: where the hand jumps against its controller.
+            VrHandJumpTrace.Begin(arm.Name, wrist, aimed);
             wrist = OutOfWalls(arm, wrist);
+            VrHandJumpTrace.Stage(arm.Name, VrHandJumpTrace.Walls, wrist, frame);
             Touch(arm, ref wrist, ref frame);
             Grip(arm, held, point, ref wrist, ref frame);
+            VrHandJumpTrace.Stage(arm.Name, VrHandJumpTrace.Grip, wrist, frame);
+            VrHandJumpTrace.End(arm.Name, vrHand.State.ToString(), arm.Pressed, arm.Press, arm.Folded, arm.Back, arm.GripBlend);
 
             var animated = arm.Wrist.rotation;
             var target = Vector3.Lerp(arm.Wrist.position, wrist, weight);
@@ -1993,11 +2000,13 @@ namespace ShipbreakerVR
                         blocked = WallHits[i].distance > 0f && WallHits[i].distance < reach - 0.005f && !WallHits[i].collider.transform.IsChildOf(body);
                     if (!blocked)
                     {
+                        VrHandJumpTrace.WallsWay(arm.Name, "slides");
                         if (slideLogs++ < 10) Plugin.Log.LogInfo($"Hands: {arm.Name} hand slides along '{wall.collider.name}', {Vector3.Distance(slid, wrist) * 100f:0.0} cm off the controller (along the arm it would be {(length - free) * 100f:0.0} cm)");
                         return slid;
                     }
                 }
             }
+            VrHandJumpTrace.WallsWay(arm.Name, "back along the arm");
             return shoulder + direction * free;
         }
 
@@ -2096,6 +2105,7 @@ namespace ShipbreakerVR
                 arm.Back = Mathf.Max(arm.Back, arm.BackShown - Time.unscaledDeltaTime * MostBack / RelaxTime);
                 arm.BackShown = arm.Back;
             }
+            VrHandJumpTrace.Stage(arm.Name, VrHandJumpTrace.Shape, wrist, frame);
             if (pressed && !arm.Pressed && pressLogs++ < 20) Plugin.Log.LogInfo($"Hands: {arm.Name} hand lies flat on a surface");
             if (arm.Folded > 0f && foldLogs++ < 20) Plugin.Log.LogInfo($"Hands: {arm.Name} hand folds over onto a surface, {arm.Folded * 100f:0}% of the way, fingers {arm.Back:0}° back");
             arm.Pressed = pressed;
@@ -2108,10 +2118,12 @@ namespace ShipbreakerVR
                 var off = Vector3.Dot(wrist - arm.FlatPoint, arm.FlatNormal);
                 wrist += arm.FlatNormal * ((PalmThickness * scale - off) * arm.Press);
             }
+            VrHandJumpTrace.Stage(arm.Name, VrHandJumpTrace.Flat, wrist, frame);
             if (empty && arm.Press < 1f) PalmOut(arm, ref wrist, frame, side);
             if (empty) wrist += arm.FingerPush;
             else arm.FingerPush = Vector3.zero;
             Ease(arm, fromWrist, fromFrame, ref wrist, ref frame, empty);
+            VrHandJumpTrace.Stage(arm.Name, VrHandJumpTrace.Palm, wrist, frame);
         }
 
         // Test (Raik, 2026-11-14: the hand still jumps where several faces meet): what Touch makes of the controller's hand
@@ -2185,6 +2197,7 @@ namespace ShipbreakerVR
                         point = hit.point;
                         normal = hit.normal;
                         chosen = hit.collider;
+                        VrHandJumpTrace.Touching(arm.Name, hit.collider, hit.normal);
                     }
                 }
             }
@@ -2262,6 +2275,7 @@ namespace ShipbreakerVR
                         normal += face.normal;
                         total += 1f;
                         rounded++;
+                        VrHandJumpTrace.Touching(arm.Name, face.collider, face.normal);
                         continue;
                     }
                     var found = PalmHits[nearest];
@@ -2271,6 +2285,7 @@ namespace ShipbreakerVR
                     point += found.point * weight;
                     normal += found.normal * weight;
                     total += weight;
+                    VrHandJumpTrace.Touching(arm.Name, found.collider, found.normal);
                 }
             if (total <= 0f || normal.sqrMagnitude < 1e-6f) return false;
             point /= total;

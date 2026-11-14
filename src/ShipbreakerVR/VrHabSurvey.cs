@@ -60,9 +60,31 @@ namespace ShipbreakerVR
                 text.AppendLine($"  {Box(room, renderer.bounds, floor)}{(renderer.enabled && renderer.gameObject.activeInHierarchy ? "" : " off")}{(filter != null && filter.sharedMesh != null && filter.sharedMesh.isReadable ? " readable" : "")} '{VrUtil.Path(renderer.transform)}'");
             }
 
+            DescribeWorld(text, room);
+
             var path = System.IO.Path.Combine(Paths.BepInExRootPath, "ShipbreakerVR-hab-survey.txt");
             File.WriteAllText(path, text.ToString());
             Plugin.Log.LogInfo($"Hab survey written to {path}");
+        }
+
+        // What lies outside the room and whether it can be turned: static batched renderers stay where they are.
+        private static void DescribeWorld(StringBuilder text, Transform room)
+        {
+            text.AppendLine($"Room rotation {room.rotation.eulerAngles}, up {room.up}, forward {room.forward}, at {room.position}");
+            text.AppendLine("Scene roots (renderers, of those static batched, lights, rigidbodies, path of the largest):");
+            for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++)
+            {
+                var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                if (!scene.isLoaded) continue;
+                text.AppendLine($"  Scene '{scene.name}':");
+                foreach (var root in scene.GetRootGameObjects())
+                {
+                    var renderers = root.GetComponentsInChildren<Renderer>(true);
+                    if (renderers.Length == 0) continue;
+                    var largest = renderers.OrderByDescending(r => r.bounds.size.sqrMagnitude).First();
+                    text.AppendLine($"    '{root.name}'{(root.activeSelf ? "" : " off")}: {renderers.Length}, {renderers.Count(r => r.isPartOfStaticBatch)} static, {root.GetComponentsInChildren<Light>(true).Length} lights, {root.GetComponentsInChildren<Rigidbody>(true).Length} bodies, at {root.transform.position}, rotation {root.transform.rotation.eulerAngles}, largest '{VrUtil.Path(largest.transform)}' {largest.bounds.size}");
+                }
+            }
         }
 
         private static string Place(Transform room, Vector3 world, float floor)

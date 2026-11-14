@@ -27,16 +27,25 @@ namespace ShipbreakerVR
             if (VrSettings.HeadHeight.Value != 0f || VrSettings.HeadSideways.Value != 0f) Log.LogInfo($"Head offset: {VrSettings.HeadHeight.Value:0} cm up, {VrSettings.HeadSideways.Value:0} cm right");
             VrSession.Start(reloaded);
             Application.quitting += OnQuitting;
+            Application.focusChanged += OnFocus;
         }
 
         private bool quitting;
 
-        private void OnQuitting() => quitting = true;
+        // The game can end right after losing the focus, with nothing else in the log.
+        private void OnQuitting()
+        {
+            quitting = true;
+            Log.LogInfo($"Game is quitting, focus {Application.isFocused}, VR {VrXr.IsRunning}");
+        }
+
+        private static void OnFocus(bool focused) => Log.LogInfo($"Window focus {(focused ? "back" : "lost")}, VR {VrXr.IsRunning}");
 
         // ScriptEngine destroys the plugin before loading the new build (VrSession.Unload).
         private void OnDestroy()
         {
             Application.quitting -= OnQuitting;
+            Application.focusChanged -= OnFocus;
             if (quitting) return;
             Log.LogInfo($"{Name} unloading");
             VrSession.Unload();

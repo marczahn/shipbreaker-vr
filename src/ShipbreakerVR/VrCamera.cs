@@ -66,6 +66,7 @@ namespace ShipbreakerVR
         public Vector3 WorldHeadOffset => Playspace * (Yaw(HeadRotation) * HeadOffset) * WorldScale;
 
         private float loggedScale = -1f;
+        private float loggedSeparation;
 
         public bool BodyFollowsHead => VrXr.IsRunning;
 
@@ -300,7 +301,6 @@ namespace ShipbreakerVR
         private void LogEyeSeparation()
         {
             var scale = WorldScale;
-            if (Mathf.Approximately(scale, loggedScale)) return;
             SubsystemManager.GetSubsystems(Displays);
             if (Displays.Count == 0) return;
             var display = Displays[0];
@@ -320,8 +320,11 @@ namespace ShipbreakerVR
                     // Before the first tracked frame both eyes sit at the same spot; wait for real poses.
                     var separation = Vector3.Distance(first.Value, eye);
                     if (separation < 0.001f) return;
+                    // Local test log: every change of the eyes' distance, not only with the setting.
+                    if (Mathf.Abs(separation - loggedSeparation) < 0.003f && Mathf.Approximately(scale, loggedScale)) return;
                     loggedScale = scale;
-                    Plugin.Log.LogInfo($"World scale {scale:0.00}: eye separation in the world {separation * 1000f:0} mm");
+                    loggedSeparation = separation;
+                    Plugin.Log.LogInfo($"World scale {scale:0.00}: eye separation in the world {separation * 1000f:0} mm, rig lossy scale {transform.parent.lossyScale.x:0.00}, camera lossy scale {transform.lossyScale.x:0.00}, parent '{(transform.parent.parent != null ? VrUtil.Path(transform.parent.parent) : "-")}', state {GameSession.CurrentGameState}");
                     return;
                 }
             }

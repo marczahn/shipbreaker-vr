@@ -9,8 +9,8 @@ namespace ShipbreakerVR
     // and no switch to take hold of, so it stays the one device used with A or X from where one looks, with its prompt,
     // as in the flat game (Raik, 2026-11-14): VrInteractHeld leaves the game's own pick for it, VrLeverPrompt its prompt.
     //
-    // Its housing collides as a convex mesh of its own ('SO_MasterJax_VendingMachineHousing2'): that
-    // mesh's lines follow the machine, but physics takes their convex hull, which fills its front in, so a hand
+    // Its housing collides as a convex mesh of its own ('SO_MasterJax_VendingMachineHousing2'): VrEdgeView draws that
+    // mesh's lines, which follow the machine, but physics takes their convex hull, which fills its front in, so a hand
     // stopped in the air before it. A static one is made not convex here the first time a hand comes near (VrHandShape),
     // so hands, rays and the body meet the machine as drawn. Only with a readable mesh; Unity cannot cook another.
     internal static class VrKiosk

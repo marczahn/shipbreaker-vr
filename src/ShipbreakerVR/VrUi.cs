@@ -65,6 +65,8 @@ namespace ShipbreakerVR
         private Quaternion visorRotation = Quaternion.identity;
         private bool visorFollowing;
         private bool visorPlaced;
+        // The visor settings last logged (height, distance, size).
+        private Vector3 visorLogged = new Vector3(float.NaN, 0f, 0f);
 
         // Pose and size of the quad in the world for the current frame.
         private Matrix4x4 screenMatrix;
@@ -298,6 +300,20 @@ namespace ShipbreakerVR
                 var rotation = head.parent.rotation * SteadyVisor(head.localRotation);
                 var height = VrSettings.HudHeight.Value * 0.01f * VrCamera.WorldScale;
                 screenMatrix = Matrix4x4.TRS(head.position + rotation * new Vector3(0, height, distance), rotation, new Vector3(h * aspect, h, 1f));
+                // Test (Raik, 2026-11-14: the visor height changed nothing he could see): where the visor sits, each time
+                // its settings change or gameplay starts.
+                var placed = new Vector3(VrSettings.HudHeight.Value, VrSettings.HudDistance.Value, VrSettings.HudScale.Value);
+                if (placed != visorLogged)
+                {
+                    visorLogged = placed;
+                    Vector3 center = screenMatrix.GetColumn(3);
+                    var gaze = head.rotation * Vector3.forward;
+                    var toCenter = center - head.position;
+                    var below = Vector3.SignedAngle(gaze, toCenter, head.rotation * Vector3.right);
+                    Plugin.Log.LogInfo($"Visor: height {VrSettings.HudHeight.Value:0} cm, distance {VrSettings.HudDistance.Value:0.0} m, size {VrSettings.HudScale.Value:0.00}: "
+                        + $"its middle {Vector3.Dot(toCenter, head.rotation * Vector3.up) * 100f / VrCamera.WorldScale:0.0} cm above the eyes, {below:0.0}° below the gaze, "
+                        + $"{toCenter.magnitude / VrCamera.WorldScale:0.00} m away, {h / VrCamera.WorldScale:0.00} m tall (world scale {VrCamera.WorldScale:0.00})");
+                }
                 return;
             }
 
@@ -407,6 +423,7 @@ namespace ShipbreakerVR
             if (look) cmd.DrawMesh(quad, glowMatrix, glowMaterial, 0, 0);
             cmd.DrawMesh(quad, screenMatrix, material, 0, 0);
             if (!menuMode) VrFlightGlobe.Draw(cmd, screenMatrix);
+            VrEdgeView.Draw(cmd);
             if (look)
             {
                 cmd.DrawMesh(quad, screenMatrix, shadeMaterial, 0, 0);
@@ -610,6 +627,7 @@ namespace ShipbreakerVR
             {
                 if (VrUi.Instance == null) return;
                 VrAim.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
+                VrToolShapeView.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
                 VrUi.Instance.Draw(ctx);
                 VrUi.Instance.DrawFade(ctx);
             }
