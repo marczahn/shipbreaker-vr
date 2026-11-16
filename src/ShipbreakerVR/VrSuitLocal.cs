@@ -59,6 +59,7 @@ namespace ShipbreakerVR
                 original.forceRenderingOff = true;
                 body.enabled = original.enabled;
                 if (helmet != null) helmet.enabled = original.enabled;
+                Mannequin.Update(original);
                 return;
             }
             if (Time.unscaledTime < nextSearch) return;
@@ -168,8 +169,78 @@ namespace ShipbreakerVR
             return t;
         }
 
+        // Local look from outside (Raik, 2026-11-16): a still copy of the suit with its helmet, standing in its bind pose
+        // beside the kiosk on the MasterJack ('PRF_Kiosk_MasterJack'), to see its shapes and textures. It stands 1.2 m to
+        // the side of the kiosk, seen from where the player is when it is placed, faces the player, its feet on the
+        // nearest thing a ray straight down finds there (the platform), else level with the kiosk's foot. Hung on the
+        // kiosk, so it moves with it.
+        private static class Mannequin
+        {
+            private const string KioskName = "PRF_Kiosk_MasterJack";
+            private const float Aside = 1.2f;
+            private static GameObject placed;
+            private static float nextTry;
+
+            public static void Update(SkinnedMeshRenderer found)
+            {
+                if (placed != null || Time.unscaledTime < nextTry) return;
+                nextTry = Time.unscaledTime + 2f;
+                var head = VrCamera.Instance != null && VrCamera.Instance.Camera != null ? VrCamera.Instance.Camera.transform : null;
+                if (head == null) return;
+                Transform kiosk = null;
+                foreach (var t in Object.FindObjectsOfType<Transform>())
+                    if (t.name.StartsWith(KioskName, System.StringComparison.Ordinal))
+                    {
+                        kiosk = t;
+                        break;
+                    }
+                if (kiosk == null) return;
+                var up = kiosk.up;
+                var toPlayer = Vector3.ProjectOnPlane(head.position - kiosk.position, up);
+                if (toPlayer.sqrMagnitude < 0.01f) toPlayer = Vector3.ProjectOnPlane(kiosk.forward, up);
+                toPlayer.Normalize();
+                var side = Vector3.Cross(up, toPlayer).normalized;
+                var feet = kiosk.position + side * Aside + toPlayer * 0.3f;
+                var floor = "nothing, level with the kiosk's foot";
+                var from = feet + up * 1.5f;
+                var nearest = float.MaxValue;
+                foreach (var hit in Physics.RaycastAll(from, -up, 4f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.distance >= nearest || hit.collider.GetComponentInParent<CharacterController>() != null) continue;
+                    nearest = hit.distance;
+                    feet = hit.point;
+                    floor = $"'{VrUtil.Path(hit.collider.transform)}'";
+                }
+                placed = new GameObject("ShipbreakerVR Local Suit Mannequin") { layer = kiosk.gameObject.layer };
+                // The suit's mesh space: y up, +z its front, its soles 5.5 cm below zero.
+                placed.transform.SetPositionAndRotation(feet + up * 0.055f, Quaternion.LookRotation(toPlayer, up));
+                placed.transform.SetParent(kiosk, true);
+                Part(placed.transform, bodyMesh, found);
+                if (helmetMesh != null) Part(placed.transform, helmetMesh, found);
+                Plugin.Log.LogInfo($"Local suit: mannequin beside '{VrUtil.Path(kiosk)}' (kiosk at {kiosk.position}, up {up}) at {feet}, feet on {floor}, facing the player");
+            }
+
+            private static void Part(Transform parent, Mesh mesh, SkinnedMeshRenderer found)
+            {
+                var go = new GameObject(mesh.name) { layer = parent.gameObject.layer };
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = Material(found);
+                renderer.renderingLayerMask = found.renderingLayerMask;
+            }
+
+            public static void Remove()
+            {
+                if (placed != null) Object.Destroy(placed);
+                placed = null;
+                nextTry = 0f;
+            }
+        }
+
         private static void Undress()
         {
+            Mannequin.Remove();
             if (original != null) original.forceRenderingOff = false;
             original = null;
             if (body != null) Object.Destroy(body.gameObject);
