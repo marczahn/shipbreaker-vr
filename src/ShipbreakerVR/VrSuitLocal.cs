@@ -68,6 +68,7 @@ namespace ShipbreakerVR
                 if (helmet != null) helmet.enabled = original.enabled;
                 if (visor != null) visor.enabled = original.enabled;
                 Mannequin.Update(original);
+                Backpack.Update(original, Mannequin.Root);
                 return;
             }
             if (Time.unscaledTime < nextSearch) return;
@@ -270,6 +271,7 @@ namespace ShipbreakerVR
             private const string KioskName = "PRF_Kiosk_MasterJack";
             private const float Aside = 1.2f;
             private static GameObject placed;
+            public static Transform Root => placed != null ? placed.transform : null;
             private static float nextTry;
             private static HDAdditionalReflectionData probe;
             private static float probeAgainAt;
@@ -431,8 +433,136 @@ namespace ShipbreakerVR
             }
         }
 
+        // The standard suit's backpack (Raik, 2026-11-16), the one on the suit in the Hab: its mesh and materials taken
+        // from the game's prefab at run time (Addressables, the catalog has it on its own), never from a file of ours.
+        // It hangs on the chest bone (rig_spine3) as on the Hab's suit: its centre 1.31 m up in the suit's mesh space
+        // (the Hab's 1.34 m above the floor, our soles 5.5 cm below zero, the suit a little taller), its front 3 cm into
+        // the suit's back, which is measured on the suit itself (the rearmost point within 12 cm of the middle, 25 cm
+        // above and below the centre). On the player and on the mannequin.
+        private static class Backpack
+        {
+            private const string Key = "Assets/Content/Art/Structures/Kitbash/Hab/Models/PRF_Shipbreaker_BodysuitMesh_Backpack.prefab";
+            private const string BoneName = "rig_spine3";
+            private const float CentreHeight = 1.31f;
+            private const float IntoBack = 0.03f;
+
+            private static UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<GameObject> handle;
+            private static bool asked;
+            private static bool failed;
+            private static Mesh mesh;
+            private static Material[] materials;
+            private static Vector3 place;
+            private static GameObject onPlayer;
+            private static GameObject onMannequin;
+
+            public static void Update(SkinnedMeshRenderer found, Transform mannequin)
+            {
+                if (failed) return;
+                if (mesh == null && !Ready()) return;
+                if (onPlayer == null) onPlayer = OnPlayer(found);
+                if (mannequin != null && onMannequin == null)
+                    onMannequin = Make(mannequin, Matrix4x4.Translate(place), found, "mannequin");
+            }
+
+            private static bool Ready()
+            {
+                if (!asked)
+                {
+                    asked = true;
+                    try { handle = LoadByPath(Key); }
+                    catch (System.Exception e) { return Fail($"not loaded ({e.Message})"); }
+                }
+                if (!handle.IsValid()) return Fail("has no load");
+                if (!handle.IsDone) return false;
+                if (handle.Status != UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Succeeded || handle.Result == null)
+                    return Fail($"did not load ({handle.Status}{(handle.OperationException != null ? ": " + handle.OperationException.Message : "")})");
+                var filter = handle.Result.GetComponentInChildren<MeshFilter>(true);
+                var renderer = filter != null ? filter.GetComponent<MeshRenderer>() : null;
+                if (filter == null || filter.sharedMesh == null || renderer == null) return Fail("has no mesh");
+                mesh = filter.sharedMesh;
+                materials = renderer.sharedMaterials;
+                var back = 0f;
+                var any = false;
+                foreach (var v in bodyMesh.vertices)
+                    if (Mathf.Abs(v.x) < 0.12f && Mathf.Abs(v.y - CentreHeight) < 0.25f && (!any || v.z < back))
+                    {
+                        back = v.z;
+                        any = true;
+                    }
+                if (!any) back = -0.2f;
+                place = new Vector3(0f, CentreHeight, back + IntoBack - mesh.bounds.extents.z) - mesh.bounds.center;
+                Plugin.Log.LogInfo($"Local suit: backpack '{mesh.name}' ({mesh.bounds.size}, materials {string.Join(", ", System.Array.ConvertAll(materials, m => m != null ? m.name + " (" + m.shader.name + ")" : "-"))}), the suit's back at z {back:0.000}, placed at {place}");
+                return true;
+            }
+
+            private static bool Fail(string why)
+            {
+                failed = true;
+                Plugin.Log.LogWarning($"Local suit: the backpack {why}");
+                return false;
+            }
+
+            private static GameObject OnPlayer(SkinnedMeshRenderer found)
+            {
+                var bones = found.bones;
+                var binds = found.sharedMesh.bindposes;
+                for (var i = 0; i < bones.Length && i < binds.Length; i++)
+                    if (bones[i] != null && bones[i].name == BoneName)
+                        // the bind pose turns the mesh space into the bone's
+                        return Make(bones[i], binds[i] * Matrix4x4.Translate(place), found, "player");
+                Fail($"finds no bone '{BoneName}'");
+                return null;
+            }
+
+            private static GameObject Make(Transform parent, Matrix4x4 local, SkinnedMeshRenderer found, string who)
+            {
+                var go = new GameObject("ShipbreakerVR Local Suit Backpack") { layer = parent.gameObject.layer };
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = local.GetColumn(3);
+                go.transform.localRotation = local.rotation;
+                go.transform.localScale = local.lossyScale;
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = materials;
+                renderer.renderingLayerMask = found.renderingLayerMask;
+                Plugin.Log.LogInfo($"Local suit: backpack on the {who} ('{VrUtil.Path(parent)}')");
+                return go;
+            }
+
+            // The catalog keeps its assets under keys of their own, not their paths (as the radio found).
+            private static UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<GameObject> LoadByPath(string path)
+            {
+                foreach (var locator in UnityEngine.AddressableAssets.Addressables.ResourceLocators)
+                    foreach (var key in locator.Keys)
+                    {
+                        if (!locator.Locate(key, typeof(GameObject), out var locations)) continue;
+                        foreach (var location in locations)
+                            if (location.InternalId == path) return UnityEngine.AddressableAssets.Addressables.LoadAssetAsync<GameObject>(location);
+                    }
+                throw new System.Exception("not in the catalog");
+            }
+
+            public static void Remove()
+            {
+                if (onPlayer != null) Object.Destroy(onPlayer);
+                if (onMannequin != null) Object.Destroy(onMannequin);
+                onPlayer = onMannequin = null;
+            }
+
+            public static void Release()
+            {
+                Remove();
+                if (handle.IsValid()) UnityEngine.AddressableAssets.Addressables.Release(handle);
+                handle = default;
+                mesh = null;
+                materials = null;
+                asked = failed = false;
+            }
+        }
+
         private static void Undress()
         {
+            Backpack.Remove();
             Mannequin.Remove();
             if (original != null) original.forceRenderingOff = false;
             original = null;
@@ -522,6 +652,7 @@ namespace ShipbreakerVR
         private static void Release()
         {
             Undress();
+            Backpack.Release();
             foreach (var o in new Object[] { bodyMesh, helmetMesh, visorMesh, material, visorMaterial, colour, normal, mask })
                 if (o != null) Object.Destroy(o);
             bodyMesh = helmetMesh = visorMesh = null;
