@@ -108,7 +108,154 @@ namespace ShipbreakerVR
             }
             found.forceRenderingOff = true;
             original = found;
-            Plugin.Log.LogInfo($"Local suit: dressed '{VrUtil.Path(found.transform)}' (enabled {found.enabled}, layer {found.gameObject.layer})");
+            var join = ArmJoin.Join(found);
+            Plugin.Log.LogInfo($"Local suit: dressed '{VrUtil.Path(found.transform)}' (enabled {found.enabled}, layer {found.gameObject.layer}); arms {join}");
+        }
+
+        // The game's arms (geo_arms) joined to the suit at its shoulder openings (Raik, 2026-11-16: the openings of arms
+        // and suit were apart; the arm's ring should sit on the suit's opening, fixed there, and the arm stay free). The
+        // arms and the body share their bones; the suit hangs at its shoulders on the collarbones only (see Build), and
+        // the arm's top, from the opening inwards, hangs on the collarbone too: it stays on the opening while the arm
+        // turns. Over the first Transition outwards it goes over smoothly into the arm's own weights, so that part of
+        // the sleeve stretches and bends with the arm. The opening: the suit's outermost points beside the shoulder
+        // joint (within 15 cm of it up and down, front and back), its plane across the arm. The arm's mesh is the
+        // game's, read at run time (it is readable); a copy gets the new weights and two more bones, the collarbones,
+        // after its own, so the hands' bone indices stay as they were. Put back as it was when the suit goes.
+        private static class ArmJoin
+        {
+            private const float Transition = 0.10f;
+            private const float Near = 0.15f;
+            private const float Rim = 0.04f;
+
+            private static SkinnedMeshRenderer arms;
+            private static Mesh originalMesh;
+            private static Transform[] originalBones;
+            private static Mesh joined;
+
+            public static string Join(SkinnedMeshRenderer found)
+            {
+                if (arms != null) return "already joined";
+                SkinnedMeshRenderer source = null;
+                if (found.transform.parent != null)
+                    foreach (var r in found.transform.parent.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                        if (r.name == "geo_arms" && r.sharedMesh != null)
+                        {
+                            source = r;
+                            break;
+                        }
+                if (source == null) return "not joined: no geo_arms";
+                var mesh = source.sharedMesh;
+                if (!mesh.isReadable) return $"not joined: '{mesh.name}' is not readable";
+                var armBones = source.bones;
+                var binds = mesh.bindposes;
+                if (armBones.Length != binds.Length) return $"not joined: {armBones.Length} bones, {binds.Length} bind poses";
+                var bodyBones = found.bones;
+                var bodyBinds = found.sharedMesh.bindposes;
+                int Body(string name)
+                {
+                    for (var i = 0; i < bodyBones.Length && i < bodyBinds.Length; i++)
+                        if (bodyBones[i] != null && bodyBones[i].name == name) return i;
+                    return -1;
+                }
+                var bones = new List<Transform>(armBones);
+                var poses = new List<Matrix4x4>(binds);
+                var vertices = mesh.vertices;
+                var weights = mesh.boneWeights;
+                var suit = bodyMesh.vertices;
+                var report = new List<string>();
+                foreach (var (side, sign) in new[] { ("left", -1f), ("right", 1f) })
+                {
+                    int collar = Body($"rig_{side}_collarbone"), shoulder = Body($"rig_{side}_shoulder");
+                    if (collar < 0 || shoulder < 0)
+                    {
+                        report.Add($"{side} without collarbone or shoulder");
+                        continue;
+                    }
+                    Vector3 joint = bodyBinds[shoulder].inverse.GetColumn(3);
+                    var outer = float.MinValue;
+                    foreach (var v in suit)
+                        if (Mathf.Abs(v.y - joint.y) < Near && Mathf.Abs(v.z - joint.z) < Near) outer = Mathf.Max(outer, sign * v.x);
+                    if (outer == float.MinValue)
+                    {
+                        report.Add($"{side} finds no opening");
+                        continue;
+                    }
+                    var centre = Vector3.zero;
+                    var count = 0;
+                    foreach (var v in suit)
+                        if (Mathf.Abs(v.y - joint.y) < Near && Mathf.Abs(v.z - joint.z) < Near && sign * v.x > outer - Rim)
+                        {
+                            centre += v;
+                            count++;
+                        }
+                    centre /= count;
+                    var radius = 0f;
+                    foreach (var v in suit)
+                        if (Mathf.Abs(v.y - joint.y) < Near && Mathf.Abs(v.z - joint.z) < Near && sign * v.x > outer - Rim)
+                            radius += new Vector2(v.y - centre.y, v.z - centre.z).magnitude / count;
+                    var plane = sign * centre.x;
+                    var index = bones.Count;
+                    bones.Add(bodyBones[collar]);
+                    poses.Add(bodyBinds[collar]);
+                    int fixedOn = 0, blended = 0;
+                    for (var i = 0; i < vertices.Length; i++)
+                    {
+                        if (sign * vertices[i].x <= 0f) continue;
+                        var d = sign * vertices[i].x - plane;
+                        var b = d <= 0f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, d / Transition);
+                        if (b <= 0.001f) continue;
+                        weights[i] = Blend(weights[i], index, b);
+                        if (b >= 0.999f) fixedOn++;
+                        else blended++;
+                    }
+                    report.Add($"{side} opening at {centre} (radius {radius:0.000}, plane {plane:0.000}), {fixedOn} vertices fixed on the collarbone, {blended} going over within {Transition} m");
+                }
+                joined = Object.Instantiate(mesh);
+                joined.name = mesh.name + " (ShipbreakerVR joined to the suit)";
+                joined.hideFlags = HideFlags.HideAndDontSave;
+                joined.boneWeights = weights;
+                joined.bindposes = poses.ToArray();
+                arms = source;
+                originalMesh = mesh;
+                originalBones = armBones;
+                source.sharedMesh = joined;
+                source.bones = bones.ToArray();
+                return string.Join("; ", report);
+            }
+
+            // A share b of the vertex on the extra bone, the rest on its own bones; the four largest kept.
+            private static BoneWeight Blend(BoneWeight w, int extra, float b)
+            {
+                var pairs = new List<(int, float)>
+                {
+                    (w.boneIndex0, w.weight0 * (1f - b)), (w.boneIndex1, w.weight1 * (1f - b)),
+                    (w.boneIndex2, w.weight2 * (1f - b)), (w.boneIndex3, w.weight3 * (1f - b)), (extra, b),
+                };
+                pairs.Sort((x, y) => y.Item2.CompareTo(x.Item2));
+                var sum = pairs[0].Item2 + pairs[1].Item2 + pairs[2].Item2 + pairs[3].Item2;
+                if (sum <= 0f) sum = 1f;
+                return new BoneWeight
+                {
+                    boneIndex0 = pairs[0].Item1, weight0 = pairs[0].Item2 / sum,
+                    boneIndex1 = pairs[1].Item1, weight1 = pairs[1].Item2 / sum,
+                    boneIndex2 = pairs[2].Item1, weight2 = pairs[2].Item2 / sum,
+                    boneIndex3 = pairs[3].Item1, weight3 = pairs[3].Item2 / sum,
+                };
+            }
+
+            public static void Unjoin()
+            {
+                if (arms != null)
+                {
+                    arms.sharedMesh = originalMesh;
+                    arms.bones = originalBones;
+                }
+                if (joined != null) Object.Destroy(joined);
+                arms = null;
+                originalMesh = null;
+                originalBones = null;
+                joined = null;
+            }
         }
 
         private static SkinnedMeshRenderer Part(SkinnedMeshRenderer found, string name, Mesh mesh, Material look)
@@ -392,7 +539,9 @@ namespace ShipbreakerVR
                 {
                     var name = bones[i] != null ? bones[i].name : "bone " + i;
                     var m = binds[i].inverse;
-                    if (name.Contains("_left_")) m = left * m;
+                    // the arm's bones turn, the collarbones the arms are joined to stay (ArmJoin)
+                    if (name.Contains("collarbone")) { }
+                    else if (name.Contains("_left_")) m = left * m;
                     else if (name.Contains("_right_")) m = right * m;
                     var bone = new GameObject(name).transform;
                     bone.SetParent(root.transform, false);
@@ -445,6 +594,10 @@ namespace ShipbreakerVR
             private const string BoneName = "rig_spine3";
             private const float CentreHeight = 1.31f;
             private const float IntoBack = 0.03f;
+            // The mesh's side that lies on the back faces its -z (Raik's test 2026-11-16: it hung the wrong way round),
+            // so it is turned half round about the vertical.
+            private static readonly Quaternion Turn = Quaternion.Euler(0f, 180f, 0f);
+            private static Matrix4x4 Placement => Matrix4x4.TRS(place, Turn, Vector3.one);
 
             private static UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<GameObject> handle;
             private static bool asked;
@@ -461,7 +614,7 @@ namespace ShipbreakerVR
                 if (mesh == null && !Ready()) return;
                 if (onPlayer == null) onPlayer = OnPlayer(found);
                 if (mannequin != null && onMannequin == null)
-                    onMannequin = Make(mannequin, Matrix4x4.Translate(place), found, "mannequin");
+                    onMannequin = Make(mannequin, Placement, found, "mannequin");
             }
 
             private static bool Ready()
@@ -490,7 +643,7 @@ namespace ShipbreakerVR
                         any = true;
                     }
                 if (!any) back = -0.2f;
-                place = new Vector3(0f, CentreHeight, back + IntoBack - mesh.bounds.extents.z) - mesh.bounds.center;
+                place = new Vector3(0f, CentreHeight, back + IntoBack - mesh.bounds.extents.z) - Turn * mesh.bounds.center;
                 Plugin.Log.LogInfo($"Local suit: backpack '{mesh.name}' ({mesh.bounds.size}, materials {string.Join(", ", System.Array.ConvertAll(materials, m => m != null ? m.name + " (" + m.shader.name + ")" : "-"))}), the suit's back at z {back:0.000}, placed at {place}");
                 return true;
             }
@@ -509,7 +662,7 @@ namespace ShipbreakerVR
                 for (var i = 0; i < bones.Length && i < binds.Length; i++)
                     if (bones[i] != null && bones[i].name == BoneName)
                         // the bind pose turns the mesh space into the bone's
-                        return Make(bones[i], binds[i] * Matrix4x4.Translate(place), found, "player");
+                        return Make(bones[i], binds[i] * Placement, found, "player");
                 Fail($"finds no bone '{BoneName}'");
                 return null;
             }
@@ -564,6 +717,7 @@ namespace ShipbreakerVR
         {
             Backpack.Remove();
             Mannequin.Remove();
+            ArmJoin.Unjoin();
             if (original != null) original.forceRenderingOff = false;
             original = null;
             if (body != null) Object.Destroy(body.gameObject);
@@ -580,6 +734,33 @@ namespace ShipbreakerVR
                 if (bones[i] != null) names[bones[i].name] = i;
             var bindposes = target.sharedMesh.bindposes;
             bodyMesh = Read(Path.Combine(Folder, "Anzug-Koerper.suit"), names, bindposes);
+            // The suit has no arms: what it carried over from geo_suit's arm bones (shoulder, twist, elbow) goes to the
+            // collarbone of its side, so its shoulder openings stay put while the arms turn (ArmJoin).
+            var toCollar = new Dictionary<int, int>();
+            foreach (var side in new[] { "left", "right" })
+                if (names.TryGetValue($"rig_{side}_collarbone", out var collar))
+                    foreach (var bone in names)
+                        if (bone.Key.StartsWith($"rig_{side}_") && (bone.Key.Contains("shoulder") || bone.Key.Contains("elbow")))
+                            toCollar[bone.Value] = collar;
+            var bodyWeights = bodyMesh.boneWeights;
+            var remapped = 0;
+            int Collar(int b)
+            {
+                if (!toCollar.TryGetValue(b, out var c)) return b;
+                remapped++;
+                return c;
+            }
+            for (var i = 0; i < bodyWeights.Length; i++)
+            {
+                var w = bodyWeights[i];
+                w.boneIndex0 = Collar(w.boneIndex0);
+                w.boneIndex1 = Collar(w.boneIndex1);
+                w.boneIndex2 = Collar(w.boneIndex2);
+                w.boneIndex3 = Collar(w.boneIndex3);
+                bodyWeights[i] = w;
+            }
+            bodyMesh.boneWeights = bodyWeights;
+            Plugin.Log.LogInfo($"Local suit: {remapped} arm-bone weights of the body moved to the collarbones");
             var helmetFile = Path.Combine(Folder, "Anzug-Helm.suit");
             if (File.Exists(helmetFile)) helmetMesh = Read(helmetFile, names, bindposes);
             var visorFile = Path.Combine(Folder, "Anzug-Visier.suit");
