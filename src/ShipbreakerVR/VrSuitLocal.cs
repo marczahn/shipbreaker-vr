@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using BepInEx;
 using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace ShipbreakerVR
 {
@@ -11,9 +12,11 @@ namespace ShipbreakerVR
     //
     // Read from BepInEx\ShipbreakerVR-suit-local; without the files nothing happens:
     //   Anzug-Koerper.suit, Anzug-Helm.suit  fitted onto the game's body (geo_suit) in Blender: knees, crotch and
-    //                                        shoulders at its heights, its skin weights carried over, in its mesh space
-    //   Anzug-Farbe.png, Anzug-Normal.png    colour (the visor red-gold, the gaps between the islands filled) and normal map
-    //   Anzug-Maske.png, Anzug-Stoff.png     mask map (metal, fabric, smoothness) and the tiling fabric, see Material
+    //   Anzug-Visier.suit                    shoulders at its heights, its skin weights carried over, in its mesh space;
+    //                                        the visor apart from the helmet's shell, for its own polished material
+    //   Anzug-Farbe.png, Anzug-Normal.png    colour (the gaps between the islands filled) and normal map (4096, the
+    //                                        ripstop fabric baked in on the cloth)
+    //   Anzug-Maske.png                      mask map (metal, occlusion, smoothness), see Material
     // The body draws instead of geo_suit's visible part (geo_suit stays and only stops drawing, so the game keeps
     // switching it as before and the suit follows). The helmet hangs on the head bone and, for the player wearing it,
     // only casts its shadow (the camera sits inside it); in multiplayer others would see it follow the head.
@@ -28,14 +31,16 @@ namespace ShipbreakerVR
         private static bool checkedFiles;
         private static Mesh bodyMesh;
         private static Mesh helmetMesh;
+        private static Mesh visorMesh;
         private static Texture2D colour;
         private static Texture2D normal;
         private static Texture2D mask;
-        private static Texture2D detail;
         private static Material material;
+        private static Material visorMaterial;
         private static SkinnedMeshRenderer original;
         private static SkinnedMeshRenderer body;
         private static SkinnedMeshRenderer helmet;
+        private static SkinnedMeshRenderer visor;
         private static float nextSearch;
 
         public static void Update()
@@ -61,6 +66,7 @@ namespace ShipbreakerVR
                 original.forceRenderingOff = true;
                 body.enabled = original.enabled;
                 if (helmet != null) helmet.enabled = original.enabled;
+                if (visor != null) visor.enabled = original.enabled;
                 Mannequin.Update(original);
                 return;
             }
@@ -87,19 +93,24 @@ namespace ShipbreakerVR
         private static void Dress(SkinnedMeshRenderer found)
         {
             Undress();
-            body = Part(found, "ShipbreakerVR Local Suit", bodyMesh);
+            body = Part(found, "ShipbreakerVR Local Suit", bodyMesh, Material(found));
             body.shadowCastingMode = found.shadowCastingMode;
             if (helmetMesh != null)
             {
-                helmet = Part(found, "ShipbreakerVR Local Suit Helmet", helmetMesh);
+                helmet = Part(found, "ShipbreakerVR Local Suit Helmet", helmetMesh, Material(found));
                 helmet.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            }
+            if (visorMesh != null)
+            {
+                visor = Part(found, "ShipbreakerVR Local Suit Visor", visorMesh, VisorMaterial(found));
+                visor.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
             }
             found.forceRenderingOff = true;
             original = found;
             Plugin.Log.LogInfo($"Local suit: dressed '{VrUtil.Path(found.transform)}' (enabled {found.enabled}, layer {found.gameObject.layer})");
         }
 
-        private static SkinnedMeshRenderer Part(SkinnedMeshRenderer found, string name, Mesh mesh)
+        private static SkinnedMeshRenderer Part(SkinnedMeshRenderer found, string name, Mesh mesh, Material look)
         {
             var go = new GameObject(name) { layer = found.gameObject.layer };
             go.transform.SetParent(found.transform.parent, false);
@@ -110,74 +121,91 @@ namespace ShipbreakerVR
             renderer.sharedMesh = mesh;
             renderer.bones = found.bones;
             renderer.rootBone = found.rootBone;
-            renderer.sharedMaterial = Material(found);
+            renderer.sharedMaterial = look;
             renderer.renderingLayerMask = found.renderingLayerMask;
             renderer.updateWhenOffscreen = true;
             renderer.enabled = found.enabled;
             return renderer;
         }
 
-        // How often the fabric (Anzug-Stoff.png, about 4 cm of ripstop) repeats across the texture: one unit of the
-        // atlas covers about 2.2 m of the suit.
-        private const float FabricTiling = 55f;
-
         // The keywords a template may have: plain opaque HDRP/Lit with maps on the first UV set, nothing else.
         private static readonly HashSet<string> Allowed = new HashSet<string>
         {
-            "_NORMALMAP", "_NORMALMAP_TANGENT_SPACE", "_MASKMAP", "_DETAIL_MAP", "_DISABLE_SSR", "_DISABLE_SSR_TRANSPARENT",
+            "_NORMALMAP", "_NORMALMAP_TANGENT_SPACE", "_MASKMAP", "_DISABLE_SSR", "_DISABLE_SSR_TRANSPARENT",
             "_DISABLE_DECALS", "_EMISSIVE_COLOR_MAP",
         };
 
         // The suit's material (Raik, 2026-11-16: textures blurred, belts melted into the cloth). The body's own material
-        // (M_PlayerSuit001) has no normal, mask or detail map, so its shader variant ignores them: the suit takes a copy
-        // of a loaded HDRP/Lit material that uses normal and mask map, with a detail map if one does, so that variant is
-        // in the game, and puts its own maps in: colour, normal, mask (metal, occlusion, fabric, smoothness; the visor
-        // polished) and the tiling fabric as detail. Without such a material the body's own one, its keywords switched
-        // on. The maps are not compressed and filtered sharply at a slant.
+        // (M_PlayerSuit001) has no normal or mask map, so its shader variant ignores them: the suit takes a copy of a
+        // loaded HDRP/Lit material that uses normal and mask map, so that variant is in the game, and puts its own maps
+        // in: colour, normal (the fabric baked in) and mask (metal, occlusion, smoothness). No material of the game uses
+        // a detail map with HDRP/Lit (all bundles searched 2026-11-16), so that variant is not in the build and the fabric
+        // went into the normal map. Without such a material the body's own one, its keywords switched on. The maps are
+        // not compressed and filtered sharply at a slant.
         private static Material Material(SkinnedMeshRenderer found)
         {
             if (material != null) return material;
             colour = Image("Anzug-Farbe.png", false);
             normal = Image("Anzug-Normal.png", true);
             mask = Image("Anzug-Maske.png", true);
-            detail = Image("Anzug-Stoff.png", true);
             var template = Template(out var candidates);
             var own = template == null;
             if (own) template = found.sharedMaterial;
             material = new Material(template) { name = "ShipbreakerVR local suit", hideFlags = HideFlags.HideAndDontSave };
             if (own)
-                foreach (var keyword in new[] { "_NORMALMAP", "_NORMALMAP_TANGENT_SPACE", "_MASKMAP", "_DETAIL_MAP" })
+                foreach (var keyword in new[] { "_NORMALMAP", "_NORMALMAP_TANGENT_SPACE", "_MASKMAP" })
                     material.EnableKeyword(keyword);
-            var hasDetail = material.IsKeywordEnabled("_DETAIL_MAP");
             Set(material, "_BaseColorMap", colour);
             Set(material, "_NormalMap", normal);
             Set(material, "_MaskMap", mask);
-            Set(material, "_DetailMap", hasDetail ? detail : null);
             if (material.HasProperty("_BaseColorMap"))
             {
                 material.SetTextureScale("_BaseColorMap", Vector2.one);
                 material.SetTextureOffset("_BaseColorMap", Vector2.zero);
             }
-            if (material.HasProperty("_DetailMap")) material.SetTextureScale("_DetailMap", Vector2.one * FabricTiling);
             foreach (var value in new[]
             {
                 ("_NormalScale", 1f), ("_MetallicRemapMin", 0f), ("_MetallicRemapMax", 1f), ("_SmoothnessRemapMin", 0f),
                 ("_SmoothnessRemapMax", 1f), ("_AORemapMin", 0f), ("_AORemapMax", 1f), ("_Metallic", 0f), ("_Smoothness", 0.5f),
-                ("_DetailAlbedoScale", 1f), ("_DetailNormalScale", 1f), ("_DetailSmoothnessScale", 1f), ("_UVBase", 0f),
-                ("_UVDetail", 0f), ("_LinkDetailsWithBase", 1f), ("_EmissiveIntensity", 0f),
+                ("_UVBase", 0f), ("_EmissiveIntensity", 0f),
             })
                 if (material.HasProperty(value.Item1)) material.SetFloat(value.Item1, value.Item2);
-            foreach (var mapping in new[] { "_UVMappingMask", "_UVDetailsMappingMask" })
-                if (material.HasProperty(mapping)) material.SetVector(mapping, new Vector4(1f, 0f, 0f, 0f));
+            if (material.HasProperty("_UVMappingMask")) material.SetVector("_UVMappingMask", new Vector4(1f, 0f, 0f, 0f));
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
             if (material.HasProperty("_EmissiveColor")) material.SetColor("_EmissiveColor", Color.black);
             if (material.HasProperty("_EmissiveColorMap")) material.SetTexture("_EmissiveColorMap", null);
-            Plugin.Log.LogInfo($"Local suit: material from '{template.name}' ({template.shader.name}, {(own ? "the body's own, keywords switched on" : $"one of {candidates} loaded with normal and mask map")}), keywords [{string.Join(" ", material.shaderKeywords)}], detail {(hasDetail ? "fabric" : "none")}, colour {Size(colour)}, normal {Size(normal)}, mask {Size(mask)}, fabric {Size(detail)}");
+            Plugin.Log.LogInfo($"Local suit: material from '{template.name}' ({template.shader.name}, {(own ? "the body's own, keywords switched on" : $"one of {candidates} loaded with normal and mask map")}), keywords [{string.Join(" ", material.shaderKeywords)}], colour {Size(colour)}, normal {Size(normal)}, mask {Size(mask)}");
             return material;
         }
 
+        // The visor (Raik, 2026-11-16: "matt", it should shine red-gold): a copy of the suit's material without maps
+        // (white mask: metallic and smoothness are their remaps' upper ends), red-gold, mostly metal and polished. A
+        // polished metal shows what it reflects; on the mannequin a reflection probe of its own gives it the bay.
+        private static readonly Color VisorColour = new Color(1f, 0.56f, 0.24f);
+        private const float VisorMetallic = 0.85f;
+        private const float VisorSmoothness = 0.95f;
+
+        private static Material VisorMaterial(SkinnedMeshRenderer found)
+        {
+            if (visorMaterial != null) return visorMaterial;
+            visorMaterial = new Material(Material(found)) { name = "ShipbreakerVR local suit visor", hideFlags = HideFlags.HideAndDontSave };
+            Set(visorMaterial, "_BaseColorMap", null);
+            Set(visorMaterial, "_NormalMap", null);
+            Set(visorMaterial, "_MaskMap", null);
+            foreach (var value in new[]
+            {
+                ("_MetallicRemapMin", VisorMetallic), ("_MetallicRemapMax", VisorMetallic), ("_Metallic", VisorMetallic),
+                ("_SmoothnessRemapMin", VisorSmoothness), ("_SmoothnessRemapMax", VisorSmoothness), ("_Smoothness", VisorSmoothness),
+            })
+                if (visorMaterial.HasProperty(value.Item1)) visorMaterial.SetFloat(value.Item1, value.Item2);
+            if (visorMaterial.HasProperty("_BaseColor")) visorMaterial.SetColor("_BaseColor", VisorColour);
+            Plugin.Log.LogInfo($"Local suit: visor material red-gold, metallic {VisorMetallic}, smoothness {VisorSmoothness}, keywords [{string.Join(" ", visorMaterial.shaderKeywords)}]");
+            return visorMaterial;
+        }
+
         // A loaded HDRP/Lit material that draws as the suit needs: opaque, one-sided, standard, maps on the first UV
-        // set, normal and mask map, preferably a detail map; null when there is none.
+        // set, normal and mask map, preferably with screen-space reflections (for the polished visor) and without an
+        // emissive map; null when there is none.
         private static Material Template(out int candidates)
         {
             Material best = null;
@@ -197,7 +225,7 @@ namespace ShipbreakerVR
                 if (m.HasProperty("_DoubleSidedEnable") && m.GetFloat("_DoubleSidedEnable") > 0.5f) continue;
                 if (m.HasProperty("_MaterialID") && Mathf.Abs(m.GetFloat("_MaterialID") - 1f) > 0.01f) continue;
                 candidates++;
-                var score = System.Array.IndexOf(keywords, "_DETAIL_MAP") >= 0 ? 2 : 0;
+                var score = System.Array.IndexOf(keywords, "_DISABLE_SSR") < 0 ? 2 : 0;
                 if (System.Array.IndexOf(keywords, "_EMISSIVE_COLOR_MAP") < 0) score++;
                 if (score > bestScore)
                 {
@@ -225,7 +253,7 @@ namespace ShipbreakerVR
                 Object.Destroy(t);
                 return null;
             }
-            t.wrapMode = file.Contains("Stoff") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            t.wrapMode = TextureWrapMode.Clamp;
             t.filterMode = FilterMode.Trilinear;
             t.anisoLevel = 16;
             t.Apply(true, true);
@@ -243,10 +271,22 @@ namespace ShipbreakerVR
             private const float Aside = 1.2f;
             private static GameObject placed;
             private static float nextTry;
+            private static HDAdditionalReflectionData probe;
+            private static float probeAgainAt;
 
             public static void Update(SkinnedMeshRenderer found)
             {
-                if (placed != null || Time.unscaledTime < nextTry) return;
+                if (placed != null)
+                {
+                    // Once more when the bay has surely finished loading.
+                    if (probe != null && probeAgainAt > 0f && Time.unscaledTime > probeAgainAt)
+                    {
+                        probeAgainAt = 0f;
+                        probe.RequestRenderNextUpdate();
+                    }
+                    return;
+                }
+                if (Time.unscaledTime < nextTry) return;
                 nextTry = Time.unscaledTime + 2f;
                 var head = VrCamera.Instance != null && VrCamera.Instance.Camera != null ? VrCamera.Instance.Camera.transform : null;
                 if (head == null) return;
@@ -278,10 +318,40 @@ namespace ShipbreakerVR
                 // The suit's mesh space: y up, +z its front, its soles 5.5 cm below zero.
                 placed.transform.SetPositionAndRotation(feet + up * 0.055f, Quaternion.LookRotation(toPlayer, up));
                 placed.transform.SetParent(kiosk, true);
-                Part(placed.transform, bodyMesh, found);
-                if (helmetMesh != null) Part(placed.transform, helmetMesh, found);
+                Part(placed.transform, bodyMesh, found, Material(found));
+                if (helmetMesh != null) Part(placed.transform, helmetMesh, found, Material(found));
+                if (visorMesh != null) Part(placed.transform, visorMesh, found, VisorMaterial(found));
                 var arms = Arms(placed.transform, found);
-                Plugin.Log.LogInfo($"Local suit: mannequin beside '{VrUtil.Path(kiosk)}' (kiosk at {kiosk.position}, up {up}) at {feet}, feet on {floor}, facing the player; {arms}");
+                var reflection = Probe(placed.transform);
+                Plugin.Log.LogInfo($"Local suit: mannequin beside '{VrUtil.Path(kiosk)}' (kiosk at {kiosk.position}, up {up}) at {feet}, feet on {floor}, facing the player; {arms}; {reflection}");
+            }
+
+            // A reflection probe of the mannequin's own, 60 cm in front of its visor, rendered once on demand (and once
+            // more after a few seconds): the polished visor and the metal show the bay around it instead of the dark of
+            // space. Its influence, a box of 3 x 4 x 3 m, holds the whole mannequin.
+            private static string Probe(Transform parent)
+            {
+                try
+                {
+                    var go = new GameObject("ShipbreakerVR Local Suit Mannequin Reflection") { layer = parent.gameObject.layer };
+                    go.transform.SetParent(parent, false);
+                    go.transform.localPosition = new Vector3(0f, 1.65f, 0.6f);
+                    if (go.GetComponent<ReflectionProbe>() == null) go.AddComponent<ReflectionProbe>();
+                    probe = go.GetComponent<HDAdditionalReflectionData>();
+                    if (probe == null) probe = go.AddComponent<HDAdditionalReflectionData>();
+                    probe.mode = ProbeSettings.Mode.Realtime;
+                    probe.realtimeMode = ProbeSettings.RealtimeMode.OnDemand;
+                    probe.influenceVolume.shape = InfluenceShape.Box;
+                    probe.influenceVolume.boxSize = new Vector3(3f, 4f, 3f);
+                    probe.RequestRenderNextUpdate();
+                    probeAgainAt = Time.unscaledTime + 5f;
+                    return "reflection probe in front of the visor, rendered on demand";
+                }
+                catch (System.Exception e)
+                {
+                    probe = null;
+                    return $"no reflection probe ({e.Message})";
+                }
             }
 
             // The game's own arms (geo_arms, the same mesh space as geo_suit) on the mannequin in a T pose (Raik,
@@ -341,13 +411,13 @@ namespace ShipbreakerVR
                 return $"arms from '{VrUtil.Path(source.transform)}' in a T pose, {bones.Length} bones, materials {string.Join(", ", System.Array.ConvertAll(source.sharedMaterials, m => m != null ? m.name + " (" + m.shader.name + ")" : "-"))}";
             }
 
-            private static void Part(Transform parent, Mesh mesh, SkinnedMeshRenderer found)
+            private static void Part(Transform parent, Mesh mesh, SkinnedMeshRenderer found, Material look)
             {
                 var go = new GameObject(mesh.name) { layer = parent.gameObject.layer };
                 go.transform.SetParent(parent, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = go.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = Material(found);
+                renderer.sharedMaterial = look;
                 renderer.renderingLayerMask = found.renderingLayerMask;
             }
 
@@ -355,6 +425,8 @@ namespace ShipbreakerVR
             {
                 if (placed != null) Object.Destroy(placed);
                 placed = null;
+                probe = null;
+                probeAgainAt = 0f;
                 nextTry = 0f;
             }
         }
@@ -366,7 +438,8 @@ namespace ShipbreakerVR
             original = null;
             if (body != null) Object.Destroy(body.gameObject);
             if (helmet != null) Object.Destroy(helmet.gameObject);
-            body = helmet = null;
+            if (visor != null) Object.Destroy(visor.gameObject);
+            body = helmet = visor = null;
         }
 
         private static void Build(SkinnedMeshRenderer target)
@@ -379,7 +452,9 @@ namespace ShipbreakerVR
             bodyMesh = Read(Path.Combine(Folder, "Anzug-Koerper.suit"), names, bindposes);
             var helmetFile = Path.Combine(Folder, "Anzug-Helm.suit");
             if (File.Exists(helmetFile)) helmetMesh = Read(helmetFile, names, bindposes);
-            Plugin.Log.LogInfo($"Local suit: body {bodyMesh.vertexCount} vertices, helmet {(helmetMesh != null ? helmetMesh.vertexCount : 0)}, bounds {bodyMesh.bounds.min} to {bodyMesh.bounds.max}");
+            var visorFile = Path.Combine(Folder, "Anzug-Visier.suit");
+            if (File.Exists(visorFile)) visorMesh = Read(visorFile, names, bindposes);
+            Plugin.Log.LogInfo($"Local suit: body {bodyMesh.vertexCount} vertices, helmet {(helmetMesh != null ? helmetMesh.vertexCount : 0)}, visor {(visorMesh != null ? visorMesh.vertexCount : 0)}, bounds {bodyMesh.bounds.min} to {bodyMesh.bounds.max}");
         }
 
         // A .suit file from tools of this test (Blender): a header line, "bones n" and their names, "verts n" and per
@@ -447,11 +522,11 @@ namespace ShipbreakerVR
         private static void Release()
         {
             Undress();
-            foreach (var o in new Object[] { bodyMesh, helmetMesh, material, colour, normal, mask, detail })
+            foreach (var o in new Object[] { bodyMesh, helmetMesh, visorMesh, material, visorMaterial, colour, normal, mask })
                 if (o != null) Object.Destroy(o);
-            bodyMesh = helmetMesh = null;
-            material = null;
-            colour = normal = mask = detail = null;
+            bodyMesh = helmetMesh = visorMesh = null;
+            material = visorMaterial = null;
+            colour = normal = mask = null;
             failed = checkedFiles = false;
         }
     }
