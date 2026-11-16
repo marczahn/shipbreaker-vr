@@ -31,8 +31,8 @@ namespace ShipbreakerVR
 
         // Raik 2026-11-16: two suits to choose from in the VR options, the low-poly one (Neuer Anzug 2, 33,000 triangles,
         // 2K colour) and the high-quality one (Neuer Anzug 3, 51,000 triangles, 4K colour), each in its own folder; the
-        // folder itself when the chosen one is missing.
-        public enum Quality { Gering, Hoch }
+        // folder itself when the chosen one is missing. MitArmen: Neuer Anzug mit Armen, sleeves of its own on the game's gloves.
+        public enum Quality { Gering, Hoch, MitArmen }
 
         private static string Folder
         {
@@ -60,6 +60,12 @@ namespace ShipbreakerVR
         private static SkinnedMeshRenderer helmet;
         private static SkinnedMeshRenderer visor;
         private static float nextSearch;
+        // geo_suit's bones and, for a suit with sleeves, the arm bones it lacks (Build)
+        private static Transform[] suitBones;
+        private static bool withArms;
+        private static Mesh glovesMesh;
+        private static SkinnedMeshRenderer gameArms;
+        private static SkinnedMeshRenderer gloves;
 
         public static void Update()
         {
@@ -85,6 +91,11 @@ namespace ShipbreakerVR
                 body.enabled = original.enabled;
                 if (helmet != null) helmet.enabled = original.enabled;
                 if (visor != null) visor.enabled = original.enabled;
+                if (gameArms != null)
+                {
+                    gameArms.forceRenderingOff = true;
+                    if (gloves != null) gloves.enabled = gameArms.enabled;
+                }
                 Mannequin.Update(original);
                 Backpack.Update(original, Mannequin.Root);
                 return;
@@ -126,6 +137,7 @@ namespace ShipbreakerVR
             }
             found.forceRenderingOff = true;
             original = found;
+            if (withArms) ShowGloves(found);
             Plugin.Log.LogInfo($"Local suit: dressed '{VrUtil.Path(found.transform)}' (enabled {found.enabled}, layer {found.gameObject.layer})");
         }
 
@@ -138,7 +150,7 @@ namespace ShipbreakerVR
             go.transform.localScale = found.transform.localScale;
             var renderer = go.AddComponent<SkinnedMeshRenderer>();
             renderer.sharedMesh = mesh;
-            renderer.bones = found.bones;
+            renderer.bones = suitBones ?? found.bones;
             renderer.rootBone = found.rootBone;
             renderer.sharedMaterial = look;
             renderer.renderingLayerMask = found.renderingLayerMask;
@@ -417,7 +429,7 @@ namespace ShipbreakerVR
                 var skin = new GameObject("geo_arms") { layer = parent.gameObject.layer };
                 skin.transform.SetParent(root.transform, false);
                 var renderer = skin.AddComponent<SkinnedMeshRenderer>();
-                renderer.sharedMesh = mesh;
+                renderer.sharedMesh = withArms && glovesMesh != null ? glovesMesh : mesh;
                 renderer.bones = standIns;
                 renderer.rootBone = root.transform;
                 renderer.sharedMaterials = source.sharedMaterials;
@@ -432,7 +444,7 @@ namespace ShipbreakerVR
             {
                 var root = new GameObject("ShipbreakerVR Local Suit Mannequin Bones") { layer = parent.gameObject.layer };
                 root.transform.SetParent(parent, false);
-                var source = found.bones;
+                var source = suitBones ?? found.bones;
                 var binds = bodyMesh.bindposes;
                 var bones = new Transform[source.Length];
                 for (var i = 0; i < source.Length; i++)
@@ -923,10 +935,90 @@ namespace ShipbreakerVR
             }
         }
 
+        // The bone names a .suit file uses (its header).
+        private static List<string> BoneNames(string path)
+        {
+            var result = new List<string>();
+            using (var reader = new StreamReader(path))
+            {
+                reader.ReadLine();
+                var head = reader.ReadLine();
+                if (head == null || !head.StartsWith("bones ")) return result;
+                var n = int.Parse(head.Substring(6), CultureInfo.InvariantCulture);
+                for (var i = 0; i < n; i++) result.Add(reader.ReadLine().Trim());
+            }
+            return result;
+        }
+
+        // Raik 2026-11-16, a suit with arms of its own (Neuer Anzug mit Armen): its sleeves end where the game's gloves
+        // begin; of the game's arms only the gloves stay, so the fingers keep the game's hands and the mod's poses. A
+        // copy of geo_arms' mesh with only the triangles that touch the hand: a corner at least half on the hand's and
+        // fingers' bones.
+        private static Mesh Gloves(Mesh source, Transform[] bones)
+        {
+            var onHand = new bool[bones.Length];
+            for (var i = 0; i < bones.Length; i++) onHand[i] = bones[i] != null && bones[i].name.Contains("_hand");
+            var weights = source.boneWeights;
+            var share = new float[weights.Length];
+            for (var i = 0; i < weights.Length; i++)
+            {
+                var w = weights[i];
+                share[i] = (onHand[w.boneIndex0] ? w.weight0 : 0f) + (onHand[w.boneIndex1] ? w.weight1 : 0f)
+                    + (onHand[w.boneIndex2] ? w.weight2 : 0f) + (onHand[w.boneIndex3] ? w.weight3 : 0f);
+            }
+            var copy = Object.Instantiate(source);
+            copy.name = "ShipbreakerVR local suit gloves";
+            copy.hideFlags = HideFlags.HideAndDontSave;
+            var kept = 0;
+            var all = 0;
+            for (var s = 0; s < source.subMeshCount; s++)
+            {
+                var tris = source.GetTriangles(s);
+                var keep = new List<int>(tris.Length);
+                for (var i = 0; i < tris.Length; i += 3)
+                    if (Mathf.Max(share[tris[i]], Mathf.Max(share[tris[i + 1]], share[tris[i + 2]])) >= 0.5f)
+                    {
+                        keep.Add(tris[i]);
+                        keep.Add(tris[i + 1]);
+                        keep.Add(tris[i + 2]);
+                    }
+                copy.SetTriangles(keep, s);
+                kept += keep.Count / 3;
+                all += tris.Length / 3;
+            }
+            Plugin.Log.LogInfo($"Local suit: the suit has sleeves of its own; of the game's arms only the gloves, {kept} of {all} triangles");
+            return copy;
+        }
+
+        private static void ShowGloves(SkinnedMeshRenderer found)
+        {
+            gameArms = FindArms(found);
+            if (gameArms == null || glovesMesh == null) return;
+            var go = new GameObject("ShipbreakerVR Local Suit Gloves") { layer = gameArms.gameObject.layer };
+            go.transform.SetParent(gameArms.transform.parent, false);
+            go.transform.localPosition = gameArms.transform.localPosition;
+            go.transform.localRotation = gameArms.transform.localRotation;
+            go.transform.localScale = gameArms.transform.localScale;
+            gloves = go.AddComponent<SkinnedMeshRenderer>();
+            gloves.sharedMesh = glovesMesh;
+            gloves.bones = gameArms.bones;
+            gloves.rootBone = gameArms.rootBone;
+            gloves.sharedMaterials = gameArms.sharedMaterials;
+            gloves.renderingLayerMask = gameArms.renderingLayerMask;
+            gloves.shadowCastingMode = gameArms.shadowCastingMode;
+            gloves.updateWhenOffscreen = true;
+            gloves.enabled = gameArms.enabled;
+            gameArms.forceRenderingOff = true;
+        }
+
         private static void Undress()
         {
             Backpack.Remove();
             Mannequin.Remove();
+            if (gameArms != null) gameArms.forceRenderingOff = false;
+            gameArms = null;
+            if (gloves != null) Object.Destroy(gloves.gameObject);
+            gloves = null;
             if (original != null) original.forceRenderingOff = false;
             original = null;
             if (body != null) Object.Destroy(body.gameObject);
@@ -937,13 +1029,33 @@ namespace ShipbreakerVR
 
         private static void Build(SkinnedMeshRenderer target)
         {
+            // geo_suit's bones, then those of the game's arms it lacks (forearm twist, hand, fingers), for a suit with
+            // sleeves of its own; their bind poses from geo_arms (the same mesh space)
             var names = new Dictionary<string, int>();
-            var bones = target.bones;
-            for (var i = 0; i < bones.Length; i++)
+            var bones = new List<Transform>(target.bones);
+            var binds = new List<Matrix4x4>(target.sharedMesh.bindposes);
+            for (var i = 0; i < bones.Count; i++)
                 if (bones[i] != null) names[bones[i].name] = i;
-            var bindposes = target.sharedMesh.bindposes;
-            bodyMesh = Read(Path.Combine(Folder, "Anzug-Koerper.suit"), names, bindposes);
-            Shoulders.Follow(target, bodyMesh);
+            var arms = FindArms(target);
+            if (arms != null)
+            {
+                var armBones = arms.bones;
+                var armBinds = arms.sharedMesh.bindposes;
+                for (var i = 0; i < armBones.Length && i < armBinds.Length; i++)
+                    if (armBones[i] != null && !names.ContainsKey(armBones[i].name))
+                    {
+                        names[armBones[i].name] = bones.Count;
+                        bones.Add(armBones[i]);
+                        binds.Add(armBinds[i]);
+                    }
+            }
+            suitBones = bones.ToArray();
+            var bindposes = binds.ToArray();
+            var bodyFile = Path.Combine(Folder, "Anzug-Koerper.suit");
+            withArms = arms != null && BoneNames(bodyFile).Exists(n => n.Contains("_hand") || n.Contains("lowerarm"));
+            bodyMesh = Read(bodyFile, names, bindposes);
+            if (withArms) glovesMesh = Gloves(arms.sharedMesh, arms.bones);
+            else Shoulders.Follow(target, bodyMesh);
             var helmetFile = Path.Combine(Folder, "Anzug-Helm.suit");
             if (File.Exists(helmetFile)) helmetMesh = Read(helmetFile, names, bindposes);
             var visorFile = Path.Combine(Folder, "Anzug-Visier.suit");
@@ -1017,9 +1129,11 @@ namespace ShipbreakerVR
         {
             Undress();
             Backpack.Release();
-            foreach (var o in new Object[] { bodyMesh, helmetMesh, visorMesh, material, visorMaterial, colour, normal, mask })
+            foreach (var o in new Object[] { bodyMesh, helmetMesh, visorMesh, glovesMesh, material, visorMaterial, colour, normal, mask })
                 if (o != null) Object.Destroy(o);
-            bodyMesh = helmetMesh = visorMesh = null;
+            bodyMesh = helmetMesh = visorMesh = glovesMesh = null;
+            suitBones = null;
+            withArms = false;
             material = visorMaterial = null;
             colour = normal = mask = null;
             failed = checkedFiles = false;
