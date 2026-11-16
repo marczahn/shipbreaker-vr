@@ -87,7 +87,6 @@ namespace ShipbreakerVR
                 if (visor != null) visor.enabled = original.enabled;
                 Mannequin.Update(original);
                 Backpack.Update(original, Mannequin.Root);
-                Cuffs.Update(original, Mannequin.Root);
                 return;
             }
             if (Time.unscaledTime < nextSearch) return;
@@ -339,10 +338,11 @@ namespace ShipbreakerVR
                 // The suit's mesh space: y up, +z its front, its soles 5.5 cm below zero.
                 placed.transform.SetPositionAndRotation(feet + up * 0.055f, Quaternion.LookRotation(toPlayer, up));
                 placed.transform.SetParent(kiosk, true);
-                Part(placed.transform, bodyMesh, found, Material(found));
+                var standIns = new Dictionary<string, Transform>();
+                var arms = Arms(placed.transform, found, standIns);
+                Body(placed.transform, found, standIns);
                 if (helmetMesh != null) Part(placed.transform, helmetMesh, found, Material(found));
                 if (visorMesh != null) Part(placed.transform, visorMesh, found, VisorMaterial(found));
-                var arms = Arms(placed.transform, found);
                 var reflection = Probe(placed.transform);
                 Plugin.Log.LogInfo($"Local suit: mannequin beside '{VrUtil.Path(kiosk)}' (kiosk at {kiosk.position}, up {up}) at {feet}, feet on {floor}, facing the player; {arms}; {reflection}");
             }
@@ -378,11 +378,7 @@ namespace ShipbreakerVR
             // The game's own arms (geo_arms, the same mesh space as geo_suit) on the mannequin in a T pose (Raik,
             // 2026-11-16: to see how they meet the suit's shoulders). Each of their bones gets a stand-in at its place in
             // the bind pose; each arm's bones are turned about its shoulder so that shoulder to hand points straight out.
-            // How each arm's bones are turned for the T pose (about its shoulder), for the cuffs; identity without arms.
-            public static Matrix4x4 TurnLeft = Matrix4x4.identity;
-            public static Matrix4x4 TurnRight = Matrix4x4.identity;
-
-            private static string Arms(Transform parent, SkinnedMeshRenderer found)
+            private static string Arms(Transform parent, SkinnedMeshRenderer found, Dictionary<string, Transform> standInsByName)
             {
                 var source = FindArms(found);
                 if (source == null) return "no arms found (geo_arms)";
@@ -399,8 +395,8 @@ namespace ShipbreakerVR
                     var turn = Quaternion.FromToRotation(hand - shoulder, outward);
                     return Matrix4x4.Translate(shoulder) * Matrix4x4.Rotate(turn) * Matrix4x4.Translate(-shoulder);
                 }
-                var left = TurnLeft = Turn("left", Vector3.left);
-                var right = TurnRight = Turn("right", Vector3.right);
+                var left = Turn("left", Vector3.left);
+                var right = Turn("right", Vector3.right);
                 var root = new GameObject("ShipbreakerVR Local Suit Mannequin Arms") { layer = parent.gameObject.layer };
                 root.transform.SetParent(parent, false);
                 var standIns = new Transform[bones.Length];
@@ -416,6 +412,7 @@ namespace ShipbreakerVR
                     bone.localRotation = m.rotation;
                     bone.localScale = m.lossyScale;
                     standIns[i] = bone;
+                    if (bones[i] != null) standInsByName[bones[i].name] = bone;
                 }
                 var skin = new GameObject("geo_arms") { layer = parent.gameObject.layer };
                 skin.transform.SetParent(root.transform, false);
@@ -427,6 +424,41 @@ namespace ShipbreakerVR
                 renderer.renderingLayerMask = source.renderingLayerMask;
                 renderer.updateWhenOffscreen = true;
                 return $"arms from '{VrUtil.Path(source.transform)}' in a T pose, {bones.Length} bones, materials {string.Join(", ", System.Array.ConvertAll(source.sharedMaterials, m => m != null ? m.name + " (" + m.shader.name + ")" : "-"))}";
+            }
+
+            // The body skinned on stand-ins: the arms' own where they have them (their T pose), the rest in the bind
+            // pose; so its shoulders follow the arms as on the player.
+            private static void Body(Transform parent, SkinnedMeshRenderer found, Dictionary<string, Transform> standIns)
+            {
+                var root = new GameObject("ShipbreakerVR Local Suit Mannequin Bones") { layer = parent.gameObject.layer };
+                root.transform.SetParent(parent, false);
+                var source = found.bones;
+                var binds = bodyMesh.bindposes;
+                var bones = new Transform[source.Length];
+                for (var i = 0; i < source.Length; i++)
+                {
+                    if (source[i] != null && standIns.TryGetValue(source[i].name, out var standIn))
+                    {
+                        bones[i] = standIn;
+                        continue;
+                    }
+                    var m = binds[i].inverse;
+                    var bone = new GameObject(source[i] != null ? source[i].name : "bone " + i).transform;
+                    bone.SetParent(root.transform, false);
+                    bone.localPosition = m.GetColumn(3);
+                    bone.localRotation = m.rotation;
+                    bone.localScale = m.lossyScale;
+                    bones[i] = bone;
+                }
+                var go = new GameObject(bodyMesh.name) { layer = parent.gameObject.layer };
+                go.transform.SetParent(parent, false);
+                var renderer = go.AddComponent<SkinnedMeshRenderer>();
+                renderer.sharedMesh = bodyMesh;
+                renderer.bones = bones;
+                renderer.rootBone = root.transform;
+                renderer.sharedMaterial = Material(found);
+                renderer.renderingLayerMask = found.renderingLayerMask;
+                renderer.updateWhenOffscreen = true;
             }
 
             private static void Part(Transform parent, Mesh mesh, SkinnedMeshRenderer found, Material look)
@@ -443,7 +475,6 @@ namespace ShipbreakerVR
             {
                 if (placed != null) Object.Destroy(placed);
                 placed = null;
-                TurnLeft = TurnRight = Matrix4x4.identity;
                 probe = null;
                 probeAgainAt = 0f;
                 nextTry = 0f;
@@ -590,143 +621,76 @@ namespace ShipbreakerVR
             return null;
         }
 
-        // A copy of the suit's material without maps, in one colour (the white mask leaves metallic and smoothness to
-        // their remaps).
-        private static Material Plain(SkinnedMeshRenderer found, string name, Color colour, float metallic, float smoothness)
-        {
-            var m = new Material(Material(found)) { name = name, hideFlags = HideFlags.HideAndDontSave };
-            Set(m, "_BaseColorMap", null);
-            Set(m, "_NormalMap", null);
-            Set(m, "_MaskMap", null);
-            foreach (var value in new[]
-            {
-                ("_MetallicRemapMin", metallic), ("_MetallicRemapMax", metallic), ("_Metallic", metallic),
-                ("_SmoothnessRemapMin", smoothness), ("_SmoothnessRemapMax", smoothness), ("_Smoothness", smoothness),
-            })
-                if (m.HasProperty(value.Item1)) m.SetFloat(value.Item1, value.Item2);
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", colour);
-            return m;
-        }
-
-        // Raik 2026-11-16: joining the game's arms to the suit's shoulder openings bent them too much; instead a cuff ring
-        // where each arm leaves the suit, to cover the seam (to be tested against a sleeve of the suit's own). Made at run
-        // time from both meshes, no file:
-        //  - The upper arm's axis runs from rig_<side>_shoulder to rig_<side>_elbow (bind pose). Around it, in 16 sectors and
-        //    1 cm steps, the arm's radius (geo_arms).
+        // Raik 2026-11-16: joining the game's arms to the suit's shoulder openings bent the arms too much, and cuff rings
+        // over the seam did not look right. Now the other way round: the arms stay as they are and the suit's shoulder
+        // follows them. Measured at run time from both meshes (the weights are the game's, never in a file):
+        //  - The upper arm's axis runs from rig_<side>_shoulder to rig_<side>_elbow (bind pose). Around it, in 16 sectors
+        //    and 1 cm steps, the arm's radius (geo_arms).
         //  - The seam per sector: the furthest point along the axis at which the suit's surface still lies on the arm or
-        //    up to 5 cm outside it. The suit's opening is slanted (under the armpit about 18 cm further out than on top of
-        //    the shoulder), so a slanted plane (a + b cos + c sin) is fitted, half measured and half fitted, smoothed;
+        //    up to 5 cm outside it. The suit's opening is slanted (under the armpit about 18 cm further out than on top
+        //    of the shoulder), so a slanted plane (a + b cos + c sin) is fitted, half measured and half fitted, smoothed;
         //    sectors without any suit there take the plane.
-        //  - The ring follows the seam all round: from 1.2 cm inside the suit to 4 cm along the arm, 6 mm off the arm,
-        //    1.2 cm thick, a metal lip at each end and a dark band between them.
-        //  - It is rigid, one set of weights for the whole ring: half the arm's at the ring, half the suit's at the seam
-        //    (FollowArm), so it gives way between both when the arm swings instead of bending.
-        // On the mannequin it stands where those weights put it with the arms in their T pose.
-        private static class Cuffs
+        //  - The arm's weights at the seam per sector (its neighbours included).
+        //  - Each vertex of the suit near the arm takes those weights: fully at the seam and beyond it (the opening), less
+        //    and less over 12 cm into the suit along the arm, and over 3 to 12 cm outside the arm's surface. So the
+        //    opening moves exactly as the arm does there and the suit's shoulder stretches gently towards the chest.
+        private static class Shoulders
         {
             private const int Sectors = 16;
             private const float T0 = -0.06f;
             private const float Dt = 0.01f;
             private const int Nt = 40;
-            private const int Around = 48;
-            private const float Under = 0.012f;
-            private const float Over = 0.04f;
-            private const float Clear = 0.006f;
-            private const float Thick = 0.012f;
-            private const float Lip = 0.01f;
-            private const float Bevel = 0.004f;
-            private const float FollowArm = 0.5f;
-            private static readonly Color MetalColour = new Color(0.5f, 0.51f, 0.53f);
-            private static readonly Color BandColour = new Color(0.12f, 0.12f, 0.13f);
+            private const float Fade = 0.12f;
+            private const float Near = 0.03f;
+            private const float Far = 0.12f;
 
-            private sealed class Side
-            {
-                public string Name;
-                public Mesh Mesh;
-                public float ArmShare;
-            }
-
-            private static Side[] sides;
-            private static bool failed;
-            private static Material metal;
-            private static Material band;
-            private static readonly List<SkinnedMeshRenderer> onPlayer = new List<SkinnedMeshRenderer>();
-            private static GameObject onMannequin;
-            private static readonly List<Mesh> mannequinMeshes = new List<Mesh>();
-
-            public static void Update(SkinnedMeshRenderer found, Transform mannequin)
-            {
-                if (failed) return;
-                if (sides == null && !Build(found)) return;
-                if (onPlayer.Count == 0)
-                    foreach (var side in sides)
-                    {
-                        var r = Part(found, "ShipbreakerVR Local Suit Cuff " + side.Name, side.Mesh, metal);
-                        r.sharedMaterials = new[] { metal, band };
-                        r.shadowCastingMode = found.shadowCastingMode;
-                        onPlayer.Add(r);
-                    }
-                foreach (var r in onPlayer)
-                    if (r != null) r.enabled = found.enabled;
-                if (mannequin != null && onMannequin == null) onMannequin = OnMannequin(mannequin, found);
-            }
-
-            private static bool Fail(string why)
-            {
-                failed = true;
-                Plugin.Log.LogWarning($"Local suit: no cuffs, {why}");
-                return false;
-            }
-
-            private static bool Build(SkinnedMeshRenderer found)
+            public static void Follow(SkinnedMeshRenderer found, Mesh suit)
             {
                 try
                 {
                     var arms = FindArms(found);
-                    if (arms == null) return Fail("no arms found (geo_arms)");
-                    if (!arms.sharedMesh.isReadable) return Fail("the arms' mesh cannot be read");
+                    if (arms == null)
+                    {
+                        Plugin.Log.LogWarning("Local suit: shoulders left as they are, no arms found (geo_arms)");
+                        return;
+                    }
+                    if (!arms.sharedMesh.isReadable)
+                    {
+                        Plugin.Log.LogWarning("Local suit: shoulders left as they are, the arms' mesh cannot be read");
+                        return;
+                    }
                     var bones = found.bones;
                     var binds = found.sharedMesh.bindposes;
                     var index = new Dictionary<string, int>();
                     for (var i = 0; i < bones.Length; i++)
                         if (bones[i] != null) index[bones[i].name] = i;
                     var armBones = arms.bones;
-                    var armNames = new HashSet<string>();
                     var armToBody = new int[armBones.Length];
                     for (var i = 0; i < armBones.Length; i++)
-                    {
                         armToBody[i] = armBones[i] != null && index.TryGetValue(armBones[i].name, out var b) ? b : -1;
-                        if (armBones[i] != null) armNames.Add(armBones[i].name);
-                    }
                     var armVerts = arms.sharedMesh.vertices;
                     var armWeights = arms.sharedMesh.boneWeights;
-                    var suitVerts = bodyMesh.vertices;
-                    var suitWeights = bodyMesh.boneWeights;
-                    var made = new List<Side>();
+                    var suitVerts = suit.vertices;
+                    var suitWeights = suit.boneWeights;
                     foreach (var name in new[] { "left", "right" })
                     {
-                        var side = Make(name, index, bones, binds, armVerts, armWeights, armToBody, armNames, suitVerts, suitWeights, out var log);
-                        if (side != null) made.Add(side);
-                        Plugin.Log.LogInfo($"Local suit: cuff {name}: {log}");
+                        var changed = Side(name, index, bones, binds, armVerts, armWeights, armToBody, suitVerts, suitWeights, out var log);
+                        Plugin.Log.LogInfo($"Local suit: {name} shoulder {log}{(changed > 0 ? $", {changed} vertices follow the arm" : "")}");
                     }
-                    if (made.Count == 0) return Fail("no side could be measured");
-                    sides = made.ToArray();
-                    metal = Plain(found, "ShipbreakerVR local suit cuff metal", MetalColour, 0.8f, 0.5f);
-                    band = Plain(found, "ShipbreakerVR local suit cuff band", BandColour, 0f, 0.3f);
-                    return true;
+                    suit.boneWeights = suitWeights;
                 }
                 catch (System.Exception e)
                 {
-                    return Fail(e.ToString());
+                    Plugin.Log.LogWarning($"Local suit: shoulders left as they are, {e}");
                 }
             }
 
-            private static void Polar(Vector3 d, Vector3 axis, Vector3 u, Vector3 w, out float t, out float r, out int sector)
+            private static void Polar(Vector3 d, Vector3 axis, Vector3 u, Vector3 w, out float t, out float r, out float angle, out int sector)
             {
                 t = Vector3.Dot(d, axis);
                 var q = d - axis * t;
                 r = q.magnitude;
-                var angle = Mathf.Atan2(Vector3.Dot(q, w), Vector3.Dot(q, u));
+                angle = Mathf.Atan2(Vector3.Dot(q, w), Vector3.Dot(q, u));
                 if (angle < 0f) angle += 2f * Mathf.PI;
                 sector = Mathf.Clamp((int)(angle / (2f * Mathf.PI) * Sectors), 0, Sectors - 1);
             }
@@ -739,14 +703,20 @@ namespace ShipbreakerVR
                 return Mathf.Lerp(values[((j % Sectors) + Sectors) % Sectors], values[(((j + 1) % Sectors) + Sectors) % Sectors], f);
             }
 
-            private static Side Make(string name, Dictionary<string, int> index, Transform[] bones, Matrix4x4[] binds,
-                Vector3[] armVerts, BoneWeight[] armWeights, int[] armToBody, HashSet<string> armNames,
-                Vector3[] suitVerts, BoneWeight[] suitWeights, out string log)
+            private static void Add(Dictionary<int, float> to, int bone, float weight)
+            {
+                if (bone < 0 || weight <= 0f) return;
+                to.TryGetValue(bone, out var before);
+                to[bone] = before + weight;
+            }
+
+            private static int Side(string name, Dictionary<string, int> index, Transform[] bones, Matrix4x4[] binds,
+                Vector3[] armVerts, BoneWeight[] armWeights, int[] armToBody, Vector3[] suitVerts, BoneWeight[] suitWeights, out string log)
             {
                 if (!index.TryGetValue($"rig_{name}_shoulder", out var si) || !index.TryGetValue($"rig_{name}_elbow", out var ei))
                 {
-                    log = "the body has no shoulder or elbow bone";
-                    return null;
+                    log = "left as it is, the body has no shoulder or elbow bone";
+                    return 0;
                 }
                 Vector3 shoulder = binds[si].inverse.GetColumn(3);
                 Vector3 elbow = binds[ei].inverse.GetColumn(3);
@@ -763,7 +733,7 @@ namespace ShipbreakerVR
                 foreach (var v in armVerts)
                 {
                     if (v.x * sign < 0.05f) continue;
-                    Polar(v - shoulder, axis, u, w, out var t, out var r, out var j);
+                    Polar(v - shoulder, axis, u, w, out var t, out var r, out _, out var j);
                     var k = Mathf.FloorToInt((t - T0) / Dt);
                     if (k < 0 || k >= Nt) continue;
                     arm[k, j] = Mathf.Max(arm[k, j], r);
@@ -771,13 +741,16 @@ namespace ShipbreakerVR
                 }
                 if (widest <= 0f)
                 {
-                    log = "no arm vertices near the shoulder";
-                    return null;
+                    log = "left as it is, no arm vertices near the shoulder";
+                    return 0;
                 }
                 for (var round = 0; round < 4; round++)
                     for (var k = 0; k < Nt; k++)
                         for (var j = 0; j < Sectors; j++)
                             if (arm[k, j] <= 0f) arm[k, j] = Mathf.Max(arm[k, (j + Sectors - 1) % Sectors], arm[k, (j + 1) % Sectors]);
+                for (var k = 0; k < Nt; k++)
+                    for (var j = 0; j < Sectors; j++)
+                        if (arm[k, j] <= 0f) arm[k, j] = widest;
 
                 // the seam per sector
                 var seam = new float[Sectors];
@@ -785,9 +758,9 @@ namespace ShipbreakerVR
                 foreach (var v in suitVerts)
                 {
                     if (v.x * sign < 0.05f) continue;
-                    Polar(v - shoulder, axis, u, w, out var t, out var r, out var j);
+                    Polar(v - shoulder, axis, u, w, out var t, out var r, out _, out var j);
                     var k = Mathf.FloorToInt((t - T0) / Dt);
-                    if (k < 0 || k >= Nt || arm[k, j] <= 0f) continue;
+                    if (k < 0 || k >= Nt) continue;
                     if (r < arm[k, j] - 0.005f || r > arm[k, j] + 0.05f) continue;
                     if (!has[j] || t > seam[j])
                     {
@@ -813,8 +786,8 @@ namespace ShipbreakerVR
                 }
                 if (measured < 3)
                 {
-                    log = $"the suit meets the arm in only {measured} of {Sectors} sectors";
-                    return null;
+                    log = $"left as it is, the suit meets the arm in only {measured} of {Sectors} sectors";
+                    return 0;
                 }
                 var plane = Solve(m, rhs);
                 var raw = new float[Sectors];
@@ -826,261 +799,132 @@ namespace ShipbreakerVR
                 }
                 var line = new float[Sectors];
                 for (var j = 0; j < Sectors; j++)
-                    line[j] = Mathf.Clamp(0.25f * raw[(j + Sectors - 1) % Sectors] + 0.5f * raw[j] + 0.25f * raw[(j + 1) % Sectors], T0 + Under, T0 + Nt * Dt - Over);
+                    line[j] = Mathf.Clamp(0.25f * raw[(j + Sectors - 1) % Sectors] + 0.5f * raw[j] + 0.25f * raw[(j + 1) % Sectors], T0, T0 + Nt * Dt);
 
-                // the ring's inner radius per sector: the arm's widest within the ring's length, neighbours included
-                var rawRadius = new float[Sectors];
-                for (var j = 0; j < Sectors; j++)
-                {
-                    var from = Mathf.FloorToInt((line[j] - Under - T0) / Dt);
-                    var to = Mathf.FloorToInt((line[j] + Over - T0) / Dt);
-                    var r = 0f;
-                    for (var k = Mathf.Max(0, from); k <= Mathf.Min(Nt - 1, to); k++)
-                        r = Mathf.Max(r, Mathf.Max(arm[k, j], Mathf.Max(arm[k, (j + Sectors - 1) % Sectors], arm[k, (j + 1) % Sectors])));
-                    rawRadius[j] = r > 0f ? r : widest;
-                }
-                var radius = new float[Sectors];
-                for (var j = 0; j < Sectors; j++)
-                    radius[j] = 0.25f * rawRadius[(j + Sectors - 1) % Sectors] + 0.5f * rawRadius[j] + 0.25f * rawRadius[(j + 1) % Sectors] + Clear;
-
-                // one set of weights: half the arm's within the ring, half the suit's at the seam
-                var fromArm = new Dictionary<int, float>();
-                var fromSuit = new Dictionary<int, float>();
-                void Add(Dictionary<int, float> to, int bone, float weight)
-                {
-                    if (bone < 0 || weight <= 0f) return;
-                    to.TryGetValue(bone, out var before);
-                    to[bone] = before + weight;
-                }
+                // the arm's weights at the seam per sector (from 1 cm before to 3 cm beyond it), the neighbours included
+                var near = new Dictionary<int, float>[Sectors];
+                for (var j = 0; j < Sectors; j++) near[j] = new Dictionary<int, float>();
                 for (var i = 0; i < armVerts.Length; i++)
                 {
                     var v = armVerts[i];
                     if (v.x * sign < 0.05f) continue;
-                    Polar(v - shoulder, axis, u, w, out var t, out _, out var j);
-                    if (t < line[j] - Under || t > line[j] + Over) continue;
+                    Polar(v - shoulder, axis, u, w, out var t, out _, out _, out var j);
+                    if (t < line[j] - 0.01f || t > line[j] + 0.03f) continue;
                     var bw = armWeights[i];
-                    Add(fromArm, armToBody[bw.boneIndex0], bw.weight0);
-                    Add(fromArm, armToBody[bw.boneIndex1], bw.weight1);
-                    Add(fromArm, armToBody[bw.boneIndex2], bw.weight2);
-                    Add(fromArm, armToBody[bw.boneIndex3], bw.weight3);
+                    for (var n = -1; n <= 1; n++)
+                    {
+                        var to = near[(j + n + Sectors) % Sectors];
+                        Add(to, armToBody[bw.boneIndex0], bw.weight0);
+                        Add(to, armToBody[bw.boneIndex1], bw.weight1);
+                        Add(to, armToBody[bw.boneIndex2], bw.weight2);
+                        Add(to, armToBody[bw.boneIndex3], bw.weight3);
+                    }
                 }
+                var all = new Dictionary<int, float>();
+                foreach (var d in near)
+                    foreach (var x in d) Add(all, x.Key, x.Value);
+                if (all.Count == 0)
+                {
+                    log = "left as it is, the arm has no weights at the seam";
+                    return 0;
+                }
+                for (var j = 0; j < Sectors; j++)
+                    if (near[j].Count == 0) near[j] = all;
+                foreach (var d in near) Normalise(d);
+                Normalise(all);
+
+                // the suit's vertices near the arm take the arm's weights
+                var changed = 0;
                 for (var i = 0; i < suitVerts.Length; i++)
                 {
                     var v = suitVerts[i];
-                    if (v.x * sign < 0.05f) continue;
-                    Polar(v - shoulder, axis, u, w, out var t, out var r, out var j);
-                    var k = Mathf.FloorToInt((t - T0) / Dt);
-                    if (k < 0 || k >= Nt || r < arm[k, j] - 0.005f || r > arm[k, j] + 0.05f) continue;
-                    if (t < line[j] - 0.03f || t > line[j] + 0.005f) continue;
+                    if (v.x * sign < 0.02f) continue;
+                    Polar(v - shoulder, axis, u, w, out var t, out var r, out var angle, out var j);
+                    var k = Mathf.Clamp(Mathf.FloorToInt((t - T0) / Dt), 0, Nt - 1);
+                    var inside = AtAngle(line, angle) - t;
+                    var along = inside <= 0f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, inside / Fade);
+                    var off = r - arm[k, j];
+                    var round_ = off <= Near ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (off - Near) / (Far - Near));
+                    var share = along * round_;
+                    if (share <= 0.002f) continue;
+                    var mixed = new Dictionary<int, float>();
                     var bw = suitWeights[i];
-                    Add(fromSuit, bw.boneIndex0, bw.weight0);
-                    Add(fromSuit, bw.boneIndex1, bw.weight1);
-                    Add(fromSuit, bw.boneIndex2, bw.weight2);
-                    Add(fromSuit, bw.boneIndex3, bw.weight3);
+                    Add(mixed, bw.boneIndex0, bw.weight0 * (1f - share));
+                    Add(mixed, bw.boneIndex1, bw.weight1 * (1f - share));
+                    Add(mixed, bw.boneIndex2, bw.weight2 * (1f - share));
+                    Add(mixed, bw.boneIndex3, bw.weight3 * (1f - share));
+                    foreach (var x in near[j]) Add(mixed, x.Key, x.Value * share);
+                    suitWeights[i] = Top4(mixed);
+                    changed++;
                 }
-                var armShare = fromSuit.Count == 0 ? 1f : fromArm.Count == 0 ? 0f : FollowArm;
-                var total = new Dictionary<int, float>();
-                float Sum(Dictionary<int, float> d)
-                {
-                    var s = 0f;
-                    foreach (var x in d.Values) s += x;
-                    return s;
-                }
-                var armSum = Sum(fromArm);
-                var suitSum = Sum(fromSuit);
-                foreach (var x in fromArm) Add(total, x.Key, armShare * x.Value / armSum);
-                foreach (var x in fromSuit) Add(total, x.Key, (1f - armShare) * x.Value / suitSum);
-                if (total.Count == 0)
-                {
-                    log = "neither arm nor suit has weights at the seam";
-                    return null;
-                }
-                var top = new List<KeyValuePair<int, float>>(total);
-                top.Sort((p, q) => q.Value.CompareTo(p.Value));
-                if (top.Count > 4) top.RemoveRange(4, top.Count - 4);
-                var kept = 0f;
-                foreach (var x in top) kept += x.Value;
-                var weight = new BoneWeight();
-                var ofArmBones = 0f;
-                for (var i = 0; i < top.Count; i++)
-                {
-                    var bone = top[i].Key;
-                    var value = top[i].Value / kept;
-                    if (bones[bone] != null && armNames.Contains(bones[bone].name)) ofArmBones += value;
-                    switch (i)
-                    {
-                        case 0: weight.boneIndex0 = bone; weight.weight0 = value; break;
-                        case 1: weight.boneIndex1 = bone; weight.weight1 = value; break;
-                        case 2: weight.boneIndex2 = bone; weight.weight2 = value; break;
-                        default: weight.boneIndex3 = bone; weight.weight3 = value; break;
-                    }
-                }
-
-                var mesh = Ring($"ShipbreakerVR local suit cuff {name}", shoulder, axis, u, w, line, radius);
-                var weights = new BoneWeight[mesh.vertexCount];
-                for (var i = 0; i < weights.Length; i++) weights[i] = weight;
-                mesh.boneWeights = weights;
-                mesh.bindposes = binds;
-                mesh.RecalculateBounds();
+                var names = new List<string>();
+                foreach (var x in Sorted(all)) names.Add($"{(bones[x.Key] != null ? bones[x.Key].name : "bone " + x.Key)} {x.Value:0.00}");
                 float Min(float[] a) { var x = a[0]; foreach (var y in a) x = Mathf.Min(x, y); return x; }
                 float Max(float[] a) { var x = a[0]; foreach (var y in a) x = Mathf.Max(x, y); return x; }
-                var names = new List<string>();
-                foreach (var x in top) names.Add($"{(bones[x.Key] != null ? bones[x.Key].name : "bone " + x.Key)} {x.Value / kept:0.00}");
-                log = $"suit on the arm in {measured} of {Sectors} sectors, seam {Min(line):0.000} to {Max(line):0.000} m along the upper arm (plane {plane[0]:0.000} {plane[1]:0.000} {plane[2]:0.000}), radius {Min(radius):0.000} to {Max(radius):0.000}, weights {string.Join(", ", names)} (arm {ofArmBones:0.00})";
-                return new Side { Name = name, Mesh = mesh, ArmShare = ofArmBones };
+                log = $"seam measured in {measured} of {Sectors} sectors, {Min(line):0.000} to {Max(line):0.000} m along the upper arm (plane {plane[0]:0.000} {plane[1]:0.000} {plane[2]:0.000}), the arm's weights there {string.Join(", ", names)}";
+                return changed;
+            }
+
+            private static void Normalise(Dictionary<int, float> d)
+            {
+                var sum = 0f;
+                foreach (var x in d.Values) sum += x;
+                if (sum <= 0f) return;
+                foreach (var key in new List<int>(d.Keys)) d[key] /= sum;
+            }
+
+            private static List<KeyValuePair<int, float>> Sorted(Dictionary<int, float> d)
+            {
+                var list = new List<KeyValuePair<int, float>>(d);
+                list.Sort((p, q) => q.Value.CompareTo(p.Value));
+                return list;
+            }
+
+            private static BoneWeight Top4(Dictionary<int, float> d)
+            {
+                var top = Sorted(d);
+                if (top.Count > 4) top.RemoveRange(4, top.Count - 4);
+                var sum = 0f;
+                foreach (var x in top) sum += x.Value;
+                var weight = new BoneWeight();
+                for (var i = 0; i < top.Count; i++)
+                {
+                    var value = top[i].Value / sum;
+                    switch (i)
+                    {
+                        case 0: weight.boneIndex0 = top[i].Key; weight.weight0 = value; break;
+                        case 1: weight.boneIndex1 = top[i].Key; weight.weight1 = value; break;
+                        case 2: weight.boneIndex2 = top[i].Key; weight.weight2 = value; break;
+                        default: weight.boneIndex3 = top[i].Key; weight.weight3 = value; break;
+                    }
+                }
+                return weight;
             }
 
             // 3 x 3 by Cramer's rule.
             private static double[] Solve(double[,] m, double[] r)
             {
-                double Det(double[,] a) =>
-                    a[0, 0] * (a[1, 1] * a[2, 2] - a[1, 2] * a[2, 1]) - a[0, 1] * (a[1, 0] * a[2, 2] - a[1, 2] * a[2, 0]) + a[0, 2] * (a[1, 0] * a[2, 1] - a[1, 1] * a[2, 0]);
+                double Det(double[,] x) =>
+                    x[0, 0] * (x[1, 1] * x[2, 2] - x[1, 2] * x[2, 1]) - x[0, 1] * (x[1, 0] * x[2, 2] - x[1, 2] * x[2, 0]) + x[0, 2] * (x[1, 0] * x[2, 1] - x[1, 1] * x[2, 0]);
                 var d = Det(m);
-                var x = new double[3];
+                var result = new double[3];
                 if (System.Math.Abs(d) < 1e-12)
                 {
-                    x[0] = r[0] / System.Math.Max(m[0, 0], 1.0);
-                    return x;
+                    result[0] = r[0] / System.Math.Max(m[0, 0], 1.0);
+                    return result;
                 }
                 for (var c = 0; c < 3; c++)
                 {
                     var a = (double[,])m.Clone();
                     for (var row = 0; row < 3; row++) a[row, c] = r[row];
-                    x[c] = Det(a) / d;
+                    result[c] = Det(a) / d;
                 }
-                return x;
-            }
-
-            // The ring, swept round the axis: per angle its start 1.2 cm inside the seam, its end 4 cm beyond; the profile
-            // a closed loop (inner face, end, lip, bevel, band, bevel, lip, end). Each profile edge has its own vertices,
-            // so the edges stay sharp and the faces round. Submesh 0 metal, 1 the band.
-            private static Mesh Ring(string name, Vector3 shoulder, Vector3 axis, Vector3 u, Vector3 w, float[] line, float[] radius)
-            {
-                var profile = new System.Func<float, float, Vector2>[]
-                {
-                    (s, r) => new Vector2(s, r),                                          // start, inner
-                    (s, r) => new Vector2(s, r + Thick),                                  // start, outer
-                    (s, r) => new Vector2(s + Lip, r + Thick),                            // lip
-                    (s, r) => new Vector2(s + Lip + Bevel, r + Thick - Bevel),            // into the band
-                    (s, r) => new Vector2(s + Under + Over - Lip - Bevel, r + Thick - Bevel), // band
-                    (s, r) => new Vector2(s + Under + Over - Lip, r + Thick),             // out of the band
-                    (s, r) => new Vector2(s + Under + Over, r + Thick),                   // end, outer
-                    (s, r) => new Vector2(s + Under + Over, r),                           // end, inner
-                };
-                const int bandEdge = 3;
-                var points = profile.Length;
-                var vertices = new List<Vector3>(points * 2 * Around);
-                var directions = new Vector3[Around];
-                for (var g = 0; g < points; g++)
-                    for (var end = 0; end < 2; end++)
-                    {
-                        var p = profile[(g + end) % points];
-                        for (var i = 0; i < Around; i++)
-                        {
-                            var angle = 2f * Mathf.PI * i / Around;
-                            var out_ = Mathf.Cos(angle) * u + Mathf.Sin(angle) * w;
-                            directions[i] = out_;
-                            var at = p(AtAngle(line, angle) - Under, AtAngle(radius, angle));
-                            vertices.Add(shoulder + axis * at.x + out_ * at.y);
-                        }
-                    }
-                var metalTris = new List<int>();
-                var bandTris = new List<int>();
-                for (var g = 0; g < points; g++)
-                {
-                    var tris = g == bandEdge ? bandTris : metalTris;
-                    var a0 = (g * 2) * Around;
-                    var b0 = (g * 2 + 1) * Around;
-                    for (var i = 0; i < Around; i++)
-                    {
-                        var i2 = (i + 1) % Around;
-                        tris.Add(a0 + i); tris.Add(b0 + i); tris.Add(b0 + i2);
-                        tris.Add(a0 + i); tris.Add(b0 + i2); tris.Add(a0 + i2);
-                    }
-                }
-                var mesh = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
-                mesh.SetVertices(vertices);
-                mesh.SetUVs(0, new List<Vector2>(new Vector2[vertices.Count]));
-                mesh.subMeshCount = 2;
-                mesh.SetTriangles(metalTris, 0);
-                mesh.SetTriangles(bandTris, 1);
-                mesh.RecalculateNormals();
-                // the lip's top (edge 2) must face outwards; else the winding is the other way round
-                if (Vector3.Dot(mesh.normals[2 * 2 * Around], directions[0]) < 0f)
-                {
-                    foreach (var tris in new[] { metalTris, bandTris })
-                        for (var i = 0; i < tris.Count; i += 3)
-                        {
-                            var x = tris[i + 1];
-                            tris[i + 1] = tris[i + 2];
-                            tris[i + 2] = x;
-                        }
-                    mesh.SetTriangles(metalTris, 0);
-                    mesh.SetTriangles(bandTris, 1);
-                    mesh.RecalculateNormals();
-                }
-                mesh.RecalculateTangents();
-                return mesh;
-            }
-
-            // On the mannequin the ring stands where its weights put it: the arm's bones turned for the T pose, the
-            // others not, blended as skinning does.
-            private static GameObject OnMannequin(Transform parent, SkinnedMeshRenderer found)
-            {
-                var root = new GameObject("ShipbreakerVR Local Suit Mannequin Cuffs") { layer = parent.gameObject.layer };
-                root.transform.SetParent(parent, false);
-                foreach (var side in sides)
-                {
-                    var turn = side.Name == "left" ? Mannequin.TurnLeft : Mannequin.TurnRight;
-                    var blend = new Matrix4x4();
-                    for (var i = 0; i < 16; i++) blend[i] = Mathf.Lerp(Matrix4x4.identity[i], turn[i], side.ArmShare);
-                    var copy = Object.Instantiate(side.Mesh);
-                    copy.hideFlags = HideFlags.HideAndDontSave;
-                    var vertices = copy.vertices;
-                    for (var i = 0; i < vertices.Length; i++) vertices[i] = blend.MultiplyPoint3x4(vertices[i]);
-                    copy.vertices = vertices;
-                    copy.RecalculateNormals();
-                    copy.RecalculateBounds();
-                    mannequinMeshes.Add(copy);
-                    var go = new GameObject("Cuff " + side.Name) { layer = parent.gameObject.layer };
-                    go.transform.SetParent(root.transform, false);
-                    go.AddComponent<MeshFilter>().sharedMesh = copy;
-                    var renderer = go.AddComponent<MeshRenderer>();
-                    renderer.sharedMaterials = new[] { metal, band };
-                    renderer.renderingLayerMask = found.renderingLayerMask;
-                }
-                return root;
-            }
-
-            public static void Remove()
-            {
-                foreach (var r in onPlayer)
-                    if (r != null) Object.Destroy(r.gameObject);
-                onPlayer.Clear();
-                if (onMannequin != null) Object.Destroy(onMannequin);
-                onMannequin = null;
-                foreach (var m in mannequinMeshes)
-                    if (m != null) Object.Destroy(m);
-                mannequinMeshes.Clear();
-            }
-
-            public static void Release()
-            {
-                Remove();
-                if (sides != null)
-                    foreach (var side in sides)
-                        if (side.Mesh != null) Object.Destroy(side.Mesh);
-                if (metal != null) Object.Destroy(metal);
-                if (band != null) Object.Destroy(band);
-                sides = null;
-                metal = band = null;
-                failed = false;
+                return result;
             }
         }
 
         private static void Undress()
         {
-            Cuffs.Remove();
             Backpack.Remove();
             Mannequin.Remove();
             if (original != null) original.forceRenderingOff = false;
@@ -1099,6 +943,7 @@ namespace ShipbreakerVR
                 if (bones[i] != null) names[bones[i].name] = i;
             var bindposes = target.sharedMesh.bindposes;
             bodyMesh = Read(Path.Combine(Folder, "Anzug-Koerper.suit"), names, bindposes);
+            Shoulders.Follow(target, bodyMesh);
             var helmetFile = Path.Combine(Folder, "Anzug-Helm.suit");
             if (File.Exists(helmetFile)) helmetMesh = Read(helmetFile, names, bindposes);
             var visorFile = Path.Combine(Folder, "Anzug-Visier.suit");
@@ -1172,7 +1017,6 @@ namespace ShipbreakerVR
         {
             Undress();
             Backpack.Release();
-            Cuffs.Release();
             foreach (var o in new Object[] { bodyMesh, helmetMesh, visorMesh, material, visorMaterial, colour, normal, mask })
                 if (o != null) Object.Destroy(o);
             bodyMesh = helmetMesh = visorMesh = null;
