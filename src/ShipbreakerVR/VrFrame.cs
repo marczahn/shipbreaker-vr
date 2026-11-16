@@ -72,6 +72,7 @@ namespace ShipbreakerVR
             ("hands", VrHands.LateUpdate),
             ("arm push", VrArmPush.LateUpdate),
             ("crosshair", VrCrosshair.LateUpdate),
+            ("local suit joints", VrSuitLocal.LateUpdate),
         };
 
         private static readonly (string Name, System.Action Step)[] PlacedSteps =
