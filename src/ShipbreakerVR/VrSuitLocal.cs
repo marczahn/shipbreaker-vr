@@ -1124,6 +1124,19 @@ namespace ShipbreakerVR
         // "joints"). Each is a bone of its own at the suit's joint: it turns as the game's bone does, and where it sits
         // follows from the chest (the game's spine3) down, so the pieces meet at the suit's joints. Chest, arms, neck
         // and head stay on the game's bones.
+        // Raik 2026-11-17 (Prototyp 2): the game's skeleton sits too low for such a suit. Joints the game does not have
+        // ("suit_..." in the .suit file, with the bone they sit on, the bone they turn as and how far): the head higher
+        // on the chest, the collarbones at the neck, a shoulder joint on the sleeve's upper edge and a shoulder pad that
+        // turns part of the way. Until the joints are in place such a bone stands in as the chest (spine3).
+        internal struct JointSpec
+        {
+            public string Name;
+            public Vector3 Rest;
+            public string From;
+            public string Turn;
+            public float Fraction;
+        }
+
         private static class OwnJoints
         {
             private class Joint
@@ -1134,6 +1147,13 @@ namespace ShipbreakerVR
                 public bool Up;
                 public Transform Bone;
                 public Vector3 Now;
+                // a joint the game lacks: turns as `Turn`, the part `Fraction` of the way from the turn of `From`
+                public bool Own;
+                public string Name;
+                public int Turn;
+                public float Fraction;
+                public Quaternion Q;
+                public Matrix4x4 Lin;
             }
 
             // up the spine each joint follows from the one above it, the legs from the one they hang on
@@ -1144,16 +1164,22 @@ namespace ShipbreakerVR
             private static Transform[] game;
             private static Matrix4x4[] gameBinds;
             private static Vector3[] gameRest;
+            private static Quaternion[] gameTurn;
             private static GameObject root;
             public static Transform[] Bones { get; private set; }
 
             // The bind poses with the suit's joints in place of the game's (same turn, the suit's position).
-            public static Matrix4x4[] Prepare(Dictionary<string, Vector3> read, Transform[] bones, Dictionary<string, int> names, Matrix4x4[] binds)
+            public static Matrix4x4[] Prepare(Dictionary<string, Vector3> read, List<JointSpec> specs, Transform[] bones, Dictionary<string, int> names, Matrix4x4[] binds)
             {
                 game = bones;
                 gameBinds = binds;
                 gameRest = new Vector3[binds.Length];
-                for (var i = 0; i < binds.Length; i++) gameRest[i] = binds[i].inverse.GetColumn(3);
+                gameTurn = new Quaternion[binds.Length];
+                for (var i = 0; i < binds.Length; i++)
+                {
+                    gameRest[i] = binds[i].inverse.GetColumn(3);
+                    gameTurn[i] = binds[i].inverse.rotation;
+                }
                 joints = new List<Joint>();
                 byIndex = new Dictionary<int, Joint>();
                 for (var k = 0; k < UpFrom.GetLength(0); k++)
@@ -1170,16 +1196,41 @@ namespace ShipbreakerVR
                 }
                 down.Sort((a, b) => Depth(game[a.Index]).CompareTo(Depth(game[b.Index])));
                 foreach (var j in down) Add(j);
+                var extra = new List<string>();
+                if (specs != null)
+                    foreach (var s in specs)
+                    {
+                        if (!names.TryGetValue(s.Name, out var i) || !names.TryGetValue(s.From, out var from) || !names.TryGetValue(s.Turn, out var turn))
+                        {
+                            Plugin.Log.LogWarning($"Local suit: joint '{s.Name}' left out, a bone of '{s.From}', '{s.Turn}' is missing");
+                            continue;
+                        }
+                        Add(new Joint { Index = i, Rest = s.Rest, From = from, Turn = turn, Fraction = s.Fraction, Own = true, Name = s.Name });
+                        extra.Add($"{s.Name} ({s.Fraction:0.##} of {s.Turn})");
+                    }
                 var result = (Matrix4x4[])binds.Clone();
                 var furthest = 0f;
                 foreach (var j in joints)
                 {
+                    if (j.Own)
+                    {
+                        result[j.Index] = Matrix4x4.Translate(-j.Rest);
+                        continue;
+                    }
                     var r = binds[j.Index].inverse;
                     result[j.Index] = Matrix4x4.TRS(j.Rest, r.rotation, r.lossyScale).inverse;
                     furthest = Mathf.Max(furthest, Vector3.Distance(j.Rest, gameRest[j.Index]));
                 }
-                Plugin.Log.LogInfo($"Local suit: {joints.Count} joints of its own (pelvis, spine, legs), up to {furthest * 100f:F0} cm from the game's");
+                Plugin.Log.LogInfo($"Local suit: {joints.Count - extra.Count} joints of its own (pelvis, spine, legs), up to {furthest * 100f:F0} cm from the game's; "
+                    + $"{extra.Count} the game lacks: {string.Join(", ", extra)}");
                 return result;
+            }
+
+            // how far a bone has turned from the bind pose, in the world
+            private static Quaternion TurnOf(int i)
+            {
+                if (byIndex.TryGetValue(i, out var j) && j.Own) return j.Q;
+                return game[i].rotation * Quaternion.Inverse(gameTurn[i]);
             }
 
             private static void Add(Joint j)
@@ -1204,7 +1255,7 @@ namespace ShipbreakerVR
                 Bones = (Transform[])game.Clone();
                 foreach (var j in joints)
                 {
-                    j.Bone = new GameObject(game[j.Index].name + " (suit)").transform;
+                    j.Bone = new GameObject(j.Own ? j.Name : game[j.Index].name + " (suit)").transform;
                     j.Bone.SetParent(root.transform, false);
                     Bones[j.Index] = j.Bone;
                 }
@@ -1216,7 +1267,7 @@ namespace ShipbreakerVR
             {
                 var m = game[i].localToWorldMatrix * gameBinds[i];
                 if (!byIndex.TryGetValue(i, out var j)) return m;
-                return Matrix4x4.Translate(j.Now) * Linear(m) * Matrix4x4.Translate(-j.Rest);
+                return Matrix4x4.Translate(j.Now) * (j.Own ? j.Lin : Linear(m)) * Matrix4x4.Translate(-j.Rest);
             }
 
             private static Matrix4x4 Linear(Matrix4x4 m)
@@ -1235,6 +1286,19 @@ namespace ShipbreakerVR
                 {
                     var g = game[j.Index];
                     if (g == null || game[j.From] == null) continue;
+                    if (j.Own)
+                    {
+                        // sits on its bone, turns part of the way from that bone's turn to the other's
+                        if (game[j.Turn] == null) continue;
+                        var on = Deform(j.From);
+                        j.Now = on.MultiplyPoint3x4(j.Rest);
+                        j.Q = Quaternion.Slerp(TurnOf(j.From), TurnOf(j.Turn), j.Fraction);
+                        var size = on.lossyScale;
+                        j.Lin = Matrix4x4.TRS(Vector3.zero, j.Q, size);
+                        j.Bone.SetPositionAndRotation(j.Now, j.Q);
+                        j.Bone.localScale = new Vector3(size.x / scale.x, size.y / scale.y, size.z / scale.z);
+                        continue;
+                    }
                     if (j.Up)
                     {
                         // the joint above stays where it is; this bone's piece reaches up to it, turned as the game's
@@ -1382,15 +1446,25 @@ namespace ShipbreakerVR
                         binds.Add(armBinds[i]);
                     }
             }
+            var bodyFile = Path.Combine(Folder, "Anzug-Koerper.suit");
+            // the suit's joints the game lacks ("suit_..."): the chest stands in for them until OwnJoints places them
+            if (names.TryGetValue("rig_spine3", out var chest))
+                foreach (var name in BoneNames(bodyFile))
+                    if (name.StartsWith("suit_") && !names.ContainsKey(name))
+                    {
+                        names[name] = bones.Count;
+                        bones.Add(bones[chest]);
+                        binds.Add(binds[chest]);
+                    }
             suitBones = bones.ToArray();
             var bindposes = binds.ToArray();
-            var bodyFile = Path.Combine(Folder, "Anzug-Koerper.suit");
             withArms = arms != null && BoneNames(bodyFile).Exists(n => n.Contains("_hand") || n.Contains("lowerarm"));
             var joints = new Dictionary<string, Vector3>();
-            bodyMesh = Read(bodyFile, names, bindposes, joints);
-            if (joints.Count > 0)
+            var specs = new List<JointSpec>();
+            bodyMesh = Read(bodyFile, names, bindposes, joints, specs);
+            if (joints.Count > 0 || specs.Count > 0)
             {
-                bindposes = OwnJoints.Prepare(joints, suitBones, names, bindposes);
+                bindposes = OwnJoints.Prepare(joints, specs, suitBones, names, bindposes);
                 bodyMesh.bindposes = bindposes;
             }
             if (withArms) glovesMesh = Gloves(arms.sharedMesh, arms.bones);
@@ -1405,7 +1479,9 @@ namespace ShipbreakerVR
         // A .suit file from tools of this test (Blender): a header line, "bones n" and their names, "verts n" and per
         // vertex position, normal, uv and four (bone, weight), "tris n" and the triangles; all in the body's mesh space.
         // Optionally after the triangles: "joints n" and per line a bone's name and the suit's own joint for it (OwnJoints).
-        internal static Mesh Read(string path, Dictionary<string, int> boneIndex, Matrix4x4[] bindposes, Dictionary<string, Vector3> joints = null)
+        // A joint's line may go on with the bone it sits on, the bone it turns as and how far (a joint the game lacks).
+        internal static Mesh Read(string path, Dictionary<string, int> boneIndex, Matrix4x4[] bindposes, Dictionary<string, Vector3> joints = null,
+            List<JointSpec> specs = null)
         {
             var lines = File.ReadAllLines(path);
             var at = 0;
@@ -1458,7 +1534,12 @@ namespace ShipbreakerVR
                 for (var i = 0; i < j; i++)
                 {
                     var p = lines[at++].Split(' ');
-                    joints[p[0]] = new Vector3(F(p[1]), F(p[2]), F(p[3]));
+                    var where = new Vector3(F(p[1]), F(p[2]), F(p[3]));
+                    if (p.Length >= 7)
+                    {
+                        if (specs != null) specs.Add(new JointSpec { Name = p[0], Rest = where, From = p[4], Turn = p[5], Fraction = F(p[6]) });
+                    }
+                    else joints[p[0]] = where;
                 }
             }
             var mesh =new Mesh { name = "ShipbreakerVR local suit " + Path.GetFileNameWithoutExtension(path), hideFlags = HideFlags.HideAndDontSave };
