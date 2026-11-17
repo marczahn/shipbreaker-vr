@@ -44,6 +44,7 @@ namespace ShipbreakerVR
             ("frame statistics", VrPerformance.FrameStart),
             ("load trace", () => VrLoadTrace.EndFrame(VrCamera.Instance)),
             ("diagnostics", () => VrDiagnostics.Update(VrCamera.Instance)),
+            ("local mirror", VrMirrorLocal.Update),
             ("debris range", VrDebrisRange.Update),
             ("lamp shadows", VrLampShadows.Update),
             ("shoulder stow", VrShoulderStow.Update),
@@ -71,6 +72,7 @@ namespace ShipbreakerVR
             ("hands", VrHands.LateUpdate),
             ("arm push", VrArmPush.LateUpdate),
             ("crosshair", VrCrosshair.LateUpdate),
+            ("local mirror camera", VrMirrorLocal.LateUpdate),
         };
 
         private static readonly (string Name, System.Action Step)[] PlacedSteps =
