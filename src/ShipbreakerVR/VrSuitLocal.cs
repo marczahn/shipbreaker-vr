@@ -63,6 +63,8 @@ namespace ShipbreakerVR
         // geo_suit's bones and, for a suit with sleeves, the arm bones it lacks (Build)
         private static Transform[] suitBones;
         private static bool withArms;
+        // the suit brings hands of its own (weights on the game's finger bones): none of the game's gloves then
+        private static bool ownHands;
         private static Mesh glovesMesh;
         private static SkinnedMeshRenderer gameArms;
         private static SkinnedMeshRenderer gloves;
@@ -396,6 +398,7 @@ namespace ShipbreakerVR
             {
                 var source = FindArms(found);
                 if (source == null) return "no arms found (geo_arms)";
+                if (ownHands) return "the suit's own hands, none of the game's arms";
                 var mesh = source.sharedMesh;
                 var binds = mesh.bindposes;
                 var bones = source.bones;
@@ -1332,6 +1335,17 @@ namespace ShipbreakerVR
         }
 
         // The bone names a .suit file uses (its header).
+        // true when the mesh moves points with the game's finger bones (the suit's own hands)
+        private static bool UsesFingers(Mesh mesh, Dictionary<string, int> names)
+        {
+            var fingers = new HashSet<int>();
+            foreach (var pair in names)
+                if (pair.Key.Contains("_hand_index") || pair.Key.Contains("_hand_middle")) fingers.Add(pair.Value);
+            foreach (var w in mesh.boneWeights)
+                if ((w.weight0 > 0.1f && fingers.Contains(w.boneIndex0)) || (w.weight1 > 0.1f && fingers.Contains(w.boneIndex1))) return true;
+            return false;
+        }
+
         private static List<string> BoneNames(string path)
         {
             var result = new List<string>();
@@ -1389,7 +1403,9 @@ namespace ShipbreakerVR
         private static void ShowGloves(SkinnedMeshRenderer found)
         {
             gameArms = FindArms(found);
-            if (gameArms == null || glovesMesh == null) return;
+            if (gameArms == null) return;
+            gameArms.forceRenderingOff = true;
+            if (glovesMesh == null) return;
             var go = new GameObject("ShipbreakerVR Local Suit Gloves") { layer = gameArms.gameObject.layer };
             go.transform.SetParent(gameArms.transform.parent, false);
             go.transform.localPosition = gameArms.transform.localPosition;
@@ -1467,7 +1483,9 @@ namespace ShipbreakerVR
                 bindposes = OwnJoints.Prepare(joints, specs, suitBones, names, bindposes);
                 bodyMesh.bindposes = bindposes;
             }
-            if (withArms) glovesMesh = Gloves(arms.sharedMesh, arms.bones);
+            ownHands = withArms && UsesFingers(bodyMesh, names);
+            if (ownHands) Plugin.Log.LogInfo("Local suit: the suit has hands of its own, the game's gloves stay hidden");
+            else if (withArms) glovesMesh = Gloves(arms.sharedMesh, arms.bones);
             else Shoulders.Follow(target, bodyMesh);
             var helmetFile = Path.Combine(Folder, "Anzug-Helm.suit");
             if (File.Exists(helmetFile)) helmetMesh = Read(helmetFile, names, bindposes);
@@ -1565,6 +1583,7 @@ namespace ShipbreakerVR
             OwnJoints.Clear();
             suitBones = null;
             withArms = false;
+            ownHands = false;
             material = visorMaterial = null;
             colour = normal = mask = null;
             failed = checkedFiles = false;
