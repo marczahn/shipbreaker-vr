@@ -63,6 +63,16 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
+        public void AnObjFileTurnsIntoUnityAxes()
+        {
+            var model = ObjModel.Parse(new[] { "v 1 0 0", "v 0 1 0", "v 0 0 1", "vt 0.5 0.25", "vn 1 0 0", "f 1/1/1 2/1/1 3/1/1" });
+            Assert.Equal(-1f, model.Vertices[0].x, 3);
+            Assert.Equal(0.25f, model.Uvs[0].y, 3);
+            Assert.Equal(new[] { 0, 1, 2 }, model.Triangles);
+            Assert.Equal(1f, model.Vertices[1].z, 3);
+        }
+
+        [Fact]
         public void BrakesByTheStep()
         {
             Assert.Equal(1.5f, SimpleThrust.Slowed(2f, 1f, 0.5f), 3);

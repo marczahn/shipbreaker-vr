@@ -267,6 +267,7 @@ namespace ShipbreakerVR
             VrCameraSilencer.Update(running, vrCamera, gameCamera);
             VrHab.Calm(running && FollowsHab);
             VrHab.CutBlends(running && FollowsHab);
+            if (running && FollowsHab) VrCutterModel.UpdateBench();
             VrPerformance.Update(running, gameCamera, FollowsHab, worldHidden);
             VrResolution.Update(running, vrHd, gameCamera, FollowsHab, worldHidden);
 
