@@ -95,6 +95,7 @@ namespace ShipbreakerVR
             ("tool models", VrToolModels.Place),
             ("loose tools", VrLooseTools.Place),
             ("belt grapple", VrBeltGrapple.Update),
+            ("view jump trace", VrViewJumpTrace.RigPlaced),
         };
 
         // From the VR camera's Update, FixedUpdate and LateUpdate, and from FollowGameCamera once the rig is placed.
