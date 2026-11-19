@@ -55,6 +55,7 @@ namespace ShipbreakerVR
             ("debris survey", VrDebrisSurvey.Update),
             ("slow spots", VrSlowSpots.Update),
             ("local suit", VrSuitLocal.Update),
+            ("local mirror", VrMirrorLocal.Update),
             ("debris range", VrDebrisRange.Update),
             ("lamp shadows", VrLampShadows.Update),
             ("shoulder stow", VrShoulderStow.Update),
@@ -88,6 +89,7 @@ namespace ShipbreakerVR
             ("arm push", VrArmPush.LateUpdate),
             ("crosshair", VrCrosshair.LateUpdate),
             ("local suit joints", VrSuitLocal.LateUpdate),
+            ("local mirror camera", VrMirrorLocal.LateUpdate),
         };
 
         private static readonly (string Name, System.Action Step)[] PlacedSteps =
