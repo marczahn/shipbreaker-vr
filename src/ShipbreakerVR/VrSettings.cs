@@ -138,10 +138,10 @@ namespace ShipbreakerVR
                 (new[] { "Low", "Off", "Game default" }, new[] { "Niedrig", "Aus", "Spielstandard" }),
                 "Low is half resolution and few steps, as the game uses it in the bay; the station asks for full resolution and 16 steps, which costs a lot of GPU time at VR resolution.");
             SuitQuality = Bind("Bild", "Anzugqualitaet", VrSuitLocal.Quality.Hoch,
-                ("The player's own suit (local test): the low-poly model, the high-quality one with more polygons and 4K textures, or the one with sleeves of its own on the game's gloves.",
-                    "Der eigene Anzug des Spielers (lokaler Test): das Low-Poly-Modell, das hochwertige mit mehr Polygonen und 4K-Texturen oder das mit eigenen Ärmeln auf den Handschuhen des Spiels."),
-                (new[] { "Low (low poly)", "High", "With arms (test)" }, new[] { "Gering (Low-Poly)", "Hoch", "Mit Armen (Test)" }),
-                "Files in BepInEx\\ShipbreakerVR-suit-local\\Gering, \\Hoch and \\MitArmen.");
+                ("The player's own suit (local test): the low-poly model, the high-quality one with more polygons and 4K textures, the one with sleeves of its own on the game's gloves, or the body alone with the game's own arms unchanged.",
+                    "Der eigene Anzug des Spielers (lokaler Test): das Low-Poly-Modell, das hochwertige mit mehr Polygonen und 4K-Texturen, das mit eigenen Ärmeln auf den Handschuhen des Spiels oder nur der Rumpf mit den unveränderten Armen des Spiels."),
+                (new[] { "Low (low poly)", "High", "With arms (test)", "Game's arms (test)" }, new[] { "Gering (Low-Poly)", "Hoch", "Mit Armen (Test)", "Originalarme (Test)" }),
+                "Files in BepInEx\\ShipbreakerVR-suit-local\\Gering, \\Hoch, \\MitArmen and \\Originalarme.");
 
             ControlScheme = Bind("Steuerung", "Controllersteuerung", VrControls.Scheme.Vtol,
                 ("VTOL: hold the left trigger, moving the controller thrusts that way, tilting it sideways rolls. Shooter: the left stick thrusts forward, back, left and right, as strongly as you push it; forward is where the left controller points, so tilt it up or down to thrust up or down; with the left trigger held, left and right roll. Both: right stick turns and pitches, Y brakes. Off if you fly with mouse and keyboard or a gamepad.",

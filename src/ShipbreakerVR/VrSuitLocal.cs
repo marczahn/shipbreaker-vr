@@ -32,7 +32,13 @@ namespace ShipbreakerVR
         // Raik 2026-11-16: two suits to choose from in the VR options, the low-poly one (Neuer Anzug 2, 33,000 triangles,
         // 2K colour) and the high-quality one (Neuer Anzug 3, 51,000 triangles, 4K colour), each in its own folder; the
         // folder itself when the chosen one is missing. MitArmen: Neuer Anzug mit Armen, sleeves of its own on the game's gloves.
-        public enum Quality { Gering, Hoch, MitArmen }
+        // Originalarme (Raik, 2026-11-19): the body of the T-pose model without its arms, rigid at the chest, and the
+        // game's arms as they are: their round cap at the shoulder sits in the body's side like a ball joint, so nothing
+        // of the suit follows the arms (no Shoulders.Follow). Knees, feet and toes have joints of their own in the file.
+        public enum Quality { Gering, Hoch, MitArmen, Originalarme }
+
+        private static bool ArmsAsTheyAre => VrSettings.SuitQuality != null && VrSettings.SuitQuality.Value == Quality.Originalarme
+            && Path.GetFileName(Folder) == Quality.Originalarme.ToString();
 
         private static string Folder
         {
@@ -1486,6 +1492,7 @@ namespace ShipbreakerVR
             ownHands = withArms && UsesFingers(bodyMesh, names);
             if (ownHands) Plugin.Log.LogInfo("Local suit: the suit has hands of its own, the game's gloves stay hidden");
             else if (withArms) glovesMesh = Gloves(arms.sharedMesh, arms.bones);
+            else if (ArmsAsTheyAre) Plugin.Log.LogInfo("Local suit: the body stays rigid at the shoulders, the game's arms as they are");
             else Shoulders.Follow(target, bodyMesh);
             var helmetFile = Path.Combine(Folder, "Anzug-Helm.suit");
             if (File.Exists(helmetFile)) helmetMesh = Read(helmetFile, names, bindposes);
