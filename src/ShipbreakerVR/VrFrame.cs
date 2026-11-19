@@ -98,6 +98,7 @@ namespace ShipbreakerVR
             ("tool models", VrToolModels.Place),
             ("loose tools", VrLooseTools.Place),
             ("belt grapple", VrBeltGrapple.Update),
+            ("detonator lights", VrDetonatorLights.Update),
             ("view jump trace", VrViewJumpTrace.RigPlaced),
         };
 
