@@ -74,6 +74,10 @@ namespace ShipbreakerVR
         private static Mesh glovesMesh;
         private static SkinnedMeshRenderer gameArms;
         private static SkinnedMeshRenderer gloves;
+        // Originalarme: the game's arms draw a copy of their mesh with plain caps at the shoulders (PlainCaps)
+        private static Mesh capsMesh;
+        private static Mesh armsOwnMesh;
+        private static SkinnedMeshRenderer cappedArms;
 
         public static void Update()
         {
@@ -147,6 +151,7 @@ namespace ShipbreakerVR
             found.forceRenderingOff = true;
             original = found;
             if (withArms) ShowGloves(found);
+            else if (capsMesh != null) ShowPlainCaps(found);
             Plugin.Log.LogInfo($"Local suit: dressed '{VrUtil.Path(found.transform)}' (enabled {found.enabled}, layer {found.gameObject.layer})");
         }
 
@@ -219,11 +224,13 @@ namespace ShipbreakerVR
         }
 
         // The visor (Raik, 2026-11-16: "matt", it should shine red-gold): a copy of the suit's material without maps
-        // (white mask: metallic and smoothness are their remaps' upper ends), red-gold, mostly metal and polished. A
-        // polished metal shows what it reflects; on the mannequin a reflection probe of its own gives it the bay.
-        private static readonly Color VisorColour = new Color(1f, 0.56f, 0.24f);
-        private const float VisorMetallic = 0.85f;
-        private const float VisorSmoothness = 0.95f;
+        // (white mask: metallic and smoothness are their remaps' upper ends), mostly metal and polished. A polished
+        // metal shows what it reflects; on the mannequin a reflection probe of its own gives it the bay.
+        // Raik, 2026-11-19: all of the glass a mirror of gold. The glass is all of it now (the suit's file); the colour
+        // went from red-gold (1, 0.56, 0.24) to gold, a little more of a mirror.
+        private static readonly Color VisorColour = new Color(1f, 0.70f, 0.28f);
+        private const float VisorMetallic = 0.95f;
+        private const float VisorSmoothness = 0.97f;
 
         private static Material VisorMaterial(SkinnedMeshRenderer found)
         {
@@ -239,7 +246,7 @@ namespace ShipbreakerVR
             })
                 if (visorMaterial.HasProperty(value.Item1)) visorMaterial.SetFloat(value.Item1, value.Item2);
             if (visorMaterial.HasProperty("_BaseColor")) visorMaterial.SetColor("_BaseColor", VisorColour);
-            Plugin.Log.LogInfo($"Local suit: visor material red-gold, metallic {VisorMetallic}, smoothness {VisorSmoothness}, keywords [{string.Join(" ", visorMaterial.shaderKeywords)}]");
+            Plugin.Log.LogInfo($"Local suit: visor material gold, metallic {VisorMetallic}, smoothness {VisorSmoothness}, keywords [{string.Join(" ", visorMaterial.shaderKeywords)}]");
             return visorMaterial;
         }
 
@@ -440,7 +447,7 @@ namespace ShipbreakerVR
                 var skin = new GameObject("geo_arms") { layer = parent.gameObject.layer };
                 skin.transform.SetParent(root.transform, false);
                 var renderer = skin.AddComponent<SkinnedMeshRenderer>();
-                renderer.sharedMesh = withArms && glovesMesh != null ? glovesMesh : mesh;
+                renderer.sharedMesh = withArms && glovesMesh != null ? glovesMesh : capsMesh != null ? capsMesh : mesh;
                 renderer.bones = standIns;
                 renderer.rootBone = root.transform;
                 renderer.sharedMaterials = source.sharedMaterials;
@@ -1429,11 +1436,136 @@ namespace ShipbreakerVR
             gameArms.forceRenderingOff = true;
         }
 
+        // The game's arms end at the shoulder in a round cap that the game's own body hides. Its faces have no place of
+        // their own in the arms' texture (their UVs run across the whole picture), so beside a slimmer body they show the
+        // wrist device and the buckles (Raik, 2026-11-19: the "arm balls" should be plain dark grey like the sleeves).
+        // A copy of the arms' mesh in which the corners of those faces take their UV from the nearest corners of the
+        // sleeve: the caps then show the sleeve's cloth. Those faces: pieces of the mesh that hang together (it is
+        // split along its UV seams) and lie wholly within CapLength of the shoulder along the upper arm, 21 a side in
+        // the game's mesh (measured 2026-11-19). Nothing of the game's files changes; the arms get their mesh back
+        // when the suit comes off.
+        private const float CapLength = 0.14f;
+        private const float CapReach = 0.25f;
+        private const float CapDrawnIn = 0.75f;
+
+        private static Mesh PlainCaps(Mesh source, Transform[] bones)
+        {
+            if (!source.isReadable)
+            {
+                Plugin.Log.LogInfo("Local suit: the arms' mesh cannot be read, their caps stay as they are");
+                return null;
+            }
+            var vertices = source.vertices;
+            var uvs = source.uv;
+            var binds = source.bindposes;
+            if (uvs.Length != vertices.Length || bones.Length != binds.Length) return null;
+            var at = new Dictionary<string, Vector3>();
+            for (var i = 0; i < bones.Length; i++)
+                if (bones[i] != null) at[bones[i].name] = binds[i].inverse.GetColumn(3);
+            var piece = new int[vertices.Length];
+            for (var i = 0; i < piece.Length; i++) piece[i] = i;
+            int Find(int a)
+            {
+                while (piece[a] != a)
+                {
+                    piece[a] = piece[piece[a]];
+                    a = piece[a];
+                }
+                return a;
+            }
+            var subMesh = new int[vertices.Length];
+            for (var s = 0; s < source.subMeshCount; s++)
+            {
+                var tris = source.GetTriangles(s);
+                for (var i = 0; i < tris.Length; i += 3)
+                {
+                    piece[Find(tris[i + 1])] = Find(tris[i]);
+                    piece[Find(tris[i + 2])] = Find(tris[i]);
+                    subMesh[tris[i]] = subMesh[tris[i + 1]] = subMesh[tris[i + 2]] = s;
+                }
+            }
+            var plain = (Vector2[])uvs.Clone();
+            var changed = 0;
+            var caps = 0;
+            foreach (var side in new[] { "left", "right" })
+            {
+                if (!at.TryGetValue($"rig_{side}_shoulder", out var shoulder) || !at.TryGetValue($"rig_{side}_elbow", out var elbow)) continue;
+                var along = (elbow - shoulder).normalized;
+                // a piece with a corner beyond the cap, or away from this shoulder, is not a cap
+                var beyond = new HashSet<int>();
+                for (var v = 0; v < vertices.Length; v++)
+                {
+                    var d = vertices[v] - shoulder;
+                    if (d.sqrMagnitude > CapReach * CapReach || Vector3.Dot(d, along) > CapLength) beyond.Add(Find(v));
+                }
+                var sleeve = new List<int>();
+                for (var v = 0; v < vertices.Length; v++)
+                    if (beyond.Contains(Find(v)) && (vertices[v] - shoulder).sqrMagnitude <= CapReach * CapReach) sleeve.Add(v);
+                if (sleeve.Count == 0) continue;
+                var pieces = new HashSet<int>();
+                var takes = new Dictionary<int, int>();
+                for (var v = 0; v < vertices.Length; v++)
+                {
+                    var root = Find(v);
+                    if (beyond.Contains(root)) continue;
+                    var best = -1;
+                    var bestDistance = float.MaxValue;
+                    foreach (var from in sleeve)
+                    {
+                        if (subMesh[from] != subMesh[v]) continue;
+                        var distance = (vertices[from] - vertices[v]).sqrMagnitude;
+                        if (distance < bestDistance)
+                        {
+                            bestDistance = distance;
+                            best = from;
+                        }
+                    }
+                    if (best < 0) continue;
+                    takes[v] = best;
+                    pieces.Add(root);
+                }
+                if (takes.Count == 0) continue;
+                // Those sleeve corners lie on the edge of the sleeve's piece of the texture, with other parts right
+                // beside it. All are drawn in towards their middle, which lies inside the piece: plain dark grey
+                // cloth in the game's texture (looked at 2026-11-19), a little of its folds left. Not all the way, or so
+                // few texels cover the cap that the texture's blocks show.
+                var middle = Vector2.zero;
+                var edge = new HashSet<int>(takes.Values);
+                foreach (var from in edge) middle += uvs[from];
+                middle /= edge.Count;
+                foreach (var take in takes) plain[take.Key] = Vector2.Lerp(uvs[take.Value], middle, CapDrawnIn);
+                changed += takes.Count;
+                caps += pieces.Count;
+            }
+            if (changed == 0)
+            {
+                Plugin.Log.LogInfo("Local suit: no caps found on the game's arms, they stay as they are");
+                return null;
+            }
+            var copy = Object.Instantiate(source);
+            copy.name = "ShipbreakerVR local suit arms";
+            copy.hideFlags = HideFlags.HideAndDontSave;
+            copy.uv = plain;
+            Plugin.Log.LogInfo($"Local suit: the caps of the game's arms take the sleeves' cloth, {changed} corners in {caps} pieces");
+            return copy;
+        }
+
+        private static void ShowPlainCaps(SkinnedMeshRenderer found)
+        {
+            cappedArms = FindArms(found);
+            if (cappedArms == null) return;
+            armsOwnMesh = cappedArms.sharedMesh;
+            cappedArms.sharedMesh = capsMesh;
+        }
+
         private static void Undress()
         {
             Backpack.Remove();
             Mannequin.Remove();
             OwnJoints.Remove();
+            if (cappedArms != null && armsOwnMesh != null) cappedArms.sharedMesh = armsOwnMesh;
+            cappedArms = null;
+            armsOwnMesh = null;
             if (gameArms != null) gameArms.forceRenderingOff = false;
             gameArms = null;
             if (gloves != null) Object.Destroy(gloves.gameObject);
@@ -1492,7 +1624,11 @@ namespace ShipbreakerVR
             ownHands = withArms && UsesFingers(bodyMesh, names);
             if (ownHands) Plugin.Log.LogInfo("Local suit: the suit has hands of its own, the game's gloves stay hidden");
             else if (withArms) glovesMesh = Gloves(arms.sharedMesh, arms.bones);
-            else if (ArmsAsTheyAre) Plugin.Log.LogInfo("Local suit: the body stays rigid at the shoulders, the game's arms as they are");
+            else if (ArmsAsTheyAre)
+            {
+                Plugin.Log.LogInfo("Local suit: the body stays rigid at the shoulders, the game's arms as they are");
+                if (arms != null) capsMesh = PlainCaps(arms.sharedMesh, arms.bones);
+            }
             else Shoulders.Follow(target, bodyMesh);
             var helmetFile = Path.Combine(Folder, "Anzug-Helm.suit");
             if (File.Exists(helmetFile)) helmetMesh = Read(helmetFile, names, bindposes);
@@ -1584,9 +1720,9 @@ namespace ShipbreakerVR
         {
             Undress();
             Backpack.Release();
-            foreach (var o in new Object[] { bodyMesh, helmetMesh, visorMesh, glovesMesh, material, visorMaterial, colour, normal, mask })
+            foreach (var o in new Object[] { bodyMesh, helmetMesh, visorMesh, glovesMesh, capsMesh, material, visorMaterial, colour, normal, mask })
                 if (o != null) Object.Destroy(o);
-            bodyMesh = helmetMesh = visorMesh = glovesMesh = null;
+            bodyMesh = helmetMesh = visorMesh = glovesMesh = capsMesh = null;
             OwnJoints.Clear();
             suitBones = null;
             withArms = false;
