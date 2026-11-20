@@ -55,7 +55,7 @@ namespace ShipbreakerVR
         }
 
         // The mannequin beside the kiosk and the mirror across from it: Raik's local test tools, not in a release.
-        internal static bool Showroom;
+        internal static bool Showroom = true;
         private const string BodyName = "geo_suit";
 
         private static bool failed;
