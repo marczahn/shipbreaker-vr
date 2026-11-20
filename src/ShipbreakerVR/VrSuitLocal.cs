@@ -7,8 +7,9 @@ using UnityEngine.Rendering.HighDefinition;
 
 namespace ShipbreakerVR
 {
-    // Local test only, never part of the mod or a release: Raik's Meshy suit (2026-11-16, body and helmet apart) as the
-    // player's body in a shift. It carries the LYNX logo, so it stays on Raik's computer until its rights are settled.
+    // Raik's Meshy suit (Neuer Anzug mit Armen, T pose: its body with the game's own arms) as the player's body in a
+    // shift, the new body of 0.32.0, still a prototype (Raik, 2026-11-20). Its texture carries no LYNX logo; the earlier
+    // suits that did are gone.
     //
     // Read from BepInEx\ShipbreakerVR-suit-local; without the files nothing happens:
     //   Anzug-Koerper.suit, Anzug-Helm.suit  fitted onto the game's body (geo_suit) in Blender: knees, crotch and
