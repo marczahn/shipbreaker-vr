@@ -11,7 +11,8 @@ namespace ShipbreakerVR
     // shift, the new body of 0.32.0, still a prototype (Raik, 2026-11-20). Its texture carries no LYNX logo; the earlier
     // suits that did are gone.
     //
-    // Read from BepInEx\ShipbreakerVR-suit-local; without the files nothing happens:
+    // Read from BepInEx\plugins\ShipbreakerVR\Anzug (the release), or from BepInEx\ShipbreakerVR-suit-local\Originalarme
+    // where that is there (Raik's own test files go first); without the files nothing happens:
     //   Anzug-Koerper.suit, Anzug-Helm.suit  fitted onto the game's body (geo_suit) in Blender: knees, crotch and
     //   Anzug-Visier.suit                    shoulders at its heights, its skin weights carried over, in its mesh space;
     //                                        the visor apart from the helmet's shell, for its own polished material
@@ -38,18 +39,23 @@ namespace ShipbreakerVR
         // of the suit follows the arms (no Shoulders.Follow). Knees, feet and toes have joints of their own in the file.
         public enum Quality { Aus, Originalarme }
 
-        private static bool ArmsAsTheyAre => VrSettings.SuitQuality != null && VrSettings.SuitQuality.Value == Quality.Originalarme
-            && Path.GetFileName(Folder) == Quality.Originalarme.ToString();
+        private static bool ArmsAsTheyAre => Folder != null;
 
+        // The folder with the suit's files, or null: none there, or the suit off (Aus).
         private static string Folder
         {
             get
             {
-                var root = Path.Combine(Paths.BepInExRootPath, "ShipbreakerVR-suit-local");
-                var chosen = Path.Combine(root, VrSettings.SuitQuality != null ? VrSettings.SuitQuality.Value.ToString() : Quality.Aus.ToString());
-                return File.Exists(Path.Combine(chosen, "Anzug-Koerper.suit")) ? chosen : root;
+                if (VrSettings.SuitQuality == null || VrSettings.SuitQuality.Value == Quality.Aus) return null;
+                var local = Path.Combine(Paths.BepInExRootPath, "ShipbreakerVR-suit-local", Quality.Originalarme.ToString());
+                if (File.Exists(Path.Combine(local, "Anzug-Koerper.suit"))) return local;
+                var shipped = Path.Combine(Paths.PluginPath, "ShipbreakerVR", "Anzug");
+                return File.Exists(Path.Combine(shipped, "Anzug-Koerper.suit")) ? shipped : null;
             }
         }
+
+        // The mannequin beside the kiosk and the mirror across from it: Raik's local test tools, not in a release.
+        internal static bool Showroom;
         private const string BodyName = "geo_suit";
 
         private static bool failed;
@@ -85,7 +91,7 @@ namespace ShipbreakerVR
             if (!checkedFiles)
             {
                 checkedFiles = true;
-                if (!File.Exists(Path.Combine(Folder, "Anzug-Koerper.suit")))
+                if (Folder == null)
                 {
                     failed = true;
                     return;
@@ -98,8 +104,8 @@ namespace ShipbreakerVR
                 body.enabled = original.enabled;
                 if (helmet != null) helmet.enabled = original.enabled;
                 if (visor != null) visor.enabled = original.enabled;
-                Mannequin.Update(original);
-                Backpack.Update(original, Mannequin.Root);
+                if (Showroom) Mannequin.Update(original);
+                Backpack.Update(original, Showroom ? Mannequin.Root : null);
                 return;
             }
             if (Time.unscaledTime < nextSearch) return;
@@ -644,7 +650,7 @@ namespace ShipbreakerVR
         public static void LateUpdate()
         {
             if (body != null) OwnJoints.Update();
-            Mirror.Update();
+            if (Showroom) Mirror.Update();
         }
 
         // Raik 2026-11-17: a large mirror (1.5 m wide, 2.5 m high) on the kiosk's other side from the mannequin, to watch
