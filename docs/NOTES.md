@@ -1485,3 +1485,5 @@ instead, the game's prompt for that button shows.
   the mod clears their IDs and writes each frame.
 - *Holding on* off, or the tools not aimed with the hand: levers and push buttons are offered from the view and used
   with A, so `VrLeverPrompt` no longer hides their prompt then (it did whenever VR ran).
+- The other way round: a demo charge on a wall and a device to strip are worked by the hand that holds them, and the
+  button does nothing meanwhile, so `VrLeverPrompt` hides their prompt for that time (`PulledByHand`).

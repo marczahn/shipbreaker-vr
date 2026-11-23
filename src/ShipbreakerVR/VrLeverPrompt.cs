@@ -32,6 +32,16 @@ namespace ShipbreakerVR
             return type.StartsWith("Lever") || type.StartsWith("PushButton");
         }
 
+        // What a hand holds to pull at, where the prompt's button does nothing meanwhile (VrToolInput leaves the
+        // interaction out): a demo charge on a wall, which the hand pulls off (VrChargeDisarm), and a device stripped
+        // for its part (VrPullOff). Their prompts named a button that did nothing (Raik, 2026-11-23: hide them).
+        private static bool PulledByHand(InteractableObject control)
+        {
+            if (control == null) return false;
+            if (VrPullOff.Extracting && VrPullOff.Extractable(control)) return true;
+            return VrChargeDisarm.Holds && VrLever.TypeName(control).StartsWith("DemoCharge_Disarm");
+        }
+
         private static void Prefix()
         {
             if (hidden != null) hidden.alpha = gameAlpha;
@@ -42,13 +52,13 @@ namespace ShipbreakerVR
         {
             if (!VrXr.IsRunning || !VrAim.Active || VrSettings.Climbing == null || !VrSettings.Climbing.Value) return;
             var control = Current(__instance);
-            if (!WorkedByHand(control)) return;
+            if (!WorkedByHand(control) && !PulledByHand(control)) return;
             var group = Group(__instance);
             if (group == null) return;
             gameAlpha = group.alpha;
             group.alpha = 0f;
             hidden = group;
-            if (logs++ < 5) Plugin.Log.LogInfo($"Lever: no prompt for '{control.name}' ({VrLever.TypeName(control)}), it is worked by hand");
+            if (logs++ < 8) Plugin.Log.LogInfo($"Lever: no prompt for '{control.name}' ({VrLever.TypeName(control)}), it is worked by hand");
         }
     }
 }
