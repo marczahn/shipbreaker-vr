@@ -363,6 +363,9 @@ namespace ShipbreakerVR
 
         private static float Ramp(float value, float start, float full) => Mathf.Clamp01((value - start) / (full - start));
 
+        // A turn of the playspace from elsewhere (a test script facing a direction), taken with the next body update.
+        public static void AddTurn(Quaternion rotation) => turn = rotation * turn;
+
         // Rotation to apply to the playspace (or the body) this frame, in world space. Called by VrBody once per body update.
         public static Quaternion TakeTurn()
         {

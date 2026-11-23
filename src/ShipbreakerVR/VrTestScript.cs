@@ -77,6 +77,9 @@ namespace ShipbreakerVR
     //   waitlook TEXT [DEG] [T]            waits until the view points at the VFX Graph effect whose path contains TEXT,
     //                                      within DEG degrees (default 15), at most T seconds (default 600): a take can
     //                                      start when the player in the headset looks there
+    //   face TEXT                          turns the playspace around its up axis (like a snap turn) so that the VFX Graph
+    //                                      effect whose path contains TEXT lies straight ahead of the view; up and down stay,
+    //                                      the horizon stays level
     //   showroom on|off                    the mannequin and the mirror by the kiosk (Raik's local test tools); off stays
     //                                      until on or the next start of the game
     //   fog ship [NEAR] [DEPTH] [BLACK] | on [NEAR] | off | info   black fog to end a take in the dark, see VrTrailerFog
@@ -350,6 +353,10 @@ namespace ShipbreakerVR
                     waitUntil = now + (words.Length > 3 ? Number(words[3]) : 600f);
                     return;
                 }
+                case "face":
+                    if (words.Length < 2) throw new FormatException("face needs a part of the effect's object path");
+                    Face(words[1]);
+                    return;
                 case "showroom":
                     VrSuitLocal.SetShowroom(words.Length > 1 && OnOff(words[1]));
                     Plugin.Log.LogInfo($"Test {name}: mannequin and mirror {(VrSuitLocal.Showroom ? "on" : "off")}");
@@ -623,6 +630,26 @@ namespace ShipbreakerVR
                 Plugin.Log.LogInfo($"Test {name}: vfx {action}{(eventName != null ? " " + eventName : "")} {where}");
             }
             Plugin.Log.LogInfo($"Test {name}: vfx {action} on {count} effects with '{text}'");
+        }
+
+        // Turns the playspace so that the first effect whose path contains text lies ahead of the view, around the
+        // playspace's up axis only.
+        private static void Face(string text)
+        {
+            var vr = VrCamera.Instance;
+            if (vr == null || vr.Camera == null || VisualEffectType == null) throw new InvalidOperationException("no VR camera");
+            var effect = UnityEngine.Object.FindObjectsOfType(VisualEffectType).OfType<Behaviour>()
+                .FirstOrDefault(e => VrUtil.Path(e.transform).IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0);
+            if (effect == null) throw new InvalidOperationException($"no effect with '{text}'");
+            var up = vr.Playspace * Vector3.up;
+            var view = vr.Camera.transform;
+            var ahead = Vector3.ProjectOnPlane(view.forward, up);
+            var target = Vector3.ProjectOnPlane(effect.transform.position - view.position, up);
+            if (ahead.sqrMagnitude < 1e-6f || target.sqrMagnitude < 1e-6f) throw new InvalidOperationException("no direction to turn to");
+            var angle = Vector3.SignedAngle(ahead, target, up);
+            VrControls.AddTurn(Quaternion.AngleAxis(angle, up));
+            var pitch = 90f - Vector3.Angle(up, effect.transform.position - view.position);
+            Plugin.Log.LogInfo($"Test {name}: face turns {angle:0} degrees to {VrUtil.Path(effect.transform)}; it lies {pitch:0} degrees above the horizon");
         }
 
         // Whether the view points at a VFX Graph effect whose path contains text, within the given angle.
