@@ -3,9 +3,10 @@ using UnityEngine;
 namespace ShipbreakerVR
 {
     // Trailer shoot only (branch claude/dreh-build), never part of a release: Raik marks the start and the end of a take.
-    // Y (left) and A (right) held together for HoldSeconds, or Ctrl+F9, writes "OBS start", the next time "OBS stop" to
+    // X (left) and A (right) held together for HoldSeconds, or Ctrl+F9, writes "OBS start", the next time "OBS stop" to
     // the log; the OBS reader (ShipbreakerVR-Trailer\Werkzeuge\obs-steuerung.ps1 watch -Repeat) starts and stops the
-    // recording on those lines. Start: one long buzz on both hands; stop: two short ones.
+    // recording on those lines. Start: one long buzz on both hands; stop: two short ones. Not Y: it brakes in flight
+    // (Raik, 2026-11-23: moving takes must not brake).
     internal static class VrTrailerMark
     {
         private const float HoldSeconds = 0.6f;
@@ -29,7 +30,7 @@ namespace ShipbreakerVR
                 return;
             }
 
-            var both = VrXr.IsRunning && VrInput.Left.Secondary.Down && VrInput.Right.Primary.Down;
+            var both = VrXr.IsRunning && VrInput.Left.Primary.Down && VrInput.Right.Primary.Down;
             if (!both)
             {
                 bothSince = -1f;
@@ -40,7 +41,7 @@ namespace ShipbreakerVR
             if (bothSince < 0f) bothSince = Time.unscaledTime;
             if (Time.unscaledTime - bothSince < HoldSeconds) return;
             waitForRelease = true;
-            Toggle("Y+A");
+            Toggle("X+A");
         }
 
         private static void Toggle(string by)
