@@ -1,0 +1,15 @@
+# Trailer-Testlauf mit Headset (Raik, 2026-11-23). Vorher in einem Fenster: obs-steuerung.ps1 watch
+# Ablauf: Schicht laden, zur Beschleuniger-Station schauen -> Aufnahme startet, 1 s spaeter der blaue Blitz.
+# Umdrehen, Werkzeuge, Schicht, Luftschleuse oeffnen und hinein: der schwarze Nebel zieht zu, 3 s danach stoppt die Aufnahme.
+waitgame 900
+showroom off
+fog ship 1.5 3
+waitlook FX_Gate 20 900
+log OBS start
+wait 1
+vfx FX_Gate event Step1
+waitlog Trailer fog: dark 1200
+wait 3
+log OBS stop
+wait 1
+log trailer run done
