@@ -79,7 +79,7 @@ namespace ShipbreakerVR
     //                                      start when the player in the headset looks there
     //   showroom on|off                    the mannequin and the mirror by the kiosk (Raik's local test tools); off stays
     //                                      until on or the next start of the game
-    //   fog ship [NEAR] [DEPTH] | on [NEAR] | off | info   black fog to end a take in the dark, see VrTrailerFog
+    //   fog ship [NEAR] [DEPTH] [BLACK] | on [NEAR] | off | info   black fog to end a take in the dark, see VrTrailerFog
     // capturefps, timescale, record, hud, lasers, hide and fog end with the script.
     internal static class VrTestScript
     {
@@ -357,11 +357,11 @@ namespace ShipbreakerVR
                 case "fog":
                 {
                     var what = words.Length > 1 ? words[1].ToLowerInvariant() : "info";
-                    if (what == "ship") VrTrailerFog.Ship(words.Length > 2 ? Number(words[2]) : 1.5f, words.Length > 3 ? Number(words[3]) : 3f);
+                    if (what == "ship") VrTrailerFog.Ship(words.Length > 2 ? Number(words[2]) : 1.5f, words.Length > 3 ? Number(words[3]) : 3f, words.Length > 4 ? Number(words[4]) : 1.5f);
                     else if (what == "on") VrTrailerFog.On(words.Length > 2 ? Number(words[2]) : 1.5f);
                     else if (what == "off") VrTrailerFog.Remove();
                     else if (what == "info") VrTrailerFog.Info();
-                    else throw new FormatException("fog ship [NEAR] [DEPTH] | on [NEAR] | off | info");
+                    else throw new FormatException("fog ship [NEAR] [DEPTH] [BLACK] | on [NEAR] | off | info");
                     return;
                 }
                 case "waitmoves":

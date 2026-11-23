@@ -12,10 +12,12 @@ namespace ShipbreakerVR
     // costs next to nothing: a global volume of ours sets it to a constant black colour, and its mean free path (the
     // distance at which 63 % of what lies behind is gone) decides how far one still sees.
     //
-    //   fog ship [NEAR] [DEPTH]   waits for the player to enter a room of the ship (the game's room tracking: the
-    //                             airlock is a room too); from there the fog thickens with the distance the head has come
-    //                             from where it entered, down to NEAR meters (default 1.5) after DEPTH meters (default 3).
-    //                             It never thins again. Logs "Trailer fog: dark" once it is as thick as it gets
+    //   fog ship [NEAR] [DEPTH] [BLACK]  waits for the player to enter a room of the ship (the game's room tracking:
+    //                             the airlock is a room too); from there the fog thickens with the distance the head has
+    //                             come from where it entered, down to NEAR meters (default 1.5, HDRP's least is 1) after
+    //                             DEPTH meters (default 3). It never thins again. Then the whole view, HUD included, fades
+    //                             to black over BLACK seconds (default 1.5; 0: no fade, the fog alone). Logs "Trailer fog:
+    //                             dark" once it is as dark as it gets
     //   fog on [NEAR]             the fog at once, wherever the player is (to look at it)
     //   fog off                   no fog
     //   fog info                  logs the game's fog and the player's room
@@ -33,6 +35,11 @@ namespace ShipbreakerVR
         private static float reached;
         private static float near = 1.5f;
         private static float depth = 3f;
+        private static float blackSeconds = 1.5f;
+        private static float blackStart = -1f;
+
+        // Black over the whole view (0 to 1), drawn by VrUi.DrawFade.
+        public static float Blackout { get; private set; }
         private static Entity lastRoom;
         private static World queryWorld;
         // The VR camera's frame setting for fog (atmospheric scattering), as it was before ours (VrCamera copies the game
@@ -41,11 +48,12 @@ namespace ShipbreakerVR
         private static bool hadCustom, hadOverride, hadEnabled;
         private static EntityQuery playerQuery;
 
-        public static void Ship(float nearMeters, float depthMeters)
+        public static void Ship(float nearMeters, float depthMeters, float black)
         {
             Remove();
-            near = Mathf.Max(0.2f, nearMeters);
+            near = Mathf.Max(1f, nearMeters);
             depth = Mathf.Max(0.1f, depthMeters);
+            blackSeconds = Mathf.Max(0f, black);
             waitForRoom = true;
             lastRoom = Room(out _);
             Plugin.Log.LogInfo($"Trailer fog: waiting for the player to enter the ship (now {Describe(lastRoom)}), black at {near:0.0} m after {depth:0.0} m inside");
@@ -54,7 +62,7 @@ namespace ShipbreakerVR
         public static void On(float nearMeters)
         {
             Remove();
-            near = Mathf.Max(0.2f, nearMeters);
+            near = Mathf.Max(1f, nearMeters);
             Make();
             fog.meanFreePath.value = near;
             Plugin.Log.LogInfo($"Trailer fog: on, {near:0.0} m");
@@ -94,10 +102,13 @@ namespace ShipbreakerVR
             var t = Mathf.Clamp01(reached / depth);
             // From clear to black evenly to the eye: the mean free path shrinks geometrically, not linearly.
             fog.meanFreePath.value = Mathf.Exp(Mathf.Lerp(Mathf.Log(Clear), Mathf.Log(near), Smooth(t)));
-            if (t >= 1f && !darkLogged)
+            if (t < 1f) return;
+            if (blackStart < 0f) blackStart = Time.unscaledTime;
+            Blackout = blackSeconds > 0f ? Mathf.Clamp01((Time.unscaledTime - blackStart) / blackSeconds) : 0f;
+            if ((blackSeconds <= 0f || Blackout >= 1f) && !darkLogged)
             {
                 darkLogged = true;
-                Plugin.Log.LogInfo($"Trailer fog: dark ({near:0.0} m) after {reached:0.0} m inside");
+                Plugin.Log.LogInfo($"Trailer fog: dark ({near:0.0} m{(blackSeconds > 0f ? ", then black" : "")}) after {reached:0.0} m inside");
             }
         }
 
@@ -106,6 +117,8 @@ namespace ShipbreakerVR
             waitForRoom = false;
             inside = false;
             darkLogged = false;
+            blackStart = -1f;
+            Blackout = 0f;
             RestoreCameraFog();
             if (holder != null) Object.Destroy(holder);
             if (profile != null) Object.Destroy(profile);

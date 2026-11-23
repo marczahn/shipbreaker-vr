@@ -465,10 +465,11 @@ namespace ShipbreakerVR
             }
         }
 
-        // Black over the whole view, UI included, while the Hab fades between its camera spots (VrHab).
+        // Black over the whole view, UI included, while the Hab fades between its camera spots (VrHab), and at the end of
+        // a trailer take in the dark (VrTrailerFog).
         public void DrawFade(CustomPassContext context)
         {
-            var fade = VrHab.Fade;
+            var fade = Mathf.Max(VrHab.Fade, VrTrailerFog.Blackout);
             if (fade <= 0f || !VrXr.IsRunning || vr == null || context.hdCamera.camera != vr.Camera) return;
             if (fadeMaterial == null) fadeMaterial = VrUtil.OverlayMaterial();
             if (quad == null) quad = CreateQuad(quadFlipped = VrSettings.FlipUi.Value);
