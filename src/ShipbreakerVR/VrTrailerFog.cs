@@ -1,0 +1,171 @@
+using BBI.Unity.Game;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+using HdFog = UnityEngine.Rendering.HighDefinition.Fog;
+
+namespace ShipbreakerVR
+{
+    // For trailer recordings (VrTestScript, fog): black fog that swallows the view, as the end of a take where the player
+    // goes into the ship and into the dark (Raik, 2026-11-23). HDRP's plain distance fog, not the volumetric one, so it
+    // costs next to nothing: a global volume of ours sets it to a constant black colour, and its mean free path (the
+    // distance at which 63 % of what lies behind is gone) decides how far one still sees.
+    //
+    //   fog ship [NEAR] [DEPTH]   waits for the player to enter a room of the ship (the game's room tracking: the
+    //                             airlock is a room too); from there the fog thickens with the distance the head has come
+    //                             from where it entered, down to NEAR meters (default 1.5) after DEPTH meters (default 3).
+    //                             It never thins again. Logs "Trailer fog: dark" once it is as thick as it gets
+    //   fog on [NEAR]             the fog at once, wherever the player is (to look at it)
+    //   fog off                   no fog
+    //   fog info                  logs the game's fog and the player's room
+    // The fog ends with the script.
+    internal static class VrTrailerFog
+    {
+        private const float Clear = 300f;
+        private static GameObject holder;
+        private static VolumeProfile profile;
+        private static HdFog fog;
+        private static bool waitForRoom;
+        private static bool inside;
+        private static bool darkLogged;
+        private static Vector3 entry;
+        private static float reached;
+        private static float near = 1.5f;
+        private static float depth = 3f;
+        private static Entity lastRoom;
+        private static World queryWorld;
+        private static EntityQuery playerQuery;
+
+        public static void Ship(float nearMeters, float depthMeters)
+        {
+            Remove();
+            near = Mathf.Max(0.2f, nearMeters);
+            depth = Mathf.Max(0.1f, depthMeters);
+            waitForRoom = true;
+            lastRoom = Room(out _);
+            Plugin.Log.LogInfo($"Trailer fog: waiting for the player to enter the ship (now {Describe(lastRoom)}), black at {near:0.0} m after {depth:0.0} m inside");
+        }
+
+        public static void On(float nearMeters)
+        {
+            Remove();
+            near = Mathf.Max(0.2f, nearMeters);
+            Make();
+            fog.meanFreePath.value = near;
+            Plugin.Log.LogInfo($"Trailer fog: on, {near:0.0} m");
+        }
+
+        public static void Info()
+        {
+            var stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
+            var game = stack != null ? stack.GetComponent<HdFog>() : null;
+            var room = Room(out var airlock);
+            Plugin.Log.LogInfo(game == null ? "Trailer fog: no fog in the volume stack"
+                : $"Trailer fog: the game's fog {(game.enabled.value ? "on" : "off")}, mean free path {game.meanFreePath.value:0} m, colour mode {game.colorMode.value}, volumetric {game.enableVolumetricFog.value}, max distance {game.maxFogDistance.value:0} m; player in {Describe(room)}{(airlock ? " (airlock)" : "")}; ours {(holder != null ? $"{fog.meanFreePath.value:0.0} m" : "off")}");
+        }
+
+        // Every frame while a script runs.
+        public static void Update()
+        {
+            if (!waitForRoom) return;
+            var room = Room(out var airlock);
+            if (room != lastRoom)
+            {
+                Plugin.Log.LogInfo($"Trailer fog: player from {Describe(lastRoom)} into {Describe(room)}{(airlock ? " (airlock)" : "")}");
+                lastRoom = room;
+            }
+            var head = Head();
+            if (!inside)
+            {
+                if (room == Entity.Null) return;
+                inside = true;
+                entry = head;
+                reached = 0f;
+                Make();
+                Plugin.Log.LogInfo($"Trailer fog: the player is in the ship, the fog begins at {entry}");
+            }
+            reached = Mathf.Max(reached, Vector3.Distance(head, entry));
+            var t = Mathf.Clamp01(reached / depth);
+            // From clear to black evenly to the eye: the mean free path shrinks geometrically, not linearly.
+            fog.meanFreePath.value = Mathf.Exp(Mathf.Lerp(Mathf.Log(Clear), Mathf.Log(near), Smooth(t)));
+            if (t >= 1f && !darkLogged)
+            {
+                darkLogged = true;
+                Plugin.Log.LogInfo($"Trailer fog: dark ({near:0.0} m) after {reached:0.0} m inside");
+            }
+        }
+
+        public static void Remove()
+        {
+            waitForRoom = false;
+            inside = false;
+            darkLogged = false;
+            if (holder != null) Object.Destroy(holder);
+            if (profile != null) Object.Destroy(profile);
+            holder = null;
+            profile = null;
+            fog = null;
+        }
+
+        private static float Smooth(float t) => t * t * (3f - 2f * t);
+
+        private static void Make()
+        {
+            if (holder != null) return;
+            var vr = VrCamera.Instance;
+            holder = new GameObject("ShipbreakerVR Trailer Fog") { layer = VrUi.PassLayer };
+            holder.SetActive(false);
+            if (vr != null) holder.transform.SetParent(vr.transform.parent, false);
+            var volume = holder.AddComponent<Volume>();
+            volume.isGlobal = true;
+            // Above the game's volumes and our quality volume (1000).
+            volume.priority = 1001f;
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            profile.name = "ShipbreakerVR Trailer Fog";
+            fog = profile.Add<HdFog>();
+            fog.enabled.Override(true);
+            fog.colorMode.Override(FogColorMode.ConstantColor);
+            fog.color.Override(Color.black);
+            fog.tint.Override(Color.black);
+            fog.meanFreePath.Override(Clear);
+            // Height fog: the whole yard lies below its base, so it is equally thick everywhere.
+            fog.baseHeight.Override(100000f);
+            fog.maximumHeight.Override(200000f);
+            fog.maxFogDistance.Override(100000f);
+            fog.enableVolumetricFog.Override(false);
+            volume.sharedProfile = profile;
+            holder.SetActive(true);
+        }
+
+        private static Vector3 Head()
+        {
+            var vr = VrCamera.Instance;
+            if (vr != null && vr.Camera != null) return vr.Camera.transform.position;
+            return Camera.main != null ? Camera.main.transform.position : Vector3.zero;
+        }
+
+        // The room the game has the player in (none outside the ship).
+        private static Entity Room(out bool airlock)
+        {
+            airlock = false;
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated) return Entity.Null;
+            var manager = world.EntityManager;
+            if (queryWorld != world)
+            {
+                playerQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<SingletonLocalPlayer>());
+                queryWorld = world;
+            }
+            if (playerQuery.CalculateEntityCount() != 1) return Entity.Null;
+            var player = playerQuery.GetSingletonEntity();
+            if (!manager.HasComponent<RoomOccupancy>(player)) return Entity.Null;
+            var room = manager.GetComponentData<RoomOccupancy>(player).CurrentRoom;
+            if (room == Entity.Null || !manager.Exists(room) || !manager.HasComponent<RoomComponent>(room)) return Entity.Null;
+            airlock = manager.GetComponentData<RoomComponent>(room).IsAirlock;
+            return room;
+        }
+
+        private static string Describe(Entity room) => room == Entity.Null ? "no room" : $"room {room.Index}";
+    }
+}

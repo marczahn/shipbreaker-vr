@@ -74,7 +74,13 @@ namespace ShipbreakerVR
     //                                      distance, the head's pitch and yaw towards them and live particles; look turns
     //                                      the head towards them (the last one found); event sends a named event, e.g.
     //                                      vfx FX_Gate event Step1 for the blue launch flash at the big station
-    // capturefps, timescale, record, hud, lasers and hide end with the script.
+    //   waitlook TEXT [DEG] [T]            waits until the view points at the VFX Graph effect whose path contains TEXT,
+    //                                      within DEG degrees (default 15), at most T seconds (default 600): a take can
+    //                                      start when the player in the headset looks there
+    //   showroom on|off                    the mannequin and the mirror by the kiosk (Raik's local test tools); off stays
+    //                                      until on or the next start of the game
+    //   fog ship [NEAR] [DEPTH] | on [NEAR] | off | info   black fog to end a take in the dark, see VrTrailerFog
+    // capturefps, timescale, record, hud, lasers, hide and fog end with the script.
     internal static class VrTestScript
     {
         static VrTestScript() => VrSession.OnUnload("test scripts", () => Finish("unloaded"));
@@ -127,6 +133,7 @@ namespace ShipbreakerVR
             clock += captureFps > 0 ? 1f / captureFps : Time.unscaledDeltaTime;
             var now = clock;
             Step(now);
+            VrTrailerFog.Update();
             Record();
             while (Running && next < lines.Count && Ready(now))
             {
@@ -223,6 +230,7 @@ namespace ShipbreakerVR
             HideHud = false;
             HideLasers = false;
             ShowHidden();
+            VrTrailerFog.Remove();
             if (listener != null)
             {
                 BepInEx.Logging.Logger.Listeners.Remove(listener);
@@ -332,6 +340,30 @@ namespace ShipbreakerVR
                     if (words.Length < 2) throw new FormatException("vfx needs a part of the object path");
                     Vfx(words[1], words.Length > 2 ? words[2].ToLowerInvariant() : "play", words.Length > 3 ? words[3] : null);
                     return;
+                case "waitlook":
+                {
+                    if (words.Length < 2) throw new FormatException("waitlook needs a part of the effect's object path");
+                    var text = words[1];
+                    var within = words.Length > 2 ? Number(words[2]) : 15f;
+                    waitCondition = () => LooksAt(text, within);
+                    waitConditionName = $"looking at '{text}' within {within:0} degrees";
+                    waitUntil = now + (words.Length > 3 ? Number(words[3]) : 600f);
+                    return;
+                }
+                case "showroom":
+                    VrSuitLocal.SetShowroom(words.Length > 1 && OnOff(words[1]));
+                    Plugin.Log.LogInfo($"Test {name}: mannequin and mirror {(VrSuitLocal.Showroom ? "on" : "off")}");
+                    return;
+                case "fog":
+                {
+                    var what = words.Length > 1 ? words[1].ToLowerInvariant() : "info";
+                    if (what == "ship") VrTrailerFog.Ship(words.Length > 2 ? Number(words[2]) : 1.5f, words.Length > 3 ? Number(words[3]) : 3f);
+                    else if (what == "on") VrTrailerFog.On(words.Length > 2 ? Number(words[2]) : 1.5f);
+                    else if (what == "off") VrTrailerFog.Remove();
+                    else if (what == "info") VrTrailerFog.Info();
+                    else throw new FormatException("fog ship [NEAR] [DEPTH] | on [NEAR] | off | info");
+                    return;
+                }
                 case "waitmoves":
                     waitForTracks = true;
                     return;
@@ -591,6 +623,21 @@ namespace ShipbreakerVR
                 Plugin.Log.LogInfo($"Test {name}: vfx {action}{(eventName != null ? " " + eventName : "")} {where}");
             }
             Plugin.Log.LogInfo($"Test {name}: vfx {action} on {count} effects with '{text}'");
+        }
+
+        // Whether the view points at a VFX Graph effect whose path contains text, within the given angle.
+        private static bool LooksAt(string text, float within)
+        {
+            if (VisualEffectType == null) return false;
+            var vr = VrCamera.Instance;
+            var view = vr != null && vr.Camera != null ? vr.Camera.transform : Camera.main != null ? Camera.main.transform : null;
+            if (view == null) return false;
+            foreach (var effect in UnityEngine.Object.FindObjectsOfType(VisualEffectType).OfType<Behaviour>())
+            {
+                if (VrUtil.Path(effect.transform).IndexOf(text, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (Vector3.Angle(view.forward, effect.transform.position - view.position) <= within) return true;
+            }
+            return false;
         }
 
         private static void ShowHidden()
