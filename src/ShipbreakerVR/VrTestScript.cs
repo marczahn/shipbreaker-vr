@@ -84,12 +84,23 @@ namespace ShipbreakerVR
     //                                      until on or the next start of the game
     //   fog ship [NEAR] [DEPTH] [BLACK] | on [NEAR] | off | info   black fog to end a take in the dark, see VrTrailerFog
     // capturefps, timescale, record, hud, lasers, hide and fog end with the script.
+    //
+    // A script in BepInEx\ShipbreakerVR-test\autorun (the first by name) runs at the start of every shift instead, for
+    // a series of takes (Raik, 2026-11-23): it stays there, starts each time the player comes into a shift (after a
+    // load screen, the menu or the Hab) while no other script runs, and ends when the player has been out of the shift
+    // for 3 s, logging "Test NAME ended with the shift". Deleting the file stops it.
     internal static class VrTestScript
     {
         static VrTestScript() => VrSession.OnUnload("test scripts", () => Finish("unloaded"));
 
         private static readonly string Root = Path.Combine(Paths.BepInExRootPath, "ShipbreakerVR-test");
         private static string Inbox => Path.Combine(Root, "inbox");
+        private static string Autorun => Path.Combine(Root, "autorun");
+        // The player in a shift, as InShift says but out of it only after 3 s without, so a frame without the camera
+        // neither starts nor ends an autorun script.
+        private static bool inShift;
+        private static float outOfShiftSince = -1f;
+        private static bool autorunning;
 
         private static string name;
         private static string results;
@@ -126,8 +137,15 @@ namespace ShipbreakerVR
         {
             if (!VrSettings.TestMode.Value) return;
             VrTestXr.Register();
+            var entered = WatchShift(out var left);
+            if (Running && autorunning && left)
+            {
+                Finish("ended with the shift");
+                return;
+            }
             if (!Running)
             {
+                if (entered && TryStartAutorun()) return;
                 if (Time.unscaledTime < nextInboxCheck) return;
                 nextInboxCheck = Time.unscaledTime + 1f;
                 TryStartNext();
@@ -194,13 +212,50 @@ namespace ShipbreakerVR
             }
             var file = Directory.GetFiles(Inbox, "*.txt").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
             if (file == null) return;
-            name = Path.GetFileNameWithoutExtension(file);
-            lines = File.ReadAllLines(file).ToList();
+            var text = File.ReadAllLines(file).ToList();
             var done = Path.Combine(Root, "done");
             Directory.CreateDirectory(done);
             var target = Path.Combine(done, Path.GetFileName(file));
             if (File.Exists(target)) File.Delete(target);
             File.Move(file, target);
+            Begin(file, text, "");
+        }
+
+        // The autorun script, as the player has just come into a shift; it stays in its folder for the next shift.
+        private static bool TryStartAutorun()
+        {
+            if (!Directory.Exists(Autorun)) return false;
+            var file = Directory.GetFiles(Autorun, "*.txt").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+            if (file == null) return false;
+            Begin(file, File.ReadAllLines(file).ToList(), " for this shift (autorun)");
+            autorunning = true;
+            return true;
+        }
+
+        // In or out of a shift; true on the frame the player comes in, left on the frame they count as out (3 s after).
+        private static bool WatchShift(out bool left)
+        {
+            left = false;
+            if (InShift())
+            {
+                outOfShiftSince = -1f;
+                if (inShift) return false;
+                inShift = true;
+                return true;
+            }
+            if (!inShift) return false;
+            if (outOfShiftSince < 0f) outOfShiftSince = Time.unscaledTime;
+            if (Time.unscaledTime - outOfShiftSince < 3f) return false;
+            inShift = false;
+            left = true;
+            return false;
+        }
+
+        private static void Begin(string file, List<string> text, string how)
+        {
+            name = Path.GetFileNameWithoutExtension(file);
+            lines = text;
+            autorunning = false;
             results = Path.Combine(Path.Combine(Root, "results"), name);
             if (Directory.Exists(results)) Directory.Delete(results, true);
             Directory.CreateDirectory(results);
@@ -214,13 +269,14 @@ namespace ShipbreakerVR
             clock = 0f;
             listener = new Listener(Path.Combine(results, "log.txt"));
             BepInEx.Logging.Logger.Listeners.Add(listener);
-            Plugin.Log.LogInfo($"Test {name} started ({lines.Count} lines), {Plugin.Name} {Plugin.Version}, VR {(VrXr.IsRunning ? "running" : "off")}, test input {(VrTestXr.Hooked ? "hooked" : "NOT hooked: restart the game with Test/Testmodus on")}");
+            Plugin.Log.LogInfo($"Test {name} started{how} ({lines.Count} lines), {Plugin.Name} {Plugin.Version}, VR {(VrXr.IsRunning ? "running" : "off")}, test input {(VrTestXr.Hooked ? "hooked" : "NOT hooked: restart the game with Test/Testmodus on")}");
         }
 
         private static void Finish(string how)
         {
             if (!Running) return;
             Plugin.Log.LogInfo($"Test {name} {how}");
+            autorunning = false;
             VrTestXr.Reset();
             Tracks.Clear();
             Releases.Clear();
