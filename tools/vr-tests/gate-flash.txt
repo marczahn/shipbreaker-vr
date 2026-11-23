@@ -1,17 +1,27 @@
-# The blue flash at the big station behind the start position (FX_Gate, a VFX Graph effect under PRF_Village).
-# Start it in a shift. It lists the gate effects, turns the view around and starts the flash twice.
+# The blue flash at the big station (FX_Gate / FX_Gate_Near, VFX Graph effects under PRF_Village). Start it in a shift.
+# Turns the head towards each effect, starts it and records 6 s at 30 fps (every 3rd frame) to see the flash.
 waitgame 10
-vfx FX_Gate list
+hud off
+lasers off
+hide geo_arms
 head 0 1.7 0 0 0 0
 wait 1
-recenter
+vfx FX_Gate list
+vfx FX_Gate_Near look
 wait 1
-move head 0 1.7 0 -5 180 0 in 2 ease
-wait 1
-vfx FX_Gate play
-wait 6
+capturefps 30
+record near 3
 vfx FX_Gate_Near play
 wait 6
-screenshot gate
-move head 0 1.7 0 0 0 0 in 2 ease
+record stop
+vfx FX_Gate list
+vfx PRF_Village/FX_Village/FX_Gate look
+wait 1
+record far 3
+vfx FX_Gate play
+wait 6
+record stop
+vfx FX_Gate list
+capturefps 0
+head 0 1.7 0 0 0 0
 log gate done

@@ -69,10 +69,11 @@ namespace ShipbreakerVR
     //   renderers [R] [TEXT]               logs the paths of the visible renderers within R meters of the view
     //                                      (default 5), nearest first, optionally only those containing TEXT; to find
     //                                      names for hide
-    //   vfx TEXT [play|stop|list|event NAME]  the game's VFX Graph effects whose object path contains TEXT: play starts
-    //                                      them over (Reinit, which sends their start event), e.g. vfx FX_Gate for the
-    //                                      blue flash at the big station behind the start position; list logs them with
-    //                                      distance and live particles; event sends a named event
+    //   vfx TEXT [play|stop|list|look|event NAME]  the game's VFX Graph effects whose object path contains TEXT: play
+    //                                      starts them over (Reinit, which sends their start event), e.g. vfx FX_Gate for
+    //                                      the blue flash at the big station; list logs them with distance, the head's
+    //                                      pitch and yaw towards them and live particles; look turns the head towards
+    //                                      them (the last one found); event sends a named event
     // capturefps, timescale, record, hud, lasers and hide end with the script.
     internal static class VrTestScript
     {
@@ -556,11 +557,22 @@ namespace ShipbreakerVR
                 if (path.IndexOf(text, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 count++;
                 var alive = VisualEffectType.GetProperty("aliveParticleCount")?.GetValue(effect, null);
-                var where = $"{Vector3.Distance(eye, effect.transform.position):0} m, {alive} particles, {(effect.isActiveAndEnabled ? "on" : "off")}: {path}";
+                // Direction in tracking space, as a head pose's pitch and yaw would be written in a script.
+                var rig = vr != null ? vr.transform.parent : null;
+                var local = rig != null ? rig.InverseTransformDirection(effect.transform.position - eye).normalized : Vector3.forward;
+                var yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+                var pitch = -Mathf.Asin(Mathf.Clamp(local.y, -1f, 1f)) * Mathf.Rad2Deg;
+                var where = $"{Vector3.Distance(eye, effect.transform.position):0} m, pitch {pitch:0} yaw {yaw:0}, {alive} particles, {(effect.isActiveAndEnabled ? "on" : "off")}: {path}";
                 switch (action)
                 {
                     case "list":
                         break;
+                    case "look":
+                    {
+                        var head = VrTestXr.GetPose(VrTestXr.Device.Head) ?? new VrTestXr.Pose(new Vector3(0f, 1.7f, 0f), Quaternion.identity);
+                        VrTestXr.SetPose(VrTestXr.Device.Head, new VrTestXr.Pose(head.Position, Quaternion.Euler(pitch, yaw, 0f)));
+                        break;
+                    }
                     case "play":
                         if (!effect.gameObject.activeSelf) effect.gameObject.SetActive(true);
                         effect.enabled = true;
@@ -574,7 +586,7 @@ namespace ShipbreakerVR
                         VisualEffectType.GetMethod("SendEvent", new[] { typeof(string) })?.Invoke(effect, new object[] { eventName });
                         break;
                     default:
-                        throw new FormatException("vfx TEXT [play|stop|list|event NAME]");
+                        throw new FormatException("vfx TEXT [play|stop|list|look|event NAME]");
                 }
                 Plugin.Log.LogInfo($"Test {name}: vfx {action}{(eventName != null ? " " + eventName : "")} {where}");
             }
