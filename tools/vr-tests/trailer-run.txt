@@ -8,7 +8,8 @@ wait 1
 face FX_Gate_Near
 waitlook FX_Gate 20 900
 log OBS start
-wait 1
+# OBS starts 0.2 to 1.3 s after the log line (the watcher reads the log); 2 s here put the flash about 1 s into the video.
+wait 2
 vfx FX_Gate event Step1
 waitlog Trailer fog: dark 1200
 wait 3
