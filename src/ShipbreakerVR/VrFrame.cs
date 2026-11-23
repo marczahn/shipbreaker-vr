@@ -61,6 +61,7 @@ namespace ShipbreakerVR
             ("thumb skin", VrThumbSkin.Update),
             ("vr options entry", VrOptionsMenu.Update),
             ("vr options tab", VrOptionsTab.Update),
+            ("trailer mark", VrTrailerMark.Update),
         };
 
         private static readonly (string Name, System.Action Step)[] FixedSteps =
