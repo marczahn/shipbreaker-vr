@@ -70,10 +70,10 @@ namespace ShipbreakerVR
     //                                      (default 5), nearest first, optionally only those containing TEXT; to find
     //                                      names for hide
     //   vfx TEXT [play|stop|list|look|event NAME]  the game's VFX Graph effects whose object path contains TEXT: play
-    //                                      starts them over (Reinit, which sends their start event), e.g. vfx FX_Gate for
-    //                                      the blue flash at the big station; list logs them with distance, the head's
-    //                                      pitch and yaw towards them and live particles; look turns the head towards
-    //                                      them (the last one found); event sends a named event
+    //                                      starts them over (Reinit, which sends their start event); list logs them with
+    //                                      distance, the head's pitch and yaw towards them and live particles; look turns
+    //                                      the head towards them (the last one found); event sends a named event, e.g.
+    //                                      vfx FX_Gate event Step1 for the blue launch flash at the big station
     // capturefps, timescale, record, hud, lasers and hide end with the script.
     internal static class VrTestScript
     {
