@@ -1,4 +1,5 @@
 # Trailer-Testlauf mit Headset (Raik, 2026-11-23). Vorher in einem Fenster: obs-steuerung.ps1 watch
+# Fuer eine Reihe von Aufnahmen in BepInEx\ShipbreakerVR-test\autorun legen (laeuft dann bei jedem Schichtstart) und obs-steuerung.ps1 watch -Repeat
 # Ablauf: Schicht laden, die Sicht wird zur Station gedreht (sie liegt etwa 33 Grad ueber dem Horizont), hinschauen -> Aufnahme startet, 1 s spaeter der blaue Blitz.
 # Umdrehen, Werkzeuge, Schicht, Luftschleuse oeffnen und hinein: der schwarze Nebel zieht zu, 3 s danach stoppt die Aufnahme.
 waitgame 900
