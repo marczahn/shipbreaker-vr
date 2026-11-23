@@ -11,5 +11,6 @@ vfx FX_Gate event Step1
 waitlog Trailer fog: dark 1200
 wait 3
 log OBS stop
-wait 1
+# OBS stops about 1.5 s later; the fog stays until then, so the take ends in the dark.
+wait 5
 log trailer run done
