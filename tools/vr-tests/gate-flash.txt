@@ -1,5 +1,6 @@
-# The blue flash at the big station (FX_Gate / FX_Gate_Near, VFX Graph effects under PRF_Village). Start it in a shift.
-# Turns the head towards each effect, starts it and records 6 s at 30 fps (every 3rd frame) to see the flash.
+# The blue launch flash at the big station (FX_Gate / FX_Gate_Near, VFX Graph effects under PRF_Village). Start it in a shift.
+# The flash needs the effect's own event Step1 (play/Reinit only restarts the idle glow). FX_Gate matches both effects.
+# Turns the head towards the station and records 8 s at 30 fps game time (every 2nd frame).
 waitgame 10
 hud off
 lasers off
@@ -10,18 +11,11 @@ vfx FX_Gate list
 vfx FX_Gate_Near look
 wait 1
 capturefps 30
-record near 3
-vfx FX_Gate_Near play
-wait 6
+record launch 2
+vfx FX_Gate event Step1
+wait 8
 record stop
-vfx FX_Gate list
-vfx PRF_Village/FX_Village/FX_Gate look
-wait 1
-record far 3
-vfx FX_Gate play
-wait 6
-record stop
-vfx FX_Gate list
 capturefps 0
+vfx FX_Gate list
 head 0 1.7 0 0 0 0
 log gate done
