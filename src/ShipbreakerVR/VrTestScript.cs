@@ -69,6 +69,10 @@ namespace ShipbreakerVR
     //   renderers [R] [TEXT]               logs the paths of the visible renderers within R meters of the view
     //                                      (default 5), nearest first, optionally only those containing TEXT; to find
     //                                      names for hide
+    //   vfx TEXT [play|stop|list|event NAME]  the game's VFX Graph effects whose object path contains TEXT: play starts
+    //                                      them over (Reinit, which sends their start event), e.g. vfx FX_Gate for the
+    //                                      blue flash at the big station behind the start position; list logs them with
+    //                                      distance and live particles; event sends a named event
     // capturefps, timescale, record, hud, lasers and hide end with the script.
     internal static class VrTestScript
     {
@@ -323,6 +327,10 @@ namespace ShipbreakerVR
                     ListRenderers(radius, words.Length > skip ? string.Join(" ", words.Skip(skip)) : null);
                     return;
                 }
+                case "vfx":
+                    if (words.Length < 2) throw new FormatException("vfx needs a part of the object path");
+                    Vfx(words[1], words.Length > 2 ? words[2].ToLowerInvariant() : "play", words.Length > 3 ? words[3] : null);
+                    return;
                 case "waitmoves":
                     waitForTracks = true;
                     return;
@@ -531,6 +539,46 @@ namespace ShipbreakerVR
             }
             Plugin.Log.LogInfo($"Test {name}: {found.Count} renderers within {radius} m{(text != null ? $" with '{text}'" : "")}");
             foreach (var entry in found.OrderBy(f => f.Distance).Take(80)) Plugin.Log.LogInfo($"  {entry.Line}");
+        }
+
+        // VisualEffect lives in UnityEngine.VFXModule, which the mod does not reference; reflection keeps it that way.
+        private static readonly Type VisualEffectType = Type.GetType("UnityEngine.VFX.VisualEffect, UnityEngine.VFXModule");
+
+        private static void Vfx(string text, string action, string eventName)
+        {
+            if (VisualEffectType == null) throw new InvalidOperationException("no VisualEffect type in this game");
+            var vr = VrCamera.Instance;
+            var eye = vr != null && vr.Camera != null ? vr.Camera.transform.position : Camera.main != null ? Camera.main.transform.position : Vector3.zero;
+            var count = 0;
+            foreach (var effect in UnityEngine.Object.FindObjectsOfType(VisualEffectType).OfType<Behaviour>())
+            {
+                var path = VrUtil.Path(effect.transform);
+                if (path.IndexOf(text, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                count++;
+                var alive = VisualEffectType.GetProperty("aliveParticleCount")?.GetValue(effect, null);
+                var where = $"{Vector3.Distance(eye, effect.transform.position):0} m, {alive} particles, {(effect.isActiveAndEnabled ? "on" : "off")}: {path}";
+                switch (action)
+                {
+                    case "list":
+                        break;
+                    case "play":
+                        if (!effect.gameObject.activeSelf) effect.gameObject.SetActive(true);
+                        effect.enabled = true;
+                        VisualEffectType.GetMethod("Reinit", Type.EmptyTypes)?.Invoke(effect, null);
+                        break;
+                    case "stop":
+                        VisualEffectType.GetMethod("Stop", Type.EmptyTypes)?.Invoke(effect, null);
+                        break;
+                    case "event":
+                        if (string.IsNullOrEmpty(eventName)) throw new FormatException("vfx TEXT event NAME");
+                        VisualEffectType.GetMethod("SendEvent", new[] { typeof(string) })?.Invoke(effect, new object[] { eventName });
+                        break;
+                    default:
+                        throw new FormatException("vfx TEXT [play|stop|list|event NAME]");
+                }
+                Plugin.Log.LogInfo($"Test {name}: vfx {action}{(eventName != null ? " " + eventName : "")} {where}");
+            }
+            Plugin.Log.LogInfo($"Test {name}: vfx {action} on {count} effects with '{text}'");
         }
 
         private static void ShowHidden()

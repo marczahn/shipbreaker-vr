@@ -1,0 +1,17 @@
+# The blue flash at the big station behind the start position (FX_Gate, a VFX Graph effect under PRF_Village).
+# Start it in a shift. It lists the gate effects, turns the view around and starts the flash twice.
+waitgame 10
+vfx FX_Gate list
+head 0 1.7 0 0 0 0
+wait 1
+recenter
+wait 1
+move head 0 1.7 0 -5 180 0 in 2 ease
+wait 1
+vfx FX_Gate play
+wait 6
+vfx FX_Gate_Near play
+wait 6
+screenshot gate
+move head 0 1.7 0 0 0 0 in 2 ease
+log gate done
