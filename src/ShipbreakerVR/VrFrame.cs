@@ -50,6 +50,7 @@ namespace ShipbreakerVR
             ("hand snapshot", VrHandSnapshot.Update),
             ("edge view", VrEdgeView.Update),
             ("pivot log", VrPivotLog.Update),
+            ("finger trace", VrFingerTrace.Update),
             ("interact survey", VrInteractSurvey.Update),
             ("no bounds", VrNoBounds.Update),
             ("debris survey", VrDebrisSurvey.Update),
