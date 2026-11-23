@@ -55,7 +55,7 @@ namespace ShipbreakerVR
                 if (what.Length == 0) continue;
                 logs++;
                 Plugin.Log.LogInfo($"Finger trace: {Time.unscaledTime:0.00} {hand.Name}:{what} | trigger {Bit(trigger)} {(h == 0 ? "X" : "A")} {Bit(primary)} {(h == 0 ? "Y" : "B")} {Bit(secondary)} stick {Bit(stick)} rest {Bit(rest)}"
-                    + $" | index {(hand.IndexOn ? "on" : "off")} thumb {(hand.ThumbOn ? "on" : "off")} | trigger {hand.TriggerValue:0.00} grip {hand.GripValue:0.00} stick {hand.Stick.magnitude:0.00}");
+                    + $" | index {(hand.IndexOn ? "on" : "off")} thumb {(hand.ThumbOn ? "on" : "off")}{(hand.StickHangs ? " (stick hangs)" : "")}{(hand.RestHangs ? " (rest hangs)" : "")} | trigger {hand.TriggerValue:0.00} grip {hand.GripValue:0.00} stick {hand.Stick.magnitude:0.00}");
                 if (logs == MostLogs) Plugin.Log.LogInfo("Finger trace: enough lines, no more this session");
             }
         }
