@@ -1,0 +1,26 @@
+# Checks the trailer run's pieces without a headset: mannequin off, looking at the station, black fog.
+waitgame 10
+showroom off
+fog info
+head 0 1.7 0 0 0 0
+wait 1
+vfx FX_Gate_Near look
+waitlook FX_Gate 15 5
+log OBS start (would be)
+vfx FX_Gate event Step1
+wait 2
+fog on 6
+wait 1
+screenshot fog6
+fog on 1.5
+wait 1
+screenshot fog15
+fog info
+fog off
+head 0 1.7 0 0 0 0
+wait 1
+screenshot clear
+fog ship
+wait 2
+fog info
+log fog check done
