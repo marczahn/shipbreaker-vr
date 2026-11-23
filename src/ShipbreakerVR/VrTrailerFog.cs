@@ -35,6 +35,10 @@ namespace ShipbreakerVR
         private static float depth = 3f;
         private static Entity lastRoom;
         private static World queryWorld;
+        // The VR camera's frame setting for fog (atmospheric scattering), as it was before ours (VrCamera copies the game
+        // camera's settings, and those may leave fog out).
+        private static HDAdditionalCameraData forcedOn;
+        private static bool hadCustom, hadOverride, hadEnabled;
         private static EntityQuery playerQuery;
 
         public static void Ship(float nearMeters, float depthMeters)
@@ -62,12 +66,13 @@ namespace ShipbreakerVR
             var game = stack != null ? stack.GetComponent<HdFog>() : null;
             var room = Room(out var airlock);
             Plugin.Log.LogInfo(game == null ? "Trailer fog: no fog in the volume stack"
-                : $"Trailer fog: the game's fog {(game.enabled.value ? "on" : "off")}, mean free path {game.meanFreePath.value:0} m, colour mode {game.colorMode.value}, volumetric {game.enableVolumetricFog.value}, max distance {game.maxFogDistance.value:0} m; player in {Describe(room)}{(airlock ? " (airlock)" : "")}; ours {(holder != null ? $"{fog.meanFreePath.value:0.0} m" : "off")}");
+                : $"Trailer fog: camera fog {CameraFog()}; the game's fog {(game.enabled.value ? "on" : "off")}, mean free path {game.meanFreePath.value:0} m, colour mode {game.colorMode.value}, volumetric {game.enableVolumetricFog.value}, max distance {game.maxFogDistance.value:0} m; player in {Describe(room)}{(airlock ? " (airlock)" : "")}; ours {(holder != null ? $"{fog.meanFreePath.value:0.0} m" : "off")}");
         }
 
         // Every frame while a script runs.
         public static void Update()
         {
+            if (holder != null) ForceCameraFog();
             if (!waitForRoom) return;
             var room = Room(out var airlock);
             if (room != lastRoom)
@@ -101,11 +106,61 @@ namespace ShipbreakerVR
             waitForRoom = false;
             inside = false;
             darkLogged = false;
+            RestoreCameraFog();
             if (holder != null) Object.Destroy(holder);
             if (profile != null) Object.Destroy(profile);
             holder = null;
             profile = null;
             fog = null;
+        }
+
+        private static HDAdditionalCameraData VrHd()
+        {
+            var vr = VrCamera.Instance;
+            return vr != null && vr.Camera != null ? vr.Camera.GetComponent<HDAdditionalCameraData>() : null;
+        }
+
+        private static string CameraFog()
+        {
+            var hd = VrHd();
+            if (hd == null) return "unknown";
+            var field = (uint)FrameSettingsField.AtmosphericScattering;
+            return $"custom settings {hd.customRenderingSettings}, overridden {hd.renderingPathCustomFrameSettingsOverrideMask.mask[field]}, on {hd.renderingPathCustomFrameSettings.IsEnabled(FrameSettingsField.AtmosphericScattering)}";
+        }
+
+        // Fog drawn by the VR camera whatever the game's camera says; again every frame, as VrCamera copies the game
+        // camera's settings when it follows another one.
+        private static void ForceCameraFog()
+        {
+            var hd = VrHd();
+            if (hd == null) return;
+            var field = (uint)FrameSettingsField.AtmosphericScattering;
+            if (forcedOn != hd)
+            {
+                RestoreCameraFog();
+                forcedOn = hd;
+                hadCustom = hd.customRenderingSettings;
+                hadOverride = hd.renderingPathCustomFrameSettingsOverrideMask.mask[field];
+                hadEnabled = hd.renderingPathCustomFrameSettings.IsEnabled(FrameSettingsField.AtmosphericScattering);
+                Plugin.Log.LogInfo($"Trailer fog: camera fog was {CameraFog()}");
+            }
+            if (hd.customRenderingSettings && hd.renderingPathCustomFrameSettingsOverrideMask.mask[field]
+                && hd.renderingPathCustomFrameSettings.IsEnabled(FrameSettingsField.AtmosphericScattering)) return;
+            hd.customRenderingSettings = true;
+            hd.renderingPathCustomFrameSettingsOverrideMask.mask[field] = true;
+            hd.renderingPathCustomFrameSettings.SetEnabled(FrameSettingsField.AtmosphericScattering, true);
+        }
+
+        private static void RestoreCameraFog()
+        {
+            if (forcedOn != null)
+            {
+                var field = (uint)FrameSettingsField.AtmosphericScattering;
+                forcedOn.customRenderingSettings = hadCustom;
+                forcedOn.renderingPathCustomFrameSettingsOverrideMask.mask[field] = hadOverride;
+                forcedOn.renderingPathCustomFrameSettings.SetEnabled(FrameSettingsField.AtmosphericScattering, hadEnabled);
+            }
+            forcedOn = null;
         }
 
         private static float Smooth(float t) => t * t * (3f - 2f * t);
@@ -136,6 +191,7 @@ namespace ShipbreakerVR
             fog.enableVolumetricFog.Override(false);
             volume.sharedProfile = profile;
             holder.SetActive(true);
+            ForceCameraFog();
         }
 
         private static Vector3 Head()
