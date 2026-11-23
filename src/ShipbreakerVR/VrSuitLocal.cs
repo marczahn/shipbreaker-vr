@@ -56,6 +56,14 @@ namespace ShipbreakerVR
 
         // The mannequin beside the kiosk and the mirror across from it: Raik's local test tools, not in a release.
         internal static bool Showroom;
+
+        // A test script switches the mannequin and the mirror off for a recording (VrTestScript, showroom off); they stay
+        // off until showroom on or the next start of the game.
+        internal static void SetShowroom(bool on)
+        {
+            Showroom = on;
+            if (!on) Mannequin.Remove();
+        }
         private const string BodyName = "geo_suit";
 
         private static bool failed;
