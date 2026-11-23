@@ -1440,25 +1440,6 @@ smaller of the two), and rolling the hand with the controller pointing steeply u
 same way. `Experimente/SchubReferenzDrehtMit = false` gives the reference in the room back. The log says how far the
 reference went round when the trigger is let go after more than 15 degrees (`Controls: with the thrust held ...`).
 
-## Stripping devices by hand (experiment)
-The devices one strips for a part of the truck (computer terminal, data bank, comms array, power junction and the
-like) are interactables of the kind `SalvageShort_InteractionTypeAsset`: the prompt's button held for a second
-completes the interaction, the part comes out and the device is wrecked. What a hand holds of such a device is its
-`VOL_Interactable`, a trigger volume, not its mesh. `VrPullOff` completes the same interaction (`StripNow`:
-`Complete()` and the `ProgressComplete` event) in three ways, and the button does nothing while a hand holds the
-device:
-
-- one hand on the ship, the other holds the device and pulls away from its hold, 3 s;
-- one hand on the device, the other closed within 25 cm between the controllers (about 20 cm between the hands), on
-  the device as well or beside it, and the two go apart by 8 cm for 3 s, whichever of them pulls. With both on the
-  device, the hand that came later is held free of the body, so it pulls without moving the body;
-- three blows of the fist (`VrDevicePunch`, `Experimente/GeraeteSchlag`): a closed, empty hand that comes onto the
-  device at 1.5 m/s or more, measured in the rig so the body's flight does not count. The fist has to be closed before
-  it arrives: a grip closed within 0.25 s of touching takes hold instead (`VrClimb.CatchTime`).
-
-The log names each step (`Pull off: the device in the ... hand: ...`, `Device punch: ...`), also a fist that came on
-too slowly, with its speed.
-
 ## The tool line runs through the fist
 A hand that held a tool's line held one point of the chain (`ToolLine`), at the controller, and the line bent right in
 the hand. A fist is now a tube for it (Raik, 2026-11-22): two points next to each other are held, 5 cm either side
@@ -1474,6 +1455,25 @@ inside the fist counts as 10 cm of line. A pull of the hand goes to the tool fro
 Taking the line: within 18 cm of the fist's middle (12 before), and a grip that closed up to 0.25 s ago still takes
 a line the hand comes to (before, only in the frame the grip closed).
 
+## Stripping devices by hand (experiment)
+The devices one strips for a part of the truck (computer terminal, data bank, comms array, power junction and the
+like) are interactables of the kind `SalvageShort_InteractionTypeAsset`: the prompt's button held for a second
+completes the interaction, the part comes out and the device is wrecked. What a hand holds of such a device is its
+`VOL_Interactable`, a trigger volume, not its mesh. `VrPullOff` completes the same interaction (`StripNow`:
+`Complete()` and the `ProgressComplete` event) in three ways, and the button does nothing while a hand holds the
+device:
+
+- one hand on the ship, the other holds the device and pulls away from its hold, 1.5 s;
+- one hand on the device, the other closed within 25 cm between the controllers (about 20 cm between the hands), on
+  the device as well or beside it, and the two go apart by 8 cm for 1.5 s, whichever of them pulls. With both on the
+  device, the hand that came later is held free of the body, so it pulls without moving the body;
+- three blows of the fist (`VrDevicePunch`, `Experimente/GeraeteSchlag`): a closed, empty hand that comes onto the
+  device at 1.5 m/s or more, measured in the rig so the body's flight does not count. The fist has to be closed before
+  it arrives: a grip closed within 0.25 s of touching takes hold instead (`VrClimb.CatchTime`).
+
+The log names each step (`Pull off: the device in the ... hand: ...`, `Device punch: ...`), also a fist that came on
+too slowly, with its speed.
+
 ## Prompts where a button does it (0.32.1)
 Rule (Raik, 2026-11-23): where an option switches the hand's way of doing something off and a button does it
 instead, the game's prompt for that button shows.
@@ -1487,3 +1487,13 @@ instead, the game's prompt for that button shows.
   with A, so `VrLeverPrompt` no longer hides their prompt then (it did whenever VR ran).
 - The other way round: a demo charge on a wall and a device to strip are worked by the hand that holds them, and the
   button does nothing meanwhile, so `VrLeverPrompt` hides their prompt for that time (`PulledByHand`).
+
+## The placed steps run twice a frame
+`VrCamera.FollowGameCamera` places the rig in `LateUpdate` and again in `Application.onBeforeRender`, and both call
+`VrFrame.RigPlaced`, so every step in `PlacedSteps` runs twice a frame: once with the pose of the frame and once with
+the latest one right before rendering. A step that counts time or looks for an edge has to do so once a frame
+(review, 2026-11-23). `VrPullOff` counted `Time.deltaTime` in both passes, so its hold times ran twice as fast as
+their numbers said (the "3 s" for a device took 1.5 s, the log said 3.0); `VrDevicePunch` saw the hand's speed of the
+second pass, next to nothing, and missed blows. Both step once a frame now (`steppedFrame`), and the pull times are
+halved in the code so they stay what was felt and approved in the headset: 1 s for a thing on a wall, 0.5 s for a
+poster, 1.5 to 2 s for a demo charge, 1.5 s for a device.
