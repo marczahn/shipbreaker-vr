@@ -461,6 +461,7 @@ namespace ShipbreakerVR
                 cmd.DrawMesh(quad, screenMatrix, glareMaterial, 0, 0);
             }
             VrTrailerCounter.Draw(cmd, eye);
+            VrTestGhost.Draw(cmd, eye);
             renderContext.ExecuteCommandBuffer(cmd);
             cmd.Clear();
             renderContext.SetupCameraProperties(context.hdCamera.camera, true);

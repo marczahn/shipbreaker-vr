@@ -21,7 +21,18 @@ namespace ShipbreakerVR
     // z forward), angles degrees (pitch yaw roll, Unity's Euler order), times seconds.
     //   head X Y Z [P Y R]                 the headset's pose
     //   left|right X Y Z [P Y R]           a controller's grip pose (the aim pose follows, see aim)
-    //   left|right off                     the controller's pose from the runtime again
+    //   left|right off                     the controller's pose from the runtime again (also ends a hold)
+    //   left|right hold X Y Z P Y R        keeps the grip pose RELATIVE TO THE HEAD the runtime reports (Raik's headset,
+    //                                      or the script's head if it sets one): X Y Z meters in the head's axes, P Y R its
+    //                                      angles to the head; the head and the buttons stay Raik's. As 'poses' logs it
+    //   left|right release [in] T          blends from the held pose to the real controller over T seconds, then off
+    //   poses on [N] | poses off           every Nth frame (default 1) a line in results\<script>\poses.csv: script and
+    //                                      game time, the runtime's poses (head, grips, aims; position and angles), each
+    //                                      grip relative to the head, both controllers' trigger, grip and buttons; a log
+    //                                      line when a trigger goes past 0.5, with the hold command for that grip
+    //   ghost left|right X Y Z P Y R       a wire outline of a controller at that pose relative to the head, and one at the
+    //                                      real controller, in the counter's eye only (not recorded); green once they
+    //                                      meet within 2 cm and 8 degrees; ghost off
     //   move head|left|right X Y Z [P Y R] in T [EASING] [async]
     //                                      glides there over T seconds and waits for it; with async the next lines run
     //                                      at once, so head and hands move together. EASING: linear (default), ease
@@ -83,7 +94,7 @@ namespace ShipbreakerVR
     //   showroom on|off                    the mannequin and the mirror by the kiosk (Raik's local test tools); off stays
     //                                      until on or the next start of the game
     //   fog ship [NEAR] [DEPTH] [BLACK] | on [NEAR] | off | info   black fog to end a take in the dark, see VrTrailerFog
-    // capturefps, timescale, record, hud, lasers, hide and fog end with the script.
+    // capturefps, timescale, record, hud, lasers, hide, fog, holds, poses and ghosts end with the script.
     //
     // A script in BepInEx\ShipbreakerVR-test\autorun (the first by name) runs at the start of every shift instead, for
     // a series of takes (Raik, 2026-11-23): it stays there, starts each time the player comes into a shift (after a
@@ -154,6 +165,7 @@ namespace ShipbreakerVR
             clock += captureFps > 0 ? 1f / captureFps : Time.unscaledDeltaTime;
             var now = clock;
             Step(now);
+            WritePoses(now);
             VrTrailerFog.Update();
             Record();
             while (Running && next < lines.Count && Ready(now))
@@ -280,6 +292,8 @@ namespace ShipbreakerVR
             VrTestXr.Reset();
             Tracks.Clear();
             Releases.Clear();
+            StopPoses();
+            VrTestGhost.Target = null;
             lines = null;
             if (captureFps > 0) Time.captureFramerate = 0;
             captureFps = 0;
@@ -470,6 +484,18 @@ namespace ShipbreakerVR
                     waitFrames = 1;
                     return;
                 }
+                case "poses":
+                    if (words[1].ToLowerInvariant() == "off") StopPoses();
+                    else if (OnOff(words[1])) StartPoses(words.Length > 2 ? Math.Max(1, (int)Number(words[2])) : 1);
+                    return;
+                case "ghost":
+                    if (words[1].ToLowerInvariant() == "off") VrTestGhost.Target = null;
+                    else
+                    {
+                        VrTestGhost.Hand = ParseDevice(words[1]);
+                        VrTestGhost.Target = ParsePose(words.Skip(2).ToArray(), null);
+                    }
+                    return;
                 case "aim":
                     VrTestXr.SetAimOffset(Quaternion.Euler(Number(words[1]), Number(words[2]), Number(words[3])));
                     return;
@@ -739,6 +765,22 @@ namespace ShipbreakerVR
             if (first == "off")
             {
                 VrTestXr.SetPose(device, null);
+                VrTestXr.ReleaseHold(device, 0f);
+                return;
+            }
+            if (device != VrTestXr.Device.Head && first == "hold")
+            {
+                var relative = ParsePose(args.Skip(1).ToArray(), null);
+                VrTestXr.SetPose(device, null);
+                VrTestXr.Hold(device, relative);
+                Plugin.Log.LogInfo($"Test {name}: {which} grip held at {Format(relative.Position)} rot {Format(Signed(relative.Rotation.eulerAngles))} relative to the head");
+                return;
+            }
+            if (device != VrTestXr.Device.Head && first == "release")
+            {
+                var seconds = Number(args[args.Length - 1]);
+                var held = VrTestXr.ReleaseHold(device, seconds);
+                Plugin.Log.LogInfo(held ? $"Test {name}: {which} hand back to the controller in {seconds:0.00} s" : $"Test {name}: {which} hand was not held");
                 return;
             }
             if (device != VrTestXr.Device.Head && !IsNumber(first))
@@ -839,6 +881,90 @@ namespace ShipbreakerVR
             if (!float.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) throw new FormatException($"'{word}' is not a number");
             return value;
         }
+
+        // Angles between -180 and 180, as written in a script.
+        public static Vector3 Signed(Vector3 euler) => new Vector3(Mathf.DeltaAngle(0f, euler.x), Mathf.DeltaAngle(0f, euler.y), Mathf.DeltaAngle(0f, euler.z));
+
+        // poses on: a CSV line every Nth frame, from the runtime's own poses (what Raik's headset and controllers did).
+        private static StreamWriter poses;
+        private static int posesEvery, posesFrame;
+        private static readonly bool[] TriggerDown = new bool[3];
+        private static readonly string[] PoseNames = { "head", "left_grip", "right_grip", "left_aim", "right_aim" };
+
+        private static void StartPoses(int every)
+        {
+            StopPoses();
+            var path = Path.Combine(results, "poses.csv");
+            poses = new StreamWriter(path, false, new UTF8Encoding(false));
+            posesEvery = every;
+            posesFrame = 0;
+            var header = new StringBuilder("script_s;unity_s;frame");
+            foreach (var n in PoseNames) header.Append($";{n}_x;{n}_y;{n}_z;{n}_p;{n}_yaw;{n}_r");
+            foreach (var n in new[] { "left", "right" }) header.Append($";{n}_rel_x;{n}_rel_y;{n}_rel_z;{n}_rel_p;{n}_rel_yaw;{n}_rel_r");
+            header.Append(";left_trigger;left_grip;x;y;right_trigger;right_grip;a;b");
+            poses.WriteLine(header.ToString());
+            Plugin.Log.LogInfo($"Test {name}: poses every {(every == 1 ? "frame" : $"{every} frames")} to {path}");
+        }
+
+        private static void StopPoses()
+        {
+            if (poses == null) return;
+            poses.Dispose();
+            poses = null;
+            Plugin.Log.LogInfo($"Test {name}: poses stopped");
+        }
+
+        private static void WritePoses(float now)
+        {
+            if (poses == null) return;
+            // The trigger's moment every frame, the line every Nth.
+            foreach (var hand in new[] { VrTestXr.Device.Left, VrTestXr.Device.Right })
+            {
+                var state = hand == VrTestXr.Device.Left ? VrInput.Left : VrInput.Right;
+                var down = state.TriggerValue > 0.5f;
+                if (down && !TriggerDown[(int)hand])
+                {
+                    var side = hand == VrTestXr.Device.Left ? "left" : "right";
+                    var relative = RelativeGrip(hand);
+                    Plugin.Log.LogInfo($"Test {name}: {side} trigger down at {now:0.00} s (game {Time.time:0.00} s, frame {Time.frameCount}), {side} grip rel. head: "
+                        + (relative.HasValue ? $"{side} hold {Plain(relative.Value.Position, "0.0000")} {Plain(Signed(relative.Value.Rotation.eulerAngles), "0.0")}" : "not tracked"));
+                }
+                TriggerDown[(int)hand] = down;
+            }
+            if (posesFrame++ % posesEvery != 0) return;
+            var line = new StringBuilder();
+            line.Append(string.Format(CultureInfo.InvariantCulture, "{0:0.000};{1:0.000};{2}", now, Time.time, Time.frameCount));
+            for (var i = 0; i < PoseNames.Length; i++) AppendPose(line, VrTestXr.GetReported(i));
+            AppendPose(line, RelativeGrip(VrTestXr.Device.Left));
+            AppendPose(line, RelativeGrip(VrTestXr.Device.Right));
+            foreach (var state in new[] { VrInput.Left, VrInput.Right })
+                line.Append(string.Format(CultureInfo.InvariantCulture, ";{0:0.000};{1:0.000};{2};{3}", state.TriggerValue, state.GripValue, state.Primary.Down ? 1 : 0, state.Secondary.Down ? 1 : 0));
+            poses.WriteLine(line.ToString());
+        }
+
+        // A controller's grip from the runtime relative to the head from the runtime.
+        private static VrTestXr.Pose? RelativeGrip(VrTestXr.Device hand)
+        {
+            var head = VrTestXr.GetReported(0);
+            var grip = VrTestXr.GetReported((int)hand);
+            if (!head.HasValue || !grip.HasValue) return null;
+            return VrTestXr.Relative(head.Value, grip.Value);
+        }
+
+        private static void AppendPose(StringBuilder line, VrTestXr.Pose? pose)
+        {
+            if (!pose.HasValue)
+            {
+                line.Append(";;;;;;");
+                return;
+            }
+            var p = pose.Value.Position;
+            var e = Signed(pose.Value.Rotation.eulerAngles);
+            line.Append(string.Format(CultureInfo.InvariantCulture, ";{0:0.0000};{1:0.0000};{2:0.0000};{3:0.00};{4:0.00};{5:0.00}", p.x, p.y, p.z, e.x, e.y, e.z));
+        }
+
+        private static string Plain(Vector3 v, string format) =>
+            string.Join(" ", new[] { v.x, v.y, v.z }.Select(f => f.ToString(format, CultureInfo.InvariantCulture)));
 
         public static string Format(Vector3 v) => string.Format(CultureInfo.InvariantCulture, "({0:0.000} {1:0.000} {2:0.000})", v.x, v.y, v.z);
 

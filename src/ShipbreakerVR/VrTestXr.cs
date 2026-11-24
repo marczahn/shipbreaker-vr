@@ -74,6 +74,15 @@ namespace ShipbreakerVR
         // What the runtime reported last, before the script's values: for measuring the real controllers (dump).
         private static readonly Pose?[] Reported = new Pose?[5];
 
+        // Holding a hand (the actor, 2026-11-24: the grappler's pose at the moment of a shot taken again in the next
+        // scene): its grip pose kept relative to the head the runtime reports (Raik's headset, or the script's head if it
+        // sets one), the aim pose at the real controller's offset from its grip. A release blends from there to the real
+        // controller over its seconds (smoothstep), then the hand is the runtime's again. Times by Stopwatch, as the hooks
+        // may run off the main thread.
+        private static readonly Pose?[] HeadHolds = new Pose?[3];
+        private static readonly long[] ReleaseStart = new long[3];
+        private static readonly float[] ReleaseSeconds = new float[3];
+
         // Spaces: the head (view space), and per action space its action and hand.
         private static readonly HashSet<ulong> ViewSpaces = (HashSet<ulong>)Shared[1];
         private static readonly Dictionary<ulong, (ulong Action, ulong Subaction)> ActionSpaces = (Dictionary<ulong, (ulong, ulong)>)Shared[2];
@@ -143,6 +152,49 @@ namespace ShipbreakerVR
             }
         }
 
+        public static void Hold(Device hand, Pose relativeToHead)
+        {
+            lock (Gate)
+            {
+                HeadHolds[(int)hand] = relativeToHead;
+                ReleaseSeconds[(int)hand] = 0f;
+            }
+        }
+
+        // Back to the real controller over the given seconds (at once with 0); false if the hand was not held.
+        public static bool ReleaseHold(Device hand, float seconds)
+        {
+            lock (Gate)
+            {
+                if (!HeadHolds[(int)hand].HasValue) return false;
+                if (seconds <= 0f) HeadHolds[(int)hand] = null;
+                else
+                {
+                    ReleaseStart[(int)hand] = System.Diagnostics.Stopwatch.GetTimestamp();
+                    ReleaseSeconds[(int)hand] = seconds;
+                }
+                return true;
+            }
+        }
+
+        public static bool Holding(Device hand)
+        {
+            lock (Gate) return HeadHolds[(int)hand].HasValue;
+        }
+
+        // The last pose from the runtime: 0 head, 1 left grip, 2 right grip, 3 left aim, 4 right aim.
+        public static Pose? GetReported(int index)
+        {
+            lock (Gate) return Reported[index];
+        }
+
+        // A pose relative to another (in its axes).
+        public static Pose Relative(Pose to, Pose pose)
+        {
+            var inverse = Quaternion.Inverse(to.Rotation);
+            return new Pose(inverse * (pose.Position - to.Position), inverse * pose.Rotation);
+        }
+
         public static void SetAimOffset(Quaternion offset)
         {
             lock (Gate) aimOffset = offset;
@@ -153,6 +205,7 @@ namespace ShipbreakerVR
             lock (Gate)
             {
                 for (var i = 0; i < Poses.Length; i++) Poses[i] = null;
+                for (var i = 0; i < HeadHolds.Length; i++) HeadHolds[i] = null;
                 Inputs[1].Clear();
                 Inputs[2].Clear();
             }
@@ -249,6 +302,13 @@ namespace ShipbreakerVR
                     reported = (int)hand + (aim ? 2 : 0);
                     pose = Poses[(int)hand];
                     if (pose.HasValue && aim) pose = new Pose(pose.Value.Position, pose.Value.Rotation * aimOffset);
+                    var real = tracked ? ReadPose(location + LocationPoseOffset) : (Pose?)null;
+                    if (real.HasValue) Reported[reported] = real.Value;
+                    if (!pose.HasValue && HeadHolds[(int)hand].HasValue) pose = Held(hand, aim, real);
+                    if (!pose.HasValue) return;
+                    Marshal.WriteInt64(location, LocationFlagsOffset, (long)AllLocationFlags);
+                    WritePose(location + LocationPoseOffset, pose.Value);
+                    return;
                 }
                 else return;
                 if (tracked) Reported[reported] = ReadPose(location + LocationPoseOffset);
@@ -256,6 +316,32 @@ namespace ShipbreakerVR
             if (!pose.HasValue) return;
             Marshal.WriteInt64(location, LocationFlagsOffset, (long)AllLocationFlags);
             WritePose(location + LocationPoseOffset, pose.Value);
+        }
+
+        // Under Gate: a held hand's grip or aim pose now, on its way back to the real one while released; null once back.
+        private static Pose? Held(Device hand, bool aim, Pose? real)
+        {
+            var head = Poses[0] ?? Reported[0];
+            if (!head.HasValue) return null;
+            var i = (int)hand;
+            var relative = HeadHolds[i].Value;
+            var grip = new Pose(head.Value.Position + head.Value.Rotation * relative.Position, head.Value.Rotation * relative.Rotation);
+            var held = grip;
+            if (aim && Reported[i].HasValue && Reported[i + 2].HasValue)
+            {
+                var offset = Relative(Reported[i].Value, Reported[i + 2].Value);
+                held = new Pose(grip.Position + grip.Rotation * offset.Position, grip.Rotation * offset.Rotation);
+            }
+            if (ReleaseSeconds[i] <= 0f || !real.HasValue) return held;
+            var t = (float)((System.Diagnostics.Stopwatch.GetTimestamp() - ReleaseStart[i]) / (double)System.Diagnostics.Stopwatch.Frequency) / ReleaseSeconds[i];
+            if (t >= 1f)
+            {
+                HeadHolds[i] = null;
+                ReleaseSeconds[i] = 0f;
+                return null;
+            }
+            var w = t * t * (3f - 2f * t);
+            return new Pose(Vector3.Lerp(held.Position, real.Value.Position, w), Quaternion.Slerp(held.Rotation, real.Value.Rotation, w));
         }
 
         private static bool IsAim(ulong action, Device hand)
