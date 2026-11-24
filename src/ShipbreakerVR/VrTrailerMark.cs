@@ -17,6 +17,10 @@ namespace ShipbreakerVR
     // sequence at the big station (Rail Gate, with its sound, see StartGate); every step goes to the log with its time,
     // so the press can be put early enough in a take. Without a Rail Gate only the picture: the event Step1 to the VFX
     // Graph effects FX_Gate and FX_Gate_Near (PRF_Village/FX_Village). The delay lets the head settle after the press.
+    // The flash itself comes about 30 s after the start (the charging takes that long): the log says when, and the
+    // controllers count down to it, two buzzes 10 s before, one each at 3, 2 and 1 s, a longer one at the flash. Holding
+    // X and B again while a sequence runs cancels it (three quick buzzes, effects off) and starts it anew (Raik,
+    // 2026-11-24: a second press was dropped without a sign). A press let go too early is logged.
     internal static class VrTrailerMark
     {
         private const float HoldSeconds = 0.6f;
@@ -28,7 +32,7 @@ namespace ShipbreakerVR
         private static readonly Combo Flash = new Combo();
         private static bool recording;
         private static bool showDuringTake;
-        private static float secondBuzzAt = -1f;
+        private static readonly List<(float At, float Amplitude, float Seconds)> Buzzes = new List<(float, float, float)>();
 
         // While a take is recorded the game's HUD (with the flight globe) and the aim laser are not drawn (VrUi), as the
         // test commands hud off and lasers off did; Ctrl+F11 keeps them on in takes. The tool lines stay: they are in the
@@ -47,11 +51,16 @@ namespace ShipbreakerVR
             private float since = -1f;
             private bool waitForRelease;
 
+            // How long the buttons were held when let go before HoldSeconds (0 if not), for the frame they were let go.
+            public float LetGoEarly { get; private set; }
+
             // True once, when the buttons have been held together for HoldSeconds; again only after letting go.
             public bool Held(bool down)
             {
+                LetGoEarly = 0f;
                 if (!down)
                 {
+                    if (since >= 0f && !waitForRelease) LetGoEarly = Time.unscaledTime - since;
                     since = -1f;
                     waitForRelease = false;
                     return false;
@@ -66,10 +75,11 @@ namespace ShipbreakerVR
 
         public static void Update()
         {
-            if (secondBuzzAt >= 0f && Time.unscaledTime >= secondBuzzAt)
+            for (var i = Buzzes.Count - 1; i >= 0; i--)
             {
-                secondBuzzAt = -1f;
-                Buzz(0.8f, 0.08f);
+                if (Time.unscaledTime < Buzzes[i].At) continue;
+                Buzz(Buzzes[i].Amplitude, Buzzes[i].Seconds);
+                Buzzes.RemoveAt(i);
             }
             if (flashAt >= 0f && Time.unscaledTime >= flashAt)
             {
@@ -94,6 +104,8 @@ namespace ShipbreakerVR
             var b = vr && VrInput.Right.Secondary.Down;
             if (Take.Held(x && a && !b)) ToggleTake("X+A");
             if (Flash.Held(x && b && !a)) StartFlash("X+B");
+            if (Flash.LetGoEarly > 0.1f)
+                Plugin.Log.LogInfo($"Trailer flash: X+B let go after {Flash.LetGoEarly:0.00} s, nothing started (hold {HoldSeconds:0.0} s)");
         }
 
         private static void ToggleTake(string by)
@@ -107,13 +119,17 @@ namespace ShipbreakerVR
             else
             {
                 Buzz(0.8f, 0.08f);
-                secondBuzzAt = Time.unscaledTime + 0.18f;
+                BuzzAt(0.18f, 0.8f, 0.08f);
             }
         }
 
         private static void StartFlash(string by)
         {
-            if (flashAt >= 0f || gateNext >= 0) return;
+            if (flashAt >= 0f || gateNext >= 0)
+            {
+                CancelGate(by);
+                for (var i = 0; i < 3; i++) BuzzAt(i * 0.15f, 1f, 0.06f);
+            }
             gatePressed = Time.unscaledTime;
             flashAt = Time.unscaledTime + FlashDelay;
             Plugin.Log.LogInfo($"Trailer flash: {by}, {FlashEvent} in {FlashDelay:0.0} s");
@@ -129,6 +145,7 @@ namespace ShipbreakerVR
         {
             public float Delay;
             public string Key;
+            public string Listeners;
         }
 
         private static readonly List<GateStep> GateSteps = new List<GateStep>();
@@ -136,6 +153,9 @@ namespace ShipbreakerVR
         private static int gateNext = -1;
         private static float gateStart;
         private static float gatePressed;
+        private static string gateCancelKey;
+        // The step that shows the flash: the one that switches on the near effect (FX_Gate_Near), else the key's Step3.
+        private static int flashStep = -1;
 
         private static void FireFlash()
         {
@@ -154,17 +174,22 @@ namespace ShipbreakerVR
             gateTable = AccessTools.Field(typeof(RailGateBehaviour), "m_EventTable")?.GetValue(gate) as TriggerableUnityEventTableAction;
             var steps = AccessTools.Field(typeof(RailGateBehaviour), "m_SequenceSteps")?.GetValue(gate) as IList;
             var duration = AccessTools.Field(typeof(RailGateBehaviour), "mSequenceDuration")?.GetValue(gate);
+            gateCancelKey = AccessTools.Field(typeof(RailGateBehaviour), "m_CancelFireEvent")?.GetValue(gate) as string;
             GateSteps.Clear();
             if (steps != null)
                 foreach (var step in steps)
                 {
                     var type = step.GetType();
+                    var key = AccessTools.Field(type, "SequenceStepEventKey")?.GetValue(step) as string;
                     GateSteps.Add(new GateStep
                     {
                         Delay = (float)(AccessTools.Field(type, "SequenceStepDelay")?.GetValue(step) ?? 0f),
-                        Key = AccessTools.Field(type, "SequenceStepEventKey")?.GetValue(step) as string,
+                        Key = key,
+                        Listeners = gateTable != null ? Listeners(key) : "",
                     });
                 }
+            flashStep = GateSteps.FindIndex(g => g.Listeners.Contains("FX_Gate_Near"));
+            if (flashStep < 0) flashStep = GateSteps.FindIndex(g => g.Key != null && g.Key.EndsWith("Step3"));
             if (gateTable == null || GateSteps.Count == 0)
             {
                 Plugin.Log.LogWarning($"Trailer flash: Rail Gate {VrUtil.Path(gate.transform)} without event table or steps");
@@ -172,7 +197,22 @@ namespace ShipbreakerVR
             }
             Plugin.Log.LogInfo($"Trailer flash: Rail Gate {VrUtil.Path(gate.transform)}, {GateSteps.Count} steps, mSequenceDuration {duration}, component {(gate.enabled ? "on" : "off")}");
             for (var i = 0; i < GateSteps.Count; i++)
-                Plugin.Log.LogInfo($"Trailer flash:   step {i + 1}: SequenceStepDelay {GateSteps[i].Delay:0.00} s, SequenceStepEventKey '{GateSteps[i].Key}'{Listeners(GateSteps[i].Key)}");
+                Plugin.Log.LogInfo($"Trailer flash:   step {i + 1}: SequenceStepDelay {GateSteps[i].Delay:0.00} s, SequenceStepEventKey '{GateSteps[i].Key}'{GateSteps[i].Listeners}{(i == flashStep ? " (the flash)" : "")}");
+            Plugin.Log.LogInfo($"Trailer flash: cancel event '{gateCancelKey}'{(string.IsNullOrEmpty(gateCancelKey) ? "" : Listeners(gateCancelKey))}");
+            if (flashStep >= 0)
+            {
+                var flashIn = GateSteps[flashStep].Delay;
+                Plugin.Log.LogInfo($"Trailer flash: FLASH in {flashIn:0.0} s ({flashIn + Time.unscaledTime - gatePressed:0.0} s after the press), the sequence ends after {GateSteps[GateSteps.Count - 1].Delay:0.0} s");
+                // The countdown on both controllers: two buzzes 10 s before, one each at 3, 2 and 1 s, a long one at the flash.
+                if (flashIn > 10.5f)
+                {
+                    BuzzAt(flashIn - 10f, 0.6f, 0.06f);
+                    BuzzAt(flashIn - 9.8f, 0.6f, 0.06f);
+                }
+                for (var n = 3; n >= 1; n--)
+                    if (flashIn > n + 0.2f) BuzzAt(flashIn - n, 0.6f, 0.06f);
+                BuzzAt(flashIn, 1f, 0.3f);
+            }
             gateStart = Time.time;
             gateNext = 0;
             UpdateGate();
@@ -221,7 +261,7 @@ namespace ShipbreakerVR
                 var step = GateSteps[gateNext];
                 try { gateTable.TriggerUnityEvent(step.Key); }
                 catch (Exception e) { Plugin.Log.LogWarning($"Trailer flash: step {gateNext + 1} '{step.Key}' failed: {e.Message}"); }
-                Plugin.Log.LogInfo($"Trailer flash: step {gateNext + 1} '{step.Key}' at {elapsed:0.00} s after the start (planned {step.Delay:0.00} s), {Time.unscaledTime - gatePressed:0.00} s after the press");
+                Plugin.Log.LogInfo($"Trailer flash: step {gateNext + 1} '{step.Key}'{(gateNext == flashStep ? " = FLASH" : "")} at {elapsed:0.00} s after the start (planned {step.Delay:0.00} s), {Time.unscaledTime - gatePressed:0.00} s after the press");
                 gateNext++;
             }
             if (gateNext >= GateSteps.Count)
@@ -230,6 +270,27 @@ namespace ShipbreakerVR
                 gateNext = -1;
             }
         }
+
+        // A running sequence stopped: the Rail Gate's own cancel event (as when the player dies during it) and its last step
+        // (effects off), and the countdown dropped.
+        private static void CancelGate(string by)
+        {
+            var since = Time.unscaledTime - gatePressed;
+            var step = gateNext;
+            flashAt = -1f;
+            Buzzes.Clear();
+            if (step >= 0 && gateTable != null)
+                foreach (var key in new[] { gateCancelKey, GateSteps.Count > 0 ? GateSteps[GateSteps.Count - 1].Key : null })
+                {
+                    if (string.IsNullOrEmpty(key)) continue;
+                    try { gateTable.TriggerUnityEvent(key); }
+                    catch (Exception e) { Plugin.Log.LogWarning($"Trailer flash: '{key}' while cancelling failed: {e.Message}"); }
+                }
+            gateNext = -1;
+            Plugin.Log.LogInfo($"Trailer flash: CANCELLED ({by}) {since:0.0} s after the last press{(step >= 0 ? $", before step {step + 1} of {GateSteps.Count}" : ", before the start")}; starting anew");
+        }
+
+        private static void BuzzAt(float delay, float amplitude, float seconds) => Buzzes.Add((Time.unscaledTime + delay, amplitude, seconds));
 
         private static void FireVfxFlash()
         {
