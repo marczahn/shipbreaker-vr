@@ -54,14 +54,17 @@ namespace ShipbreakerVR
             }
         }
 
-        // The mannequin beside the kiosk and the mirror across from it: Raik's local test tools, not in a release.
-        internal static bool Showroom = true;
+        // The mannequin beside the kiosk and the mirror across from it: Raik's local test tools, not in a release; only
+        // with Debug/Testwerkzeuge (Raik, 2026-11-24: in the trailer's takes the mannequin stood in the picture).
+        internal static bool Showroom => VrSettings.LocalTools != null && VrSettings.LocalTools.Value && !showroomOff;
+        private static bool showroomOff;
+        private static bool showroomShown;
 
         // A test script switches the mannequin and the mirror off for a recording (VrTestScript, showroom off); they stay
         // off until showroom on or the next start of the game.
         internal static void SetShowroom(bool on)
         {
-            Showroom = on;
+            showroomOff = !on;
             if (!on) Mannequin.Remove();
         }
         private const string BodyName = "geo_suit";
@@ -117,6 +120,8 @@ namespace ShipbreakerVR
                 if (helmet != null) helmet.enabled = original.enabled;
                 if (visor != null) visor.enabled = original.enabled;
                 if (Showroom) Mannequin.Update(original);
+                else if (showroomShown) Mannequin.Remove();
+                showroomShown = Showroom;
                 Backpack.Update(original, Showroom ? Mannequin.Root : null);
                 return;
             }

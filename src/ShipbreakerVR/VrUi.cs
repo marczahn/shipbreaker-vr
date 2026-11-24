@@ -454,7 +454,7 @@ namespace ShipbreakerVR
             if (hud && look) cmd.DrawMesh(quad, glowMatrix, glowMaterial, 0, 0);
             if (hud) cmd.DrawMesh(quad, screenMatrix, material, 0, 0);
             if (hud && !menuMode) VrFlightGlobe.Draw(cmd, screenMatrix);
-            VrEdgeView.Draw(cmd);
+            if (VrSettings.LocalTools.Value) VrEdgeView.Draw(cmd);
             if (hud && look)
             {
                 cmd.DrawMesh(quad, screenMatrix, shadeMaterial, 0, 0);
@@ -666,7 +666,7 @@ namespace ShipbreakerVR
                 var vrCamera = VrCamera.Instance != null ? VrCamera.Instance.Camera : null;
                 if (!VrTestScript.HideLasers && (!VrTrailerMark.HideLasers || (vrCamera != null && ctx.hdCamera.camera == vrCamera && VrTrailerMark.LasersIn(VrUi.GetEye(ctx.hdCamera, out _, out _)))))
                     VrAim.Draw(ctx, vrCamera);
-                VrToolShapeView.Draw(ctx, vrCamera);
+                if (VrSettings.LocalTools.Value) VrToolShapeView.Draw(ctx, vrCamera);
                 VrToolLine.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
                 VrUi.Instance.Draw(ctx);
                 VrUi.Instance.DrawFade(ctx);

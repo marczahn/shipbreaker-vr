@@ -46,14 +46,14 @@ namespace ShipbreakerVR
         private static int lines;
         private static float summaryAt;
 
-        private static readonly bool Off = true;
+        private static bool Off => VrSettings.LocalTools == null || !VrSettings.LocalTools.Value;
 
         private static Track Of(string arm) => arm == "left" ? Left : Right;
 
         // The controller's wrist (with the hold's offset) and the aim the hand would take without anything in the way.
         public static void Begin(string arm, Vector3 controller, Quaternion aim)
         {
-            // Shoot build: put aside with the other debug tools (Raik, 2026-11-24).
+            // Only with Debug/Testwerkzeuge (Raik, 2026-11-24).
             if (Off) return;
             var t = Of(arm);
             t.Active = true;

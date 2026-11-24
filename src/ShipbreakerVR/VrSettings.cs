@@ -77,6 +77,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<VrChargeByHand.Placing> ChargePlacing;
         public static ConfigEntry<bool> Diagnostics;
         public static ConfigEntry<bool> ToolExport;
+        public static ConfigEntry<bool> LocalTools;
         public static ConfigEntry<bool> TestMode;
         public static ConfigEntry<bool> MockRuntime;
         public static ConfigEntry<KeyboardShortcut> ToggleVrKey;
@@ -212,6 +213,8 @@ namespace ShipbreakerVR
                 ("Your body stays upright and faces your hands while you look around, and follows your head when you lean, so the hands reach the controllers the same way wherever you look. Off: the body turns with every look and stays put when you lean, as before.",
                     "Dein Körper bleibt aufrecht und zu deinen Händen gewandt, während du dich umschaust, und geht mit, wenn du dich vorbeugst: Die Hände reichen gleich weit, egal wohin du schaust. Aus: Der Körper dreht sich wie bisher mit jedem Blick mit und bleibt stehen, wenn du dich vorbeugst."));
 
+            LocalTools = Bind("Debug", "Testwerkzeuge", false,
+                "Raik's local test tools, together (Raik, 2026-11-24: off for the trailer shoot, back on at any time, also while playing): the views on X and B (and F9), the hand snapshot on Y and A, the surveys and traces in the log, the mannequin and the mirror at the kiosk, the yard boundary off (the Home key switches it either way).");
             Diagnostics = Bind("Debug", "Diagnose", false,
                 "For finding problems: Tasten/Diagnose (F8, or B and Y together) writes what is drawn around the player into the log and saves screenshots next to it (also on its own 6 s after entering the Hab), load screens are logged frame by frame, and frame times are logged every 30 s.");
             ToolExport = Bind("Debug", "WerkzeugExport", false,

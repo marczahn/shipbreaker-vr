@@ -46,9 +46,16 @@ namespace ShipbreakerVR
             ("frame statistics", VrPerformance.FrameStart),
             ("load trace", () => VrLoadTrace.EndFrame(VrCamera.Instance)),
             ("diagnostics", () => VrDiagnostics.Update(VrCamera.Instance)),
-            // Shoot build (Raik, 2026-11-24: the debug tools put aside, X and B only for the flash): the local test tools
-            // (views, hand snapshot, surveys, traces) are not run; the yard boundary is on, the Home key still switches it.
+            // Raik's local test tools, only with Debug/Testwerkzeuge (VrSettings.LocalTools; off for the trailer shoot, so X
+            // and B only start the flash).
+            ("suit survey", () => { if (LocalTools) VrSuitSurvey.Update(); }),
+            ("hand snapshot", () => { if (LocalTools) VrHandSnapshot.Update(); }),
+            ("edge view", () => { if (LocalTools) VrEdgeView.Update(); }),
+            ("pivot log", () => { if (LocalTools) VrPivotLog.Update(); }),
+            ("interact survey", () => { if (LocalTools) VrInteractSurvey.Update(); }),
             ("no bounds", VrNoBounds.Update),
+            ("debris survey", () => { if (LocalTools) VrDebrisSurvey.Update(); }),
+            ("slow spots", () => { if (LocalTools) VrSlowSpots.Update(); }),
             ("local suit", VrSuitLocal.Update),
             ("debris range", VrDebrisRange.Update),
             ("lamp shadows", VrLampShadows.Update),
@@ -102,7 +109,10 @@ namespace ShipbreakerVR
             ("loose tools", VrLooseTools.Place),
             ("belt grapple", VrBeltGrapple.Update),
             ("detonator lights", VrDetonatorLights.Update),
+            ("view jump trace", () => { if (LocalTools) VrViewJumpTrace.RigPlaced(); }),
         };
+
+        private static bool LocalTools => VrSettings.LocalTools != null && VrSettings.LocalTools.Value;
 
         // From the VR camera's Update, FixedUpdate and LateUpdate, and from FollowGameCamera once the rig is placed.
         public static void Update() => RunAll(UpdateSteps);
