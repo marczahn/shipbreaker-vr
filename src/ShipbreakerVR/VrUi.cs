@@ -660,9 +660,13 @@ namespace ShipbreakerVR
             try
             {
                 if (VrUi.Instance == null) return;
-                // lasers off and a take hide the aim laser; the tool lines are in the room and stay (Raik, 2026-11-24).
-                if (!VrTestScript.HideLasers && !VrTrailerMark.HideLasers) VrAim.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
-                VrToolShapeView.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
+                // lasers off hides the aim laser; in a take it is drawn in the counter's eye only (VrTrailerMark.LasersIn),
+                // the eye asked only for the VR camera, as GetEye keeps its matrices per eye and frame. The tool lines are in
+                // the room and stay (Raik, 2026-11-24).
+                var vrCamera = VrCamera.Instance != null ? VrCamera.Instance.Camera : null;
+                if (!VrTestScript.HideLasers && (!VrTrailerMark.HideLasers || (vrCamera != null && ctx.hdCamera.camera == vrCamera && VrTrailerMark.LasersIn(VrUi.GetEye(ctx.hdCamera, out _, out _)))))
+                    VrAim.Draw(ctx, vrCamera);
+                VrToolShapeView.Draw(ctx, vrCamera);
                 VrToolLine.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
                 VrUi.Instance.Draw(ctx);
                 VrUi.Instance.DrawFade(ctx);
