@@ -280,6 +280,9 @@ namespace ShipbreakerVR
             Triangles.Add(i + 3);
         }
 
+        // A character's 5 by 7 pixels, top row first ('#' lit), or null (for VrTrailerHorizon too).
+        public static string[] Glyph(char c) => Font.TryGetValue(char.ToUpperInvariant(c), out var rows) ? rows : null;
+
         // Capital letters, digits and a few signs, 5 by 7 pixels, top row first; anything else leaves a gap.
         private static readonly Dictionary<char, string[]> Font = new Dictionary<char, string[]>
         {

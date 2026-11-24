@@ -44,6 +44,10 @@ namespace ShipbreakerVR
         // Whether the aim lasers go into this eye (the multipass eye of VrUi.GetEye).
         public static bool LasersIn(int eye) => !HideLasers || eye == VrTrailerCounter.Eye;
         public static bool Recording => recording;
+
+        // Dreh/Drehwerkzeuge: every shoot tool together; off, the game as in the release (a running take is stopped).
+        public static bool ToolsOn => VrSettings.TrailerTools == null || VrSettings.TrailerTools.Value;
+        private static bool toolsWereOn = true;
         public static float TakeStart { get; private set; }
         // When X+B was last held (unscaled time; -1 never), for the counter's cues that count from the flash's press.
         public static float FlashPressed { get; private set; } = -1f;
@@ -81,6 +85,18 @@ namespace ShipbreakerVR
 
         public static void Update()
         {
+            if (ToolsOn != toolsWereOn)
+            {
+                toolsWereOn = ToolsOn;
+                Plugin.Log.LogInfo($"Trailer tools: {(toolsWereOn ? "on" : "off")} (Dreh/Drehwerkzeuge)");
+            }
+            if (!ToolsOn)
+            {
+                if (recording) ToggleTake("Drehwerkzeuge off");
+                if (flashAt >= 0f || gateNext >= 0) CancelGate("Drehwerkzeuge off", false);
+                Buzzes.Clear();
+                return;
+            }
             for (var i = Buzzes.Count - 1; i >= 0; i--)
             {
                 if (Time.unscaledTime < Buzzes[i].At) continue;
@@ -103,6 +119,7 @@ namespace ShipbreakerVR
                 Plugin.Log.LogInfo($"Trailer mark: HUD and lasers in both eyes in takes {(showDuringTake ? "on" : "off")} (Ctrl+F11)");
             }
             if (ctrl && Input.GetKeyDown(KeyCode.F12)) VrTrailerCounter.SwitchEye();
+            if (ctrl && Input.GetKeyDown(KeyCode.F7)) VrTrailerHorizon.Toggle();
 
             var vr = VrXr.IsRunning;
             var x = vr && VrInput.Left.Primary.Down;
@@ -284,7 +301,7 @@ namespace ShipbreakerVR
 
         // A running sequence stopped: the Rail Gate's own cancel event (as when the player dies during it) and its last step
         // (effects off), and the countdown dropped.
-        private static void CancelGate(string by)
+        private static void CancelGate(string by, bool restart = true)
         {
             var since = Time.unscaledTime - gatePressed;
             var step = gateNext;
@@ -298,7 +315,7 @@ namespace ShipbreakerVR
                     catch (Exception e) { Plugin.Log.LogWarning($"Trailer flash: '{key}' while cancelling failed: {e.Message}"); }
                 }
             gateNext = -1;
-            Plugin.Log.LogInfo($"Trailer flash: CANCELLED ({by}) {since:0.0} s after the last press{(step >= 0 ? $", before step {step + 1} of {GateSteps.Count}" : ", before the start")}; starting anew");
+            Plugin.Log.LogInfo($"Trailer flash: CANCELLED ({by}) {since:0.0} s after the last press{(step >= 0 ? $", before step {step + 1} of {GateSteps.Count}" : ", before the start")}{(restart ? "; starting anew" : "")}");
         }
 
         private static void BuzzAt(float delay, float amplitude, float seconds) => Buzzes.Add((Time.unscaledTime + delay, amplitude, seconds));
