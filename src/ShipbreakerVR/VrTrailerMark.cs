@@ -22,7 +22,13 @@ namespace ShipbreakerVR
         private static readonly Combo Take = new Combo();
         private static readonly Combo Flash = new Combo();
         private static bool recording;
+        private static bool showDuringTake;
         private static float secondBuzzAt = -1f;
+
+        // While a take is recorded the game's HUD (with the flight globe) and the aim and tool lasers are not drawn
+        // (VrUi), as the test commands hud off and lasers off did; Ctrl+F11 keeps them on in takes.
+        public static bool HideHud => recording && !showDuringTake;
+        public static bool HideLasers => recording && !showDuringTake;
         private static float flashAt = -1f;
 
         // VisualEffect lives in UnityEngine.VFXModule, which the mod does not reference; reflection keeps it that way.
@@ -66,6 +72,11 @@ namespace ShipbreakerVR
             var ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             if (ctrl && Input.GetKeyDown(KeyCode.F9)) ToggleTake("Ctrl+F9");
             if (ctrl && Input.GetKeyDown(KeyCode.F10)) StartFlash("Ctrl+F10");
+            if (ctrl && Input.GetKeyDown(KeyCode.F11))
+            {
+                showDuringTake = !showDuringTake;
+                Plugin.Log.LogInfo($"Trailer mark: HUD and lasers in takes {(showDuringTake ? "on" : "off")} (Ctrl+F11)");
+            }
 
             var vr = VrXr.IsRunning;
             var x = vr && VrInput.Left.Primary.Down;
@@ -78,7 +89,7 @@ namespace ShipbreakerVR
         private static void ToggleTake(string by)
         {
             recording = !recording;
-            Plugin.Log.LogInfo(recording ? $"Trailer mark: OBS start ({by})" : $"Trailer mark: OBS stop ({by})");
+            Plugin.Log.LogInfo(recording ? $"Trailer mark: OBS start ({by}), HUD and lasers {(HideHud ? "hidden" : "shown")}" : $"Trailer mark: OBS stop ({by})");
             if (recording) Buzz(0.8f, 0.35f);
             else
             {
