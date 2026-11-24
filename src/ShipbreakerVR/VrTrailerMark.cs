@@ -1,19 +1,54 @@
+using System;
+using System.Linq;
 using UnityEngine;
 
 namespace ShipbreakerVR
 {
-    // Trailer shoot only (branch claude/dreh-build), never part of a release: Raik marks the start and the end of a take.
-    // X (left) and A (right) held together for HoldSeconds, or Ctrl+F9, writes "OBS start", the next time "OBS stop" to
-    // the log; the OBS reader (ShipbreakerVR-Trailer\Werkzeuge\obs-steuerung.ps1 watch -Repeat) starts and stops the
+    // Trailer shoot only (branch claude/dreh-build), never part of a release.
+    // Take: X (left) and A (right) held together for HoldSeconds, or Ctrl+F9, writes "OBS start", the next time "OBS stop"
+    // to the log; the OBS reader (ShipbreakerVR-Trailer\Werkzeuge\obs-steuerung.ps1 watch -Repeat) starts and stops the
     // recording on those lines. Start: one long buzz on both hands; stop: two short ones. Not Y: it brakes in flight
     // (Raik, 2026-11-23: moving takes must not brake).
+    // Flash: X (left) and B (right) held for HoldSeconds, or Ctrl+F10, a short buzz, and FlashDelay later the blue launch
+    // flash at the big station: the event Step1 to the VFX Graph effects FX_Gate and FX_Gate_Near (PRF_Village/FX_Village);
+    // Reinit alone does not show it. The delay lets the head settle after the press.
     internal static class VrTrailerMark
     {
         private const float HoldSeconds = 0.6f;
-        private static float bothSince = -1f;
-        private static bool waitForRelease;
+        private const float FlashDelay = 1f;
+        private const string FlashEffects = "FX_Gate";
+        private const string FlashEvent = "Step1";
+
+        private static readonly Combo Take = new Combo();
+        private static readonly Combo Flash = new Combo();
         private static bool recording;
         private static float secondBuzzAt = -1f;
+        private static float flashAt = -1f;
+
+        // VisualEffect lives in UnityEngine.VFXModule, which the mod does not reference; reflection keeps it that way.
+        private static readonly Type VisualEffectType = Type.GetType("UnityEngine.VFX.VisualEffect, UnityEngine.VFXModule");
+
+        private sealed class Combo
+        {
+            private float since = -1f;
+            private bool waitForRelease;
+
+            // True once, when the buttons have been held together for HoldSeconds; again only after letting go.
+            public bool Held(bool down)
+            {
+                if (!down)
+                {
+                    since = -1f;
+                    waitForRelease = false;
+                    return false;
+                }
+                if (waitForRelease) return false;
+                if (since < 0f) since = Time.unscaledTime;
+                if (Time.unscaledTime - since < HoldSeconds) return false;
+                waitForRelease = true;
+                return true;
+            }
+        }
 
         public static void Update()
         {
@@ -22,29 +57,25 @@ namespace ShipbreakerVR
                 secondBuzzAt = -1f;
                 Buzz(0.8f, 0.08f);
             }
+            if (flashAt >= 0f && Time.unscaledTime >= flashAt)
+            {
+                flashAt = -1f;
+                FireFlash();
+            }
 
             var ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
-            if (ctrl && Input.GetKeyDown(KeyCode.F9))
-            {
-                Toggle("Ctrl+F9");
-                return;
-            }
+            if (ctrl && Input.GetKeyDown(KeyCode.F9)) ToggleTake("Ctrl+F9");
+            if (ctrl && Input.GetKeyDown(KeyCode.F10)) StartFlash("Ctrl+F10");
 
-            var both = VrXr.IsRunning && VrInput.Left.Primary.Down && VrInput.Right.Primary.Down;
-            if (!both)
-            {
-                bothSince = -1f;
-                waitForRelease = false;
-                return;
-            }
-            if (waitForRelease) return;
-            if (bothSince < 0f) bothSince = Time.unscaledTime;
-            if (Time.unscaledTime - bothSince < HoldSeconds) return;
-            waitForRelease = true;
-            Toggle("X+A");
+            var vr = VrXr.IsRunning;
+            var x = vr && VrInput.Left.Primary.Down;
+            var a = vr && VrInput.Right.Primary.Down;
+            var b = vr && VrInput.Right.Secondary.Down;
+            if (Take.Held(x && a && !b)) ToggleTake("X+A");
+            if (Flash.Held(x && b && !a)) StartFlash("X+B");
         }
 
-        private static void Toggle(string by)
+        private static void ToggleTake(string by)
         {
             recording = !recording;
             Plugin.Log.LogInfo(recording ? $"Trailer mark: OBS start ({by})" : $"Trailer mark: OBS stop ({by})");
@@ -54,6 +85,35 @@ namespace ShipbreakerVR
                 Buzz(0.8f, 0.08f);
                 secondBuzzAt = Time.unscaledTime + 0.18f;
             }
+        }
+
+        private static void StartFlash(string by)
+        {
+            if (flashAt >= 0f) return;
+            flashAt = Time.unscaledTime + FlashDelay;
+            Plugin.Log.LogInfo($"Trailer flash: {by}, {FlashEvent} in {FlashDelay:0.0} s");
+            VrInput.Left.Buzz(0.5f, 0.05f);
+            VrInput.Right.Buzz(0.5f, 0.05f);
+        }
+
+        private static void FireFlash()
+        {
+            if (VisualEffectType == null)
+            {
+                Plugin.Log.LogWarning("Trailer flash: no VisualEffect type in this game");
+                return;
+            }
+            var send = VisualEffectType.GetMethod("SendEvent", new[] { typeof(string) });
+            var count = 0;
+            foreach (var effect in UnityEngine.Object.FindObjectsOfType(VisualEffectType).OfType<Behaviour>())
+            {
+                var path = VrUtil.Path(effect.transform);
+                if (path.IndexOf(FlashEffects, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                send?.Invoke(effect, new object[] { FlashEvent });
+                count++;
+                Plugin.Log.LogInfo($"Trailer flash: {FlashEvent} sent to {path}");
+            }
+            Plugin.Log.LogInfo(count > 0 ? $"Trailer flash: {FlashEvent} on {count} effects" : $"Trailer flash: no effect with '{FlashEffects}' here (only in a shift)");
         }
 
         private static void Buzz(float amplitude, float seconds)
