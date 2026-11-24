@@ -1556,3 +1556,80 @@ less than half. It is the filter that steadies a hand with a demo charge, with t
 the aim pose, so hand, tool and beam stay together; the charges' stronger steadying goes first.
 **It may be taken out again** before 0.33.0 is released: it was made for the videos, and it puts a little lag on
 aiming and climbing for everyone. Ask Raik before the release.
+
+## A new career starts at a desk (0.33.0)
+Raik, 2026-11-23: at the start of a new career the contract was a tiny terminal somewhere in the room. What the game
+has there (read from the front end's scene `master_frontend` and its prefab `PRF_ContractScene`):
+- `PRF_IntroCanvas`: the intro's lines of text ("Humankind has industrialized ..."), a screen-space canvas.
+- `3D Scene` (off until the apartment shows): the apartment's picture `Background_Main`, a sprite 7.7 m from the front
+  end's `Main Camera` (at 0 0 -4, 25 degrees); the model `PRF_ApartmentComputer` 0.47 m in front of that camera; two
+  lights and a volume.
+- `UI/PRF_ContractScreen_WorldSpace`: the contract (mail, news, the contract app and its pop-up) as a **world-space
+  canvas**, 1156 x 716 at a scale of 0.00019, so 22 cm wide, on layer 10, which the main camera draws itself. Flat,
+  25 degrees make it fill the screen. In VR the rig stands at that camera and the canvas was a 22 cm terminal.
+- `PRF_OnboardingScene` (`OnboardingSceneController`: video, pop-ups, extraction, cloning, the fees with the thumb
+  print) and `PRF_CinematicIntroCanvas` (the flight's video): screen-space canvases, which the mod draws through its
+  UI texture as every menu.
+
+`VrContractDesk` puts a copy of the Hab's desk in front of the player while `3D Scene` is on and the flight's video is
+not up: on the playspace's floor, the terminal's screen 72 cm ahead of the head, facing the player; ahead is where the
+head looks, level. Once the head has moved 20 cm from where the desk was placed for and has come to rest for 0.6 s,
+the desk is placed again (Raik's first test, 2026-11-23: placed by where the playspace faces and only once, the
+terminal was off to the left after he sat down again, and 60 cm was a little too near).
+- **The models** come from the game at run time, nothing of them is in the mod: `Addressables.LoadAssetAsync` of
+  `.../Hab/Prefabs/PRF_Hab_Rev_03.prefab` (the Hab's interior: of it the group `GRP_Hab_Interior_Desk` within 2.6 m of
+  the screen and `PRF_Computer_Terminal_Hab`, the message terminal on the desk) and `.../Hab/Models/PRF_Props_Hab_Chair.prefab`.
+  The keys are the paths in the game's catalog; that they load was not tried when this was written. The prefabs are
+  only read: each mesh becomes a plain object with the mesh and its materials (the finest level of detail only), so
+  none of the game's components runs. The chair is placed as it stands in `Decoupled_Hab` against `PRF_Hab_Rev_03`
+  (-7.74 -0.01 -32.49, turned -90 degrees). The whole interior's assets are in memory for that time and let go with
+  the desk (`Addressables.Release`).
+- **The screen** is the rectangle of the canvas under the terminal's `LYNX_Screensaver_Locked` (54 x 30 cm in the
+  prefab, which has it), or the measured one if a prefab has none. The terminal's mesh (104 vertices) has one flat
+  front face exactly in that canvas' plane; the frame with the set-in look is the desk's own part
+  `SM_Hab_Interior_Desk_Screen` round it. The contract lies 1 mm before that face: at 3 mm it seemed to float (Raik's
+  first test), 7 mm behind it it was inside the model and invisible (his second). The UI texture is drawn 10 mm
+  behind, as on the Hab's monitors, where the depth does not hide it. The screen counts as 1 cm higher (Raik).
+- **The contract** goes onto it by moving its parent `UI` each frame (turn, scale to fit, place), so what the game's
+  views do with the canvas itself stays; `PRF_ApartmentComputer` is hidden meanwhile. All of it is put back when the
+  desk goes.
+- **The onboarding's screens** lie on the same screen: `VrUi` takes `VrContractDesk.TryGetScreen` as it takes a
+  monitor of the Hab (monitor look included), only while `PRF_OnboardingScene` is on, so the UI texture cannot cover
+  the contract before.
+- **The picture** stands straight behind the desk: ahead of the head as far as the game has it from its camera
+  (7.7 m), its middle at the head's height, 100 degrees wide from there; placed again with the desk. First it was only
+  stretched where the game has it (120 degrees): askew behind a desk that goes where the head looks, and too large.
+- **Depth on the canvas**: the contract's window, the mail and the news lie before the canvas by centimeters, in
+  meters whatever the canvas' scale. One camera never saw that; in VR the contract's window floated before the glass
+  (Raik's picture, 2026-11-24). The parent's depth scale is pressed to 2 %, which leaves their order and takes the
+  floating.
+- **Coming into the room** (Raik, 2026-11-24: "a blue background when you come into the room, it stays too long"): a
+  dark rectangle with the apartment around it, on the menu canvas fixed in the room. Two of the scene's canvases can
+  be it: the intro text's `Image - Background` and the scene's `Fade Screen` (fade from black, not in
+  `VrCanvases.FadeNames` before, so drawn as a rectangle). The background is switched off while the desk is shown;
+  `Fade Screen` is now a fade (whole view darkened, never a rectangle), and its fade from black is let run out
+  without darkening once the desk is there (at most 8 s). The log says which of the two was dark as the desk came.
+- **The halt as the name is confirmed** (Raik, 2026-11-24, 768 ms in one frame): the new profile's save is there at
+  that moment, and `VrRadio` read the radio's model and its 2.7 MB texture ahead then, meant for a loading screen.
+  It now waits while a career starts (`VrContractDesk.CareerStarting`: apartment or flight video), for the loading
+  screen after the video; the log gives how long the reading takes ("Radio: read ahead in …").
+  Raik's next test: the halt was still there (706 ms), with no radio read in it. It is the game's own work in
+  `ContractToggleCheck.SubmitContract`: writing its options (`LynxUserOptions.HotWriteAndReload`), making, loading
+  and saving the profile and the meta progress, and the next page's event, all in that one frame. That cannot be made
+  shorter from the mod, so in VR it is hidden (`VrContractSubmit`): the submit waits, the view darkens in 0.12 s,
+  stays dark for two frames, then the game does its work (the headset holds a dark frame), and the view comes back
+  in 0.3 s. The log times each part ("Contract submit: … took … ms").
+- **Clicking through** (`VrContractDesk.Advance`): a toggle of the contract that was just ticked, or a button of it
+  that was just clicked, hands the selection on 0.15 s later to what lies below it (else to its right), past the
+  other choices of the same toggle group, if the game left the selection where it was. So A alone goes through the
+  form (Raik, 2026-11-23).
+- **The account name** (`VrDeskKeyboard`, a stopgap, Raik's word): while the contract's name field
+  (`ContractToggleCheck.m_RequiredInputField`, a `TMP_InputField`) is selected, a board of keys lies below the screen
+  (54 x 21.5 cm, sloping 25 degrees), and each controller shows as a bar with a beam along its aim pose. The key a
+  beam meets lights up, that hand's trigger types it (a capital at the start and after a space), OK ends it and
+  selects what is below the field. Board, bars and beams are world-space canvases of plain images on the contract's
+  layer 10, with the field's font: the path the contract itself is drawn by, so no shader or model of the mod's own.
+  `VrMenuInput` leaves the triggers out of the menu meanwhile. Not seen in the headset when this was written.
+- First test (Raik, 2026-11-23): the keys load (8 parts of desk and terminal, the chair), the contract works on the
+  screen, "fits quite well already". Not seen yet: the onboarding's screens on the terminal and whether the apartment
+  stays on through them. The log tells each step (`Contract desk: ...`).
