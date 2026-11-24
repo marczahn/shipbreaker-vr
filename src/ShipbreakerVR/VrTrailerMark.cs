@@ -120,6 +120,7 @@ namespace ShipbreakerVR
             }
             if (ctrl && Input.GetKeyDown(KeyCode.F12)) VrTrailerCounter.SwitchEye();
             if (ctrl && Input.GetKeyDown(KeyCode.F7)) VrTrailerHorizon.Toggle();
+            VrTrailerSkin.Update();
 
             var vr = VrXr.IsRunning;
             var x = vr && VrInput.Left.Primary.Down;
