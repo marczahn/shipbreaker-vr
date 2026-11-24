@@ -41,6 +41,8 @@ namespace ShipbreakerVR
         public static bool HideLasers => recording && !showDuringTake;
         public static bool Recording => recording;
         public static float TakeStart { get; private set; }
+        // When X+B was last held (unscaled time; -1 never), for the counter's cues that count from the flash's press.
+        public static float FlashPressed { get; private set; } = -1f;
         private static float flashAt = -1f;
 
         // VisualEffect lives in UnityEngine.VFXModule, which the mod does not reference; reflection keeps it that way.
@@ -111,7 +113,11 @@ namespace ShipbreakerVR
         private static void ToggleTake(string by)
         {
             recording = !recording;
-            if (recording) TakeStart = Time.unscaledTime;
+            if (recording)
+            {
+                TakeStart = Time.unscaledTime;
+                VrTrailerCounter.TakeStarted();
+            }
             Plugin.Log.LogInfo(recording
                 ? $"Trailer mark: OBS start ({by}), HUD and laser {(HideHud ? "hidden" : "shown")}, counter {VrTrailerCounter.EyeName}"
                 : $"Trailer mark: OBS stop ({by}) after {Time.unscaledTime - TakeStart:0.0} s");
@@ -131,6 +137,7 @@ namespace ShipbreakerVR
                 for (var i = 0; i < 3; i++) BuzzAt(i * 0.15f, 1f, 0.06f);
             }
             gatePressed = Time.unscaledTime;
+            FlashPressed = gatePressed;
             flashAt = Time.unscaledTime + FlashDelay;
             Plugin.Log.LogInfo($"Trailer flash: {by}, {FlashEvent} in {FlashDelay:0.0} s");
             VrInput.Left.Buzz(0.5f, 0.05f);
