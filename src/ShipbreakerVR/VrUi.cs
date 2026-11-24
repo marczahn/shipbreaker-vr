@@ -426,7 +426,7 @@ namespace ShipbreakerVR
             }
             cmd.SetViewProjectionMatrices(view, proj);
             var look = onMonitor && VrSettings.MonitorLook.Value && shadeMaterial != null;
-            // Trailer shoot only: no HUD while a take is recorded (VrTrailerMark); menus stay.
+            // Trailer shoot only: no HUD while a take is recorded (VrTrailerMark); menus stay. The take counter (VrTrailerCounter) in one eye.
             var hud = menuMode || !VrTrailerMark.HideHud;
             if (hud && look) cmd.DrawMesh(quad, glowMatrix, glowMaterial, 0, 0);
             if (hud) cmd.DrawMesh(quad, screenMatrix, material, 0, 0);
@@ -436,6 +436,7 @@ namespace ShipbreakerVR
                 cmd.DrawMesh(quad, screenMatrix, shadeMaterial, 0, 0);
                 cmd.DrawMesh(quad, screenMatrix, glareMaterial, 0, 0);
             }
+            VrTrailerCounter.Draw(cmd, eye);
             renderContext.ExecuteCommandBuffer(cmd);
             cmd.Clear();
             renderContext.SetupCameraProperties(context.hdCamera.camera, true);
@@ -634,7 +635,7 @@ namespace ShipbreakerVR
             {
                 if (VrUi.Instance == null) return;
                 if (!VrTrailerMark.HideLasers) VrAim.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
-                if (!VrTrailerMark.HideLasers) VrToolLine.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
+                VrToolLine.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
                 VrUi.Instance.Draw(ctx);
                 VrUi.Instance.DrawFade(ctx);
             }

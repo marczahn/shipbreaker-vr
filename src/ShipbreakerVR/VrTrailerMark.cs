@@ -25,10 +25,13 @@ namespace ShipbreakerVR
         private static bool showDuringTake;
         private static float secondBuzzAt = -1f;
 
-        // While a take is recorded the game's HUD (with the flight globe) and the aim and tool lasers are not drawn
-        // (VrUi), as the test commands hud off and lasers off did; Ctrl+F11 keeps them on in takes.
+        // While a take is recorded the game's HUD (with the flight globe) and the aim laser are not drawn (VrUi), as the
+        // test commands hud off and lasers off did; Ctrl+F11 keeps them on in takes. The tool lines stay: they are in the
+        // room, not part of the HUD (Raik, 2026-11-24).
         public static bool HideHud => recording && !showDuringTake;
         public static bool HideLasers => recording && !showDuringTake;
+        public static bool Recording => recording;
+        public static float TakeStart { get; private set; }
         private static float flashAt = -1f;
 
         // VisualEffect lives in UnityEngine.VFXModule, which the mod does not reference; reflection keeps it that way.
@@ -77,6 +80,7 @@ namespace ShipbreakerVR
                 showDuringTake = !showDuringTake;
                 Plugin.Log.LogInfo($"Trailer mark: HUD and lasers in takes {(showDuringTake ? "on" : "off")} (Ctrl+F11)");
             }
+            if (ctrl && Input.GetKeyDown(KeyCode.F12)) VrTrailerCounter.SwitchEye();
 
             var vr = VrXr.IsRunning;
             var x = vr && VrInput.Left.Primary.Down;
@@ -89,7 +93,10 @@ namespace ShipbreakerVR
         private static void ToggleTake(string by)
         {
             recording = !recording;
-            Plugin.Log.LogInfo(recording ? $"Trailer mark: OBS start ({by}), HUD and lasers {(HideHud ? "hidden" : "shown")}" : $"Trailer mark: OBS stop ({by})");
+            if (recording) TakeStart = Time.unscaledTime;
+            Plugin.Log.LogInfo(recording
+                ? $"Trailer mark: OBS start ({by}), HUD and laser {(HideHud ? "hidden" : "shown")}, counter {VrTrailerCounter.EyeName}"
+                : $"Trailer mark: OBS stop ({by}) after {Time.unscaledTime - TakeStart:0.0} s");
             if (recording) Buzz(0.8f, 0.35f);
             else
             {
