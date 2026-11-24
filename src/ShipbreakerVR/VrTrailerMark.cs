@@ -1,5 +1,9 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
+using BBI.Unity.Game;
+using HarmonyLib;
 using UnityEngine;
 
 namespace ShipbreakerVR
@@ -9,9 +13,10 @@ namespace ShipbreakerVR
     // to the log; the OBS reader (ShipbreakerVR-Trailer\Werkzeuge\obs-steuerung.ps1 watch -Repeat) starts and stops the
     // recording on those lines. Start: one long buzz on both hands; stop: two short ones. Not Y: it brakes in flight
     // (Raik, 2026-11-23: moving takes must not brake).
-    // Flash: X (left) and B (right) held for HoldSeconds, or Ctrl+F10, a short buzz, and FlashDelay later the blue launch
-    // flash at the big station: the event Step1 to the VFX Graph effects FX_Gate and FX_Gate_Near (PRF_Village/FX_Village);
-    // Reinit alone does not show it. The delay lets the head settle after the press.
+    // Flash: X (left) and B (right) held for HoldSeconds, or Ctrl+F10, a short buzz, and FlashDelay later the game's launch
+    // sequence at the big station (Rail Gate, with its sound, see StartGate); every step goes to the log with its time,
+    // so the press can be put early enough in a take. Without a Rail Gate only the picture: the event Step1 to the VFX
+    // Graph effects FX_Gate and FX_Gate_Near (PRF_Village/FX_Village). The delay lets the head settle after the press.
     internal static class VrTrailerMark
     {
         private const float HoldSeconds = 0.6f;
@@ -71,6 +76,7 @@ namespace ShipbreakerVR
                 flashAt = -1f;
                 FireFlash();
             }
+            UpdateGate();
 
             var ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             if (ctrl && Input.GetKeyDown(KeyCode.F9)) ToggleTake("Ctrl+F9");
@@ -107,14 +113,125 @@ namespace ShipbreakerVR
 
         private static void StartFlash(string by)
         {
-            if (flashAt >= 0f) return;
+            if (flashAt >= 0f || gateNext >= 0) return;
+            gatePressed = Time.unscaledTime;
             flashAt = Time.unscaledTime + FlashDelay;
             Plugin.Log.LogInfo($"Trailer flash: {by}, {FlashEvent} in {FlashDelay:0.0} s");
             VrInput.Left.Buzz(0.5f, 0.05f);
             VrInput.Right.Buzz(0.5f, 0.05f);
         }
 
+        // The game's own launch at the big station (Rail Gate): RailGateBehaviour plays m_SequenceSteps, each step's
+        // m_EventTable entry at its SequenceStepDelay after the start (picture, sound, suit interference hang on those
+        // Unity events). Played here by our own clock, without the steps' StepPats and without enabling the component
+        // (it switches itself off in shifts without a planned visit), so no tracker or campaign state changes.
+        private sealed class GateStep
+        {
+            public float Delay;
+            public string Key;
+        }
+
+        private static readonly List<GateStep> GateSteps = new List<GateStep>();
+        private static TriggerableUnityEventTableAction gateTable;
+        private static int gateNext = -1;
+        private static float gateStart;
+        private static float gatePressed;
+
         private static void FireFlash()
+        {
+            if (StartGate()) return;
+            FireVfxFlash();
+        }
+
+        private static bool StartGate()
+        {
+            var gate = Resources.FindObjectsOfTypeAll<RailGateBehaviour>().FirstOrDefault(g => g != null && g.gameObject.scene.IsValid());
+            if (gate == null)
+            {
+                Plugin.Log.LogInfo("Trailer flash: no Rail Gate in this scene, only the effect (no sound)");
+                return false;
+            }
+            gateTable = AccessTools.Field(typeof(RailGateBehaviour), "m_EventTable")?.GetValue(gate) as TriggerableUnityEventTableAction;
+            var steps = AccessTools.Field(typeof(RailGateBehaviour), "m_SequenceSteps")?.GetValue(gate) as IList;
+            var duration = AccessTools.Field(typeof(RailGateBehaviour), "mSequenceDuration")?.GetValue(gate);
+            GateSteps.Clear();
+            if (steps != null)
+                foreach (var step in steps)
+                {
+                    var type = step.GetType();
+                    GateSteps.Add(new GateStep
+                    {
+                        Delay = (float)(AccessTools.Field(type, "SequenceStepDelay")?.GetValue(step) ?? 0f),
+                        Key = AccessTools.Field(type, "SequenceStepEventKey")?.GetValue(step) as string,
+                    });
+                }
+            if (gateTable == null || GateSteps.Count == 0)
+            {
+                Plugin.Log.LogWarning($"Trailer flash: Rail Gate {VrUtil.Path(gate.transform)} without event table or steps");
+                return false;
+            }
+            Plugin.Log.LogInfo($"Trailer flash: Rail Gate {VrUtil.Path(gate.transform)}, {GateSteps.Count} steps, mSequenceDuration {duration}, component {(gate.enabled ? "on" : "off")}");
+            for (var i = 0; i < GateSteps.Count; i++)
+                Plugin.Log.LogInfo($"Trailer flash:   step {i + 1}: SequenceStepDelay {GateSteps[i].Delay:0.00} s, SequenceStepEventKey '{GateSteps[i].Key}'{Listeners(GateSteps[i].Key)}");
+            gateStart = Time.time;
+            gateNext = 0;
+            UpdateGate();
+            return true;
+        }
+
+        // The Unity event's persistent listeners for a key, to see which step has the picture and which the sound.
+        private static string Listeners(string key)
+        {
+            try
+            {
+                var table = AccessTools.Field(typeof(TriggerableUnityEventTableAction), "m_UnityEventTable")?.GetValue(gateTable) as IList;
+                if (table == null) return "";
+                var names = new List<string>();
+                foreach (var entry in table)
+                {
+                    var type = entry.GetType();
+                    if (AccessTools.Field(type, "Key")?.GetValue(entry) as string != key) continue;
+                    if (!(AccessTools.Field(type, "UnityEvent")?.GetValue(entry) is UnityEngine.Events.UnityEventBase unityEvent)) continue;
+                    for (var i = 0; i < unityEvent.GetPersistentEventCount(); i++)
+                    {
+                        var target = unityEvent.GetPersistentTarget(i);
+                        names.Add($"{(target != null ? target.name : "?")}.{unityEvent.GetPersistentMethodName(i)}");
+                    }
+                }
+                return names.Count > 0 ? $" -> {string.Join(", ", names)}" : " -> no listeners";
+            }
+            catch (Exception e)
+            {
+                return $" -> ({e.GetType().Name})";
+            }
+        }
+
+        private static void UpdateGate()
+        {
+            if (gateNext < 0) return;
+            if (gateTable == null)
+            {
+                Plugin.Log.LogInfo("Trailer flash: the Rail Gate is gone (shift left), sequence stopped");
+                gateNext = -1;
+                return;
+            }
+            var elapsed = Time.time - gateStart;
+            while (gateNext >= 0 && gateNext < GateSteps.Count && elapsed >= GateSteps[gateNext].Delay)
+            {
+                var step = GateSteps[gateNext];
+                try { gateTable.TriggerUnityEvent(step.Key); }
+                catch (Exception e) { Plugin.Log.LogWarning($"Trailer flash: step {gateNext + 1} '{step.Key}' failed: {e.Message}"); }
+                Plugin.Log.LogInfo($"Trailer flash: step {gateNext + 1} '{step.Key}' at {elapsed:0.00} s after the start (planned {step.Delay:0.00} s), {Time.unscaledTime - gatePressed:0.00} s after the press");
+                gateNext++;
+            }
+            if (gateNext >= GateSteps.Count)
+            {
+                Plugin.Log.LogInfo("Trailer flash: Rail Gate sequence done");
+                gateNext = -1;
+            }
+        }
+
+        private static void FireVfxFlash()
         {
             if (VisualEffectType == null)
             {
