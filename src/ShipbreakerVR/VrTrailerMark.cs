@@ -34,11 +34,15 @@ namespace ShipbreakerVR
         private static bool showDuringTake;
         private static readonly List<(float At, float Amplitude, float Seconds)> Buzzes = new List<(float, float, float)>();
 
-        // While a take is recorded the game's HUD (with the flight globe) and the aim laser are not drawn (VrUi), as the
-        // test commands hud off and lasers off did; Ctrl+F11 keeps them on in takes. The tool lines stay: they are in the
-        // room, not part of the HUD (Raik, 2026-11-24).
+        // While a take is recorded the game's HUD (with the flight globe) is not drawn (VrUi), as the test command hud off
+        // did; Ctrl+F11 keeps it on in takes. The tool lines stay: they are in the room, not part of the HUD (Raik,
+        // 2026-11-24). The aim lasers of cutter and grappler are drawn only in the counter's eye (VrTrailerCounter.Eye, the
+        // left one OBS does not record), so Raik can still aim in a take (Raik, 2026-11-24); none with the counter off.
         public static bool HideHud => recording && !showDuringTake;
         public static bool HideLasers => recording && !showDuringTake;
+
+        // Whether the aim lasers go into this eye (the multipass eye of VrUi.GetEye).
+        public static bool LasersIn(int eye) => !HideLasers || eye == VrTrailerCounter.Eye;
         public static bool Recording => recording;
         public static float TakeStart { get; private set; }
         // When X+B was last held (unscaled time; -1 never), for the counter's cues that count from the flash's press.
@@ -96,7 +100,7 @@ namespace ShipbreakerVR
             if (ctrl && Input.GetKeyDown(KeyCode.F11))
             {
                 showDuringTake = !showDuringTake;
-                Plugin.Log.LogInfo($"Trailer mark: HUD and lasers in takes {(showDuringTake ? "on" : "off")} (Ctrl+F11)");
+                Plugin.Log.LogInfo($"Trailer mark: HUD and lasers in both eyes in takes {(showDuringTake ? "on" : "off")} (Ctrl+F11)");
             }
             if (ctrl && Input.GetKeyDown(KeyCode.F12)) VrTrailerCounter.SwitchEye();
 
@@ -119,7 +123,7 @@ namespace ShipbreakerVR
                 VrTrailerCounter.TakeStarted();
             }
             Plugin.Log.LogInfo(recording
-                ? $"Trailer mark: OBS start ({by}), HUD and laser {(HideHud ? "hidden" : "shown")}, counter {VrTrailerCounter.EyeName}"
+                ? $"Trailer mark: OBS start ({by}), HUD {(HideHud ? "hidden" : "shown")}, {(HideLasers ? (VrTrailerCounter.Eye < 0 ? "lasers hidden (counter off)" : $"lasers {VrTrailerCounter.EyeName} only") : "lasers in both eyes")}, counter {VrTrailerCounter.EyeName}"
                 : $"Trailer mark: OBS stop ({by}) after {Time.unscaledTime - TakeStart:0.0} s");
             if (recording) Buzz(0.8f, 0.35f);
             else
