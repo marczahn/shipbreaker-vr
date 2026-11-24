@@ -46,14 +46,9 @@ namespace ShipbreakerVR
             ("frame statistics", VrPerformance.FrameStart),
             ("load trace", () => VrLoadTrace.EndFrame(VrCamera.Instance)),
             ("diagnostics", () => VrDiagnostics.Update(VrCamera.Instance)),
-            ("suit survey", VrSuitSurvey.Update),
-            ("hand snapshot", VrHandSnapshot.Update),
-            ("edge view", VrEdgeView.Update),
-            ("pivot log", VrPivotLog.Update),
-            ("interact survey", VrInteractSurvey.Update),
+            // Shoot build (Raik, 2026-11-24: the debug tools put aside, X and B only for the flash): the local test tools
+            // (views, hand snapshot, surveys, traces) are not run; the yard boundary is on, the Home key still switches it.
             ("no bounds", VrNoBounds.Update),
-            ("debris survey", VrDebrisSurvey.Update),
-            ("slow spots", VrSlowSpots.Update),
             ("local suit", VrSuitLocal.Update),
             ("debris range", VrDebrisRange.Update),
             ("lamp shadows", VrLampShadows.Update),
@@ -107,7 +102,6 @@ namespace ShipbreakerVR
             ("loose tools", VrLooseTools.Place),
             ("belt grapple", VrBeltGrapple.Update),
             ("detonator lights", VrDetonatorLights.Update),
-            ("view jump trace", VrViewJumpTrace.RigPlaced),
         };
 
         // From the VR camera's Update, FixedUpdate and LateUpdate, and from FollowGameCamera once the rig is placed.
