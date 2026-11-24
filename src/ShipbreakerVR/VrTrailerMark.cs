@@ -97,6 +97,7 @@ namespace ShipbreakerVR
                 Buzzes.Clear();
                 return;
             }
+            WaitWhilePaused();
             for (var i = Buzzes.Count - 1; i >= 0; i--)
             {
                 if (Time.unscaledTime < Buzzes[i].At) continue;
@@ -185,6 +186,15 @@ namespace ShipbreakerVR
         private static string gateCancelKey;
         // The step that shows the flash: the one that switches on the near effect (FX_Gate_Near), else the key's Step3.
         private static int flashStep = -1;
+        // The animators the steps call (PRF_Village: the glow of the station's lights, its trigger Shoot plays a 53.7 s
+        // clip that goes back to idle only after 75 % of it with the trigger Idle). Started anew before 40 s, the station
+        // still played the old glow, the new Shoot waited and the glow did not come (Raik, 2026-11-24: only the first
+        // time). So they are put back to idle before each start and at a cancel.
+        private static readonly List<Animator> GateAnimators = new List<Animator>();
+        private const string GateIdleState = "Anim_RailgateFX_Idle";
+        // The game paused while the sequence runs (unscaled time; -1 not): its steps run on the game's clock and wait,
+        // so the countdown, the delay before the start and the counter's cues wait with them.
+        private static float pausedSince = -1f;
 
         private static void FireFlash()
         {
@@ -205,6 +215,7 @@ namespace ShipbreakerVR
             var duration = AccessTools.Field(typeof(RailGateBehaviour), "mSequenceDuration")?.GetValue(gate);
             gateCancelKey = AccessTools.Field(typeof(RailGateBehaviour), "m_CancelFireEvent")?.GetValue(gate) as string;
             GateSteps.Clear();
+            GateAnimators.Clear();
             if (steps != null)
                 foreach (var step in steps)
                 {
@@ -242,6 +253,7 @@ namespace ShipbreakerVR
                     if (flashIn > n + 0.2f) BuzzAt(flashIn - n, 0.6f, 0.06f);
                 BuzzAt(flashIn, 1f, 0.3f);
             }
+            ResetAnimators("before the start");
             gateStart = Time.time;
             gateNext = 0;
             UpdateGate();
@@ -264,7 +276,9 @@ namespace ShipbreakerVR
                     for (var i = 0; i < unityEvent.GetPersistentEventCount(); i++)
                     {
                         var target = unityEvent.GetPersistentTarget(i);
-                        names.Add($"{(target != null ? target.name : "?")}.{unityEvent.GetPersistentMethodName(i)}");
+                        if (target is Animator animator && !GateAnimators.Contains(animator)) GateAnimators.Add(animator);
+                        var argument = StringArgument(unityEvent, i);
+                        names.Add($"{(target != null ? target.name : "?")}.{unityEvent.GetPersistentMethodName(i)}{(string.IsNullOrEmpty(argument) ? "" : "(\"" + argument + "\")")}");
                     }
                 }
                 return names.Count > 0 ? $" -> {string.Join(", ", names)}" : " -> no listeners";
@@ -316,7 +330,85 @@ namespace ShipbreakerVR
                     catch (Exception e) { Plugin.Log.LogWarning($"Trailer flash: '{key}' while cancelling failed: {e.Message}"); }
                 }
             gateNext = -1;
-            Plugin.Log.LogInfo($"Trailer flash: CANCELLED ({by}) {since:0.0} s after the last press{(step >= 0 ? $", before step {step + 1} of {GateSteps.Count}" : ", before the start")}{(restart ? "; starting anew" : "")}");
+            pausedSince = -1f;
+            Plugin.Log.LogInfo($"Trailer flash: CANCELLED ({by}) {since:0.0} s after the last press{(step >= 0 ? $", {Time.time - gateStart:0.0} s of game time after the start, before step {step + 1} of {GateSteps.Count}" : ", before the start")}{(restart ? "; starting anew" : "")}");
+            if (step >= 0) ResetAnimators("at the cancel");
+        }
+
+        // The steps' animators back to idle at once: triggers cleared, the idle state from its start, applied now.
+        private static void ResetAnimators(string when)
+        {
+            foreach (var animator in GateAnimators)
+            {
+                if (animator == null) continue;
+                try
+                {
+                    if (!animator.isActiveAndEnabled)
+                    {
+                        Plugin.Log.LogInfo($"Trailer flash: animator {animator.name} {when}: inactive, left alone");
+                        continue;
+                    }
+                    var before = State(animator);
+                    foreach (var parameter in animator.parameters)
+                        if (parameter.type == AnimatorControllerParameterType.Trigger) animator.ResetTrigger(parameter.nameHash);
+                    var idle = Animator.StringToHash(GateIdleState);
+                    var how = "idle state";
+                    if (animator.HasState(0, idle)) animator.Play(idle, 0, 0f);
+                    else
+                    {
+                        animator.Rebind();
+                        how = "rebound (no idle state)";
+                    }
+                    animator.Update(0f);
+                    Plugin.Log.LogInfo($"Trailer flash: animator {animator.name} {when}: {before} -> {State(animator)} ({how})");
+                }
+                catch (Exception e) { Plugin.Log.LogWarning($"Trailer flash: animator {animator.name} {when} not reset: {e.Message}"); }
+            }
+        }
+
+        private static string State(Animator animator)
+        {
+            var info = animator.GetCurrentAnimatorStateInfo(0);
+            var name = info.IsName(GateIdleState) ? GateIdleState
+                : info.IsName(GateIdleState + " 0") ? GateIdleState + " 0 (the glow)" : $"state {info.shortNameHash}";
+            return $"{name} at {info.normalizedTime:0.00}{(animator.IsInTransition(0) ? ", in a transition" : "")}";
+        }
+
+        // A persistent call's string argument (SetTrigger("Shoot")), from the event's serialized calls.
+        private static string StringArgument(UnityEngine.Events.UnityEventBase unityEvent, int index)
+        {
+            try
+            {
+                var group = AccessTools.Field(typeof(UnityEngine.Events.UnityEventBase), "m_PersistentCalls")?.GetValue(unityEvent);
+                var calls = group == null ? null : AccessTools.Field(group.GetType(), "m_Calls")?.GetValue(group) as IList;
+                if (calls == null || index >= calls.Count) return null;
+                var arguments = AccessTools.Field(calls[index].GetType(), "m_Arguments")?.GetValue(calls[index]);
+                return arguments == null ? null : AccessTools.Field(arguments.GetType(), "m_StringArgument")?.GetValue(arguments) as string;
+            }
+            catch (Exception) { return null; }
+        }
+
+        // While the game is paused (menu) with a sequence pending or running: the steps wait on the game's clock, so the
+        // countdown buzzes, the start and the counter's cues are moved on by the paused time too.
+        private static void WaitWhilePaused()
+        {
+            var running = gateNext >= 0 || flashAt >= 0f;
+            if (running && Time.timeScale <= 0f)
+            {
+                if (pausedSince < 0f)
+                {
+                    pausedSince = Time.unscaledTime;
+                    Plugin.Log.LogInfo($"Trailer flash: game paused {Time.unscaledTime - gatePressed:0.0} s after the press, the sequence waits");
+                }
+                var dt = Time.unscaledDeltaTime;
+                for (var i = 0; i < Buzzes.Count; i++) Buzzes[i] = (Buzzes[i].At + dt, Buzzes[i].Amplitude, Buzzes[i].Seconds);
+                if (flashAt >= 0f) flashAt += dt;
+                if (FlashPressed >= 0f) FlashPressed += dt;
+                return;
+            }
+            if (pausedSince < 0f) return;
+            Plugin.Log.LogInfo($"Trailer flash: game running again after {Time.unscaledTime - pausedSince:0.0} s of pause, the sequence goes on");
+            pausedSince = -1f;
         }
 
         private static void BuzzAt(float delay, float amplitude, float seconds) => Buzzes.Add((Time.unscaledTime + delay, amplitude, seconds));
