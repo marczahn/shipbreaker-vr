@@ -10,8 +10,9 @@ using UnityEngine.Rendering;
 namespace ShipbreakerVR
 {
     // Trailer shoot only (branch claude/dreh-build), never part of a release (Raik, 2026-11-25):
-    // - Legend (Dreh/Legende): a small list of the shoot's controller buttons to the right of the HUD, in both eyes,
-    //   while no take is recorded, as the tools have become too many to remember.
+    // - Legend (Dreh/Legende): a small list of the shoot's controller buttons on the inner side of the HUD's right edge
+    //   (Raik: outside it was too far from the eye to read), in both eyes, while no take is recorded, as the tools have
+    //   become too many to remember.
     // - Recording frame (Dreh/Aufnahmerahmen): a thin frame just outside what OBS records, also during takes, to keep
     //   things out of the picture (the Master Jack's roof at the start of E1). OBS records one eye through the OpenXR
     //   layer OBSMirror (elliotttate/OpenXR-Layer-OBSMirror, dx11mirror.cpp): the game renders that eye with the layer's
@@ -44,9 +45,11 @@ namespace ShipbreakerVR
         private const float Pixel = 0.004f;
         private const float LineStep = 10f;
         private const float Pad = 0.012f;
-        private const float Gap = 0.05f;
+        private const float Gap = 0.03f;
 
         private static Mesh legend, frame;
+        // The legend's width with its padding, in its mesh's units.
+        private static float legendWidth;
         private static Material material;
         private static readonly List<Vector3> Vertices = new List<Vector3>();
         private static readonly List<Color> Colors = new List<Color>();
@@ -79,11 +82,11 @@ namespace ShipbreakerVR
             if (legend == null) legend = BuildLegend();
             var right = ((Vector3)hud.GetColumn(0)).normalized;
             var up = ((Vector3)hud.GetColumn(1)).normalized;
-            // The middle of the visor's right edge, and a little beyond it.
+            // The middle of the visor's right edge, and the legend's right side a little inside it.
             var at = hud.MultiplyPoint3x4(new Vector3(0.5f, 0f, 0f));
             var distance = Vector3.Distance(at, eyeAt);
             var scale = distance / 1.5f;
-            at += right * Gap * scale;
+            at -= right * (Gap + legendWidth) * scale;
             var turn = Quaternion.LookRotation(at - eyeAt, up);
             cmd.DrawMesh(legend, Matrix4x4.TRS(at, turn, Vector3.one * scale), material, 0, 0);
         }
@@ -97,6 +100,7 @@ namespace ShipbreakerVR
             var height = LegendLines.Length * LineStep * Pixel - (LineStep - 7f) * Pixel;
             var top = height * 0.5f;
             Rect(-Pad, -top - Pad, width + Pad, top + Pad, Back);
+            legendWidth = width + Pad;
             for (var i = 0; i < LegendLines.Length; i++)
             {
                 var x = 0f;
