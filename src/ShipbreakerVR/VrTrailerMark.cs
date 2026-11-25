@@ -90,7 +90,6 @@ namespace ShipbreakerVR
                 toolsWereOn = ToolsOn;
                 Plugin.Log.LogInfo($"Trailer tools: {(toolsWereOn ? "on" : "off")} (Dreh/Drehwerkzeuge)");
             }
-            VrTrailerRewind.Update();
             if (!ToolsOn)
             {
                 if (recording) ToggleTake("Drehwerkzeuge off");
@@ -123,6 +122,7 @@ namespace ShipbreakerVR
             if (ctrl && Input.GetKeyDown(KeyCode.F12)) VrTrailerCounter.SwitchEye();
             if (ctrl && Input.GetKeyDown(KeyCode.F7)) VrTrailerHorizon.Toggle();
             VrTrailerSkin.Update();
+            VrTrailerRestart.Update();
 
             var vr = VrXr.IsRunning;
             var x = vr && VrInput.Left.Primary.Down;
@@ -137,7 +137,6 @@ namespace ShipbreakerVR
         private static void ToggleTake(string by)
         {
             recording = !recording;
-            VrTrailerRewind.TakeToggled(recording);
             if (recording)
             {
                 TakeStart = Time.unscaledTime;

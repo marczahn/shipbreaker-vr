@@ -88,7 +88,6 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> TrailerHorizon;
         public static ConfigEntry<string> TrailerSkin;
         public static ConfigEntry<int> TrailerSkinSeed;
-        public static ConfigEntry<bool> TrailerRewind;
 
         // What the VR options show for a setting: its hint, and for a list the names of its values in enum order.
         private sealed class Texts
@@ -356,15 +355,13 @@ namespace ShipbreakerVR
             AlternateEyesKey = Bind("Tasten", "AugenAbwechselnd", new KeyboardShortcut(KeyCode.F11),
                 "Switches Rendering/AugenAbwechselnd on and off.");
             TrailerTools = Bind("Dreh", "Drehwerkzeuge", true,
-                "Trailer shoot only, all together (Raik, 2026-11-24: switched off at once, nothing left behind): X+A and Ctrl+F9 for the OBS recording, X+B and Ctrl+F10 for the Rail Gate's flash, the take counter with its cues, HUD off and the aim lasers in the counter's eye only in takes, the horizon, the ship's paint (Lackierung), the rewind (Rueckspulen: X+Y, A+B, Ctrl+F5, Ctrl+F6), Ctrl+F7, F11, F12, PageUp, PageDown, End. Off: the game as in the release.");
+                "Trailer shoot only, all together (Raik, 2026-11-24: switched off at once, nothing left behind): X+A and Ctrl+F9 for the OBS recording, X+B and Ctrl+F10 for the Rail Gate's flash, the take counter with its cues, HUD off and the aim lasers in the counter's eye only in takes, the horizon, the ship's paint (Lackierung), the shift's restart (X+Y then A+B, Ctrl+F5 then Ctrl+F6), Ctrl+F7, F11, F12, PageUp, PageDown, End. Off: the game as in the release.");
             TrailerHorizon = Bind("Dreh", "Horizont", true,
                 "With Drehwerkzeuge: an artificial horizon (lines every 10 degrees, as in a jet's HUD) in the counter's eye, to keep the head level. Ctrl+F7 switches it.");
             TrailerSkin = Bind("Dreh", "Lackierung", "",
                 "With Drehwerkzeuge: every ship of this paint's family gets this paint (e.g. MackerelSkin_LynxRail002; the family is the name up to Skin), only drawn, never saved. Empty: the ship's own. Ctrl+PageUp/PageDown steps through the family's paints on the ship in the bay and writes the one shown here, Ctrl+End empties it.");
             TrailerSkinSeed = Bind("Dreh", "LackierungSeed", -1,
                 "With Lackierung: the paint's seed (its small random changes), as the log names it; -1: the ship's own. Ctrl+PageUp/PageDown writes it too.");
-            TrailerRewind = Bind("Dreh", "Rueckspulen", true,
-                "With Drehwerkzeuge: a checkpoint of the ship and the body every 30 s in a shift (not during a take; one right at its start), the last 10 kept in BepInEx/ShipbreakerVR-trailer/rueckspulen. X+Y (or Ctrl+F5) one back, A+B (or Ctrl+F6) loads it. Off: no checkpoints.");
         }
 
         // A setting without an option row, described in the .cfg only.

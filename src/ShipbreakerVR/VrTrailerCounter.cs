@@ -338,7 +338,7 @@ namespace ShipbreakerVR
         };
 
         // A short line of text in the counter's eye for a while, also outside takes, a little above the counter's place
-        // (VrTrailerRewind: how far back, "-1:30 A+B LADEN").
+        // (VrTrailerRestart: "NEUSTART? A+B").
         private static Mesh noticeMesh;
         private static string noticeText;
         private static Color noticeColor;
