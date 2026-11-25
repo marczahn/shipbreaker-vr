@@ -78,7 +78,7 @@ namespace ShipbreakerVR
         // A copy of an Options button: its click sets VrMode and then clicks the original.
         private static void Add(Component source)
         {
-            var copy = Copy(source.gameObject);
+            var copy = Copy(source.gameObject, Name, Label);
             var doozy = source.GetComponent<UIButton>();
             var plain = source.GetComponent<Button>();
             UnityAction open = () =>
@@ -106,14 +106,14 @@ namespace ShipbreakerVR
 
         // A copy of the button just above it, with our label instead of its localized one. Without a layout group the
         // buttons below make room by the distance between two buttons.
-        private static GameObject Copy(GameObject source)
+        internal static GameObject Copy(GameObject source, string name, string label)
         {
             var parent = source.transform.parent;
             var copy = Object.Instantiate(source, parent, false);
-            copy.name = Name;
+            copy.name = name;
             copy.transform.SetSiblingIndex(source.transform.GetSiblingIndex());
             foreach (var localized in copy.GetComponentsInChildren<LocalizedTextMeshProUGUI>(true)) Object.DestroyImmediate(localized);
-            foreach (var text in copy.GetComponentsInChildren<TextMeshProUGUI>(true)) VrOptions.SetText(text, Label);
+            foreach (var text in copy.GetComponentsInChildren<TextMeshProUGUI>(true)) VrOptions.SetText(text, label);
             if (parent != null && parent.GetComponent<LayoutGroup>() == null)
             {
                 var below = parent.Cast<Transform>().Where(child => child != copy.transform && child.GetSiblingIndex() > copy.transform.GetSiblingIndex()
@@ -127,7 +127,7 @@ namespace ShipbreakerVR
             return copy;
         }
 
-        private static void Silence(UnityEventBase e)
+        internal static void Silence(UnityEventBase e)
         {
             for (var i = 0; i < e.GetPersistentEventCount(); i++) e.SetPersistentListenerState(i, UnityEventCallState.Off);
         }

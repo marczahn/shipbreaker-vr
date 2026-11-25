@@ -355,7 +355,7 @@ namespace ShipbreakerVR
             AlternateEyesKey = Bind("Tasten", "AugenAbwechselnd", new KeyboardShortcut(KeyCode.F11),
                 "Switches Rendering/AugenAbwechselnd on and off.");
             TrailerTools = Bind("Dreh", "Drehwerkzeuge", true,
-                "Trailer shoot only, all together (Raik, 2026-11-24: switched off at once, nothing left behind): X+A and Ctrl+F9 for the OBS recording, X+B and Ctrl+F10 for the Rail Gate's flash, the take counter with its cues, HUD off and the aim lasers in the counter's eye only in takes, the horizon, the ship's paint (Lackierung), Ctrl+F7, F11, F12, PageUp, PageDown, End. Off: the game as in the release.");
+                "Trailer shoot only, all together (Raik, 2026-11-24: switched off at once, nothing left behind): X+A and Ctrl+F9 for the OBS recording, X+B and Ctrl+F10 for the Rail Gate's flash, the take counter with its cues, HUD off and the aim lasers in the counter's eye only in takes, the horizon, the ship's paint (Lackierung), the main menu's Dreh-Stand sichern/laden, Ctrl+F7, F11, F12, PageUp, PageDown, End. Off: the game as in the release.");
             TrailerHorizon = Bind("Dreh", "Horizont", true,
                 "With Drehwerkzeuge: an artificial horizon (lines every 10 degrees, as in a jet's HUD) in the counter's eye, to keep the head level. Ctrl+F7 switches it.");
             TrailerSkin = Bind("Dreh", "Lackierung", "",
