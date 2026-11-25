@@ -201,6 +201,7 @@ namespace ShipbreakerVR
         {
             if (StartGate()) return;
             FireVfxFlash();
+            VrTrailerFlashLight.Plan("the effect alone", 0f);
         }
 
         private static bool StartGate()
@@ -244,6 +245,7 @@ namespace ShipbreakerVR
             {
                 var flashIn = GateSteps[flashStep].Delay;
                 Plugin.Log.LogInfo($"Trailer flash: FLASH in {flashIn:0.0} s ({flashIn + Time.unscaledTime - gatePressed:0.0} s after the press), the sequence ends after {GateSteps[GateSteps.Count - 1].Delay:0.0} s");
+                VrTrailerFlashLight.Plan("the Rail Gate", flashIn);
                 // The countdown on both controllers: two buzzes 10 s before, one each at 3, 2 and 1 s, a long one at the flash.
                 if (flashIn > 10.5f)
                 {
@@ -322,6 +324,7 @@ namespace ShipbreakerVR
             var since = Time.unscaledTime - gatePressed;
             var step = gateNext;
             flashAt = -1f;
+            VrTrailerFlashLight.Stop($"the flash cancelled ({by})");
             Buzzes.Clear();
             if (step >= 0 && gateTable != null)
                 foreach (var key in new[] { gateCancelKey, GateSteps.Count > 0 ? GateSteps[GateSteps.Count - 1].Key : null })

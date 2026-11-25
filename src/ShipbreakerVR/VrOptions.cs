@@ -176,6 +176,19 @@ namespace ShipbreakerVR
                 new BoolRow { Label = L("Grapple pull to match", "Zugkraft passend zur Stufe"), Entry = VrSettings.TrailerGrappleStrength },
                 new SliderRow { Label = L("Head smoothing", "Kopfglättung"), Entry = VrSettings.TrailerHeadSmoothing, Format = "0", Step = 5f },
                 new SliderRow { Label = L("Hand smoothing", "Handglättung"), Entry = VrSettings.TrailerHandSmoothing, Format = "0", Step = 5f },
+                new BoolRow { Label = L("Flash as light", "Blitz-Licht"), Entry = VrSettings.TrailerFlashLight },
+                new ActionRow
+                {
+                    Label = L("Try the flash's light", "Blitz-Licht probieren"), Run = VrTrailerFlashLight.Try,
+                    Explained = () => L("The flash's light, blinding, glare and rays alone (no Rail Gate), 1 s after the menu closes. Again: called off. Careful: bright.",
+                        "Licht, Blendung, Überstrahlen und Strahlen des Blitzes allein (ohne Rail Gate), 1 s nach dem Schließen des Menüs. Nochmal: abgebrochen. Vorsicht: grell."),
+                },
+                EnumRow(L("Flash light kind", "Blitz-Licht-Art"), VrSettings.TrailerFlashLightKind),
+                new SliderRow { Label = L("Flash light (x sun)", "Blitz-Licht (x Sonne)"), Entry = VrSettings.TrailerFlashStrength, Format = "0", Step = 1f },
+                new SliderRow { Label = L("Flash blinding (EV)", "Blitz-Abdunkeln (EV)"), Entry = VrSettings.TrailerFlashDarken, Format = "0.0", Step = 0.5f },
+                new SliderRow { Label = L("Flash glare", "Blitz-Überstrahlen"), Entry = VrSettings.TrailerFlashBloom, Format = "0.0", Step = 0.1f },
+                new SliderRow { Label = L("Flash rays", "Blitz-Strahlen"), Entry = VrSettings.TrailerFlashRays, Format = "0.0", Step = 0.1f },
+                new BoolRow { Label = L("Flash volumetric fog (expensive)", "Blitz-Nebel (teuer)"), Entry = VrSettings.TrailerFlashFog },
                 new ActionRow
                 {
                     Label = L("Start the ship flyby", "Vorbeiflug starten"), Run = VrTrailerFlyby.StartFromMenu,
