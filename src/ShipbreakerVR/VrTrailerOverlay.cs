@@ -66,6 +66,16 @@ namespace ShipbreakerVR
 
         private static bool On => VrTrailerMark.ToolsOn;
 
+        // The eye OBS records (0 left, 1 right), read anew from OBS's settings (VrTrailerHeadTrack at a take's start).
+        internal static int CaptureEye
+        {
+            get
+            {
+                ReadObs();
+                return captureEye;
+            }
+        }
+
         // From VrUi.Draw for each eye, with that eye's matrices set on cmd; hud: the visor's matrix, null in menu mode.
         public static void Draw(CommandBuffer cmd, int eye, Matrix4x4 view, Matrix4x4? hud)
         {

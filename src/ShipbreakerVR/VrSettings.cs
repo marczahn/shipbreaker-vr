@@ -103,7 +103,8 @@ namespace ShipbreakerVR
             TrailerFlybyPath, TrailerFlybyDuration, TrailerFlybySoundLead, TrailerFlybyDelay, TrailerFlybyLength, TrailerFlybyPlumeSize, TrailerFlybyPlumeLength;
         public static ConfigEntry<bool> TrailerFlybyLeftToRight, TrailerFlybyNosePlus;
         public static ConfigEntry<string> TrailerFlybySound, TrailerFlybyEngines;
-        public static ConfigEntry<bool> TrailerFlashLight, TrailerFlashFog;
+        public static ConfigEntry<bool> TrailerFlashLight, TrailerFlashFog, TrailerHeadTrack;
+        public static ConfigEntry<float> TrailerHeadTrackX, TrailerHeadTrackY, TrailerHeadTrackSize;
         public static ConfigEntry<FlashLightKind> TrailerFlashLightKind;
         public static ConfigEntry<float> TrailerFlashStrength, TrailerFlashDarken, TrailerFlashBloom, TrailerFlashRays, TrailerFlashDecay, TrailerFlashRecover,
             TrailerFlashPreGlow, TrailerFlashSpotDistance, TrailerFlashSpotCover, TrailerFlashRaysAngle, TrailerFlashFogPath;
@@ -475,6 +476,14 @@ namespace ShipbreakerVR
             TrailerFlashSpotCover = Bind("Dreh", "BlitzSpotBreite", 150f, "Spotlight: how wide its cone is at the head, in metres.", Between(10f, 2000f));
             TrailerFlashRaysAngle = Bind("Dreh", "BlitzStrahlenWinkel", 70f, "How wide the fan of rays is, in degrees seen from the head.", Between(5f, 170f));
             TrailerFlashFogPath = Bind("Dreh", "BlitzNebelDichte", 600f, "Volumetric fog at the flash's peak: metres one sees through (less is thicker).", Between(50f, 20000f));
+            TrailerHeadTrack = Bind("Dreh", "Kopfspur", false,
+                ("During takes: the recorded eye's pose every frame into BepInEx\\ShipbreakerVR-trailer\\kopfspur (.csv and a Gyroflow .gcsv), and a small black and white marker with the frame number in the recorded eye, to steady the head in the edit.",
+                    "Während der Takes: die Pose des aufgenommenen Auges in jedem Bild nach BepInEx\\ShipbreakerVR-trailer\\kopfspur (.csv und eine Gyroflow-.gcsv), dazu eine kleine schwarz-weiße Marke mit der Bildnummer im aufgenommenen Auge, um den Kopf im Schnitt zu beruhigen."));
+            TrailerHeadTrackX = Bind("Dreh", "KopfspurMarkeX", 0.02f,
+                ("Where the marker starts, as a part of the eye's image from the left.", "Wo die Marke beginnt, als Anteil des Augenbilds von links."), "Part of the width.", Between(0f, 0.9f));
+            TrailerHeadTrackY = Bind("Dreh", "KopfspurMarkeY", 0.19f,
+                ("Where the marker's lower edge is, as a part of the eye's image from the bottom.", "Wo die Unterkante der Marke liegt, als Anteil des Augenbilds von unten."), "Part of the height.", Between(0f, 0.98f));
+            TrailerHeadTrackSize = Bind("Dreh", "KopfspurMarkeGroesse", 10f, "The marker's cells, in pixels of the eye's image.", Between(3f, 40f));
             TrailerSkin = Bind("Dreh", "Lackierung", "",
                 "With Drehwerkzeuge: every ship of this paint's family gets this paint (e.g. MackerelSkin_LynxRail002; the family is the name up to Skin), only drawn, never saved. Empty: the ship's own. Ctrl+PageUp/PageDown steps through the family's paints on the ship in the bay and writes the one shown here, Ctrl+End empties it.");
             TrailerSkinSeed = Bind("Dreh", "LackierungSeed", -1,

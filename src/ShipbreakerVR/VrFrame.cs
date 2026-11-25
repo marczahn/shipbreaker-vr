@@ -77,6 +77,7 @@ namespace ShipbreakerVR
             ("trailer smoothing", VrTrailerSmooth.Update),
             ("trailer flyby", VrTrailerFlyby.Update),
             ("trailer flash light", VrTrailerFlashLight.Update),
+            ("trailer head track", VrTrailerHeadTrack.Update),
         };
 
         private static readonly (string Name, System.Action Step)[] FixedSteps =
