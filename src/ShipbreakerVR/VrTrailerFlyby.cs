@@ -76,7 +76,12 @@ namespace ShipbreakerVR
             VrTrailerCounter.Notice(delay >= 1f ? $"VORBEIFLUG IN {Mathf.RoundToInt(delay)} S" : "VORBEIFLUG", Cyan, Mathf.Min(4f, Mathf.Max(1.5f, delay)));
         }
 
-        internal static void StartFromMenu() => Schedule("menu", Delay);
+        // Like Ctrl+F8: a second press calls it off.
+        internal static void StartFromMenu()
+        {
+            if (Busy) Stop("menu");
+            else Schedule("menu", Delay);
+        }
 
         internal static void Stop(string why)
         {
