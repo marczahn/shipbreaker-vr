@@ -460,7 +460,7 @@ namespace ShipbreakerVR
             TrailerFlashFadeOut = Bind("Dreh", "BlitzAusblenden", 5f, "Seconds light and blinding take to go back to normal after the hold.", Between(0.5f, 20f));
             TrailerFlashRaysLeft = Bind("Dreh", "BlitzStrahlenLinks", 3f,
                 ("How far left of the gate's effect the fan of rays sits, in degrees.", "Wie weit links vom Effekt der Gate der Strahlenfächer sitzt, in Grad."), "Degrees.", Between(-15f, 15f));
-            TrailerFlashRaysDown = Bind("Dreh", "BlitzStrahlenRunter", 3f,
+            TrailerFlashRaysDown = Bind("Dreh", "BlitzStrahlenRunter", 2f,
                 ("How far below the gate's effect the fan of rays sits, in degrees.", "Wie weit unter dem Effekt der Gate der Strahlenfächer sitzt, in Grad."), "Degrees.", Between(-15f, 15f));
             TrailerFlashPreGlow = Bind("Dreh", "BlitzVorgluehen", 1.6f, "Seconds before the flash (from the shot's sound) the light already glows faintly; 0 none.", Between(0f, 5f));
             TrailerFlashRaysAngle = Bind("Dreh", "BlitzStrahlenWinkel", 70f, "How wide the fan of rays is, in degrees seen from the head.", Between(5f, 170f));

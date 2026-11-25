@@ -14,15 +14,19 @@ namespace ShipbreakerVR
     // god rays, and what one sees of the station should darken for a moment, as the eye is blinded). Hung on the flash
     // of VrTrailerMark (the Rail Gate's step that switches on FX_Gate_Near, t = 0), on the game's clock like the sequence:
     // - light: a directional light of ours from the Rail Gate's direction, blue-white, with shadows. HDRP gives shadows
-    //   to only one directional light, so the sun's are off while it shines (the spotlight variant is gone: Raik,
-    //   2026-11-25, the directional light looks right). Its strength is Dreh/BlitzLichtStaerke times the sun's. It glows
+    //   to only one directional light: from the flash on the sun's are off and so is its light (its light dimmer 0;
+    //   with only its shadows off it went dark anyway, take 21-46-41), our light carries all. The spotlight variant is
+    //   gone (Raik, 2026-11-25: the directional light looks right). Its strength is Dreh/BlitzLichtStaerke times the
+    //   sun's; before the flash it glows without shadows, the sun as it is. It glows
     //   faintly from the shot's sound on (Dreh/BlitzVorgluehen seconds before), rises in 0.1 s and fades (Dreh/BlitzAbklingen);
     // - blinding: our global volume lowers the exposure by Dreh/BlitzAbdunkeln EV within 0.4 s of the flash and gives it
     //   back (Dreh/BlitzErholung) (fixed exposure: the fixed EV raised; otherwise the compensation lowered);
     // - the end (Raik, 2026-11-25, take 20-28-16: the light stopped rather suddenly; as it is 3.8 s after the flash (video 32 s) it
     //   is right, from 5.8 s (34 s) it may slowly go back, normal by 10.8 s (39 s)): light and blinding stay as they are at
-    //   Dreh/BlitzHaltenAb seconds until Dreh/BlitzHaltenBis, then go back to normal over Dreh/BlitzAusblenden seconds;
-    //   halfway through that the sun takes its shadows back, faded in (its shadow dimmer) instead of switched;
+    //   Dreh/BlitzHaltenAb seconds until Dreh/BlitzHaltenBis, then go back to normal over Dreh/BlitzAusblenden seconds.
+    //   Meanwhile our light turns into the sun: its direction, colour and strength go over to the sun's, so at the end
+    //   the real sun takes over unseen (Raik, take 21-46-41: handing the shadows back at once jumped from shaded to
+    //   sunlit);
     // - glare: the same volume raises bloom (intensity, scatter) with the light, Dreh/BlitzUeberstrahlen;
     // - god rays: a fan of rays on a quad at the gate, turned to the head and slowly rolling, additive, depth-tested, so
     //   the station's parts in front cut them; Dreh/BlitzStrahlen, Dreh/BlitzStrahlenWinkel. Its material is a copy of a
@@ -57,8 +61,9 @@ namespace ShipbreakerVR
         private static Light sun;
         private static LightShadows sunShadows;
         private static HDAdditionalLightData sunData;
-        private static float sunDimmer = 1f;
-        private static bool sunSwapped, sunBack;
+        private static float sunLightDimmer = 1f;
+        private static Color sunColor = Color.white;
+        private static bool sunSwapped;
         private static float sunLux;
         private static Vector3 gate;
         private static ExposureMode gameMode;
@@ -126,7 +131,7 @@ namespace ShipbreakerVR
             }
             var shine = LightLevel(t);
             var blind = BlindLevel(t);
-            Apply(shine, blind, FadeProgress(t));
+            Apply(shine, blind, FadeProgress(t), t);
             if (t >= 0f && Time.timeScale > 0f)
             {
                 frameSum += dt;
@@ -205,8 +210,8 @@ namespace ShipbreakerVR
             sun = Object.FindObjectsOfType<Light>().Where(l => l != null && l.type == LightType.Directional && l.isActiveAndEnabled)
                 .OrderByDescending(l => l.intensity).FirstOrDefault();
             sunData = sun != null ? sun.GetComponent<HDAdditionalLightData>() : null;
-            sunDimmer = sunData != null ? sunData.shadowDimmer : 1f;
-            sunBack = false;
+            sunLightDimmer = sunData != null ? sunData.lightDimmer : 1f;
+            sunColor = sun != null ? (sun.useColorTemperature ? sun.color * Mathf.CorrelatedColorTemperatureToRGB(sun.colorTemperature) : sun.color) : Tint;
             sunLux = sunData != null ? sunData.intensity : sun != null ? sun.intensity : 0f;
             if (sunLux <= 0f) sunLux = 10000f;
             var gateFrom = FindGate(vr.Camera.transform.position);
@@ -244,9 +249,26 @@ namespace ShipbreakerVR
             lit.transform.SetParent(holder.transform, false);
             lightData = lit.AddHDLight(HDLightTypeAndShape.Directional);
             light = lit.GetComponent<Light>();
+            // The sun's settings (shadow resolution, biases, angular size), so it can become the sun at the end; not the sky.
+            var copied = false;
+            if (sunData != null)
+            {
+                try
+                {
+                    sunData.CopyTo(lightData);
+                    copied = true;
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogWarning($"Trailer flash light: the sun's settings not copied: {e.Message}");
+                }
+            }
+            if (!copied) lightData.SetShadowResolution(2048);
+            lightData.interactsWithSky = false;
+            lightData.lightDimmer = 1f;
+            light.useColorTemperature = false;
             lightData.SetColor(Tint);
-            lightData.EnableShadows(true);
-            lightData.SetShadowResolution(2048);
+            lightData.EnableShadows(false);
             lightData.lightlayersMask = LightLayerEnum.Everything;
             light.enabled = false;
 
@@ -255,36 +277,37 @@ namespace ShipbreakerVR
             frameSum = renderSum = peakFrame = 0f;
             frameCount = 0;
             Plugin.Log.LogInfo($"Trailer flash light: start ({by}), directional light, held {HoldFrom:0.0}-{HoldUntil:0.0} s, back to normal at {End:0.0} s{(withFog ? $" with volumetric fog (the pipeline {(GraphicsSettings.renderPipelineAsset is HDRenderPipelineAsset hdrp && hdrp.currentPlatformRenderPipelineSettings.supportVolumetrics ? "supports it" : "does NOT support it")})" : "")}, "
-                + $"sun '{(sun != null ? sun.name : "none")}' {sunLux:0} lux (shadows {(sun != null ? sun.shadows.ToString() : "-")}), gate {gateFrom} {Vector3.Distance(gate, vr.Camera.transform.position):0} m away; "
+                + $"sun '{(sun != null ? sun.name : "none")}' {sunLux:0} lux (shadows {(sun != null ? sun.shadows.ToString() : "-")}, colour {sunColor}, sky {(sunData != null && sunData.interactsWithSky ? "yes" : "no")}, settings {(copied ? "copied" : "not copied")}), gate {gateFrom} {Vector3.Distance(gate, vr.Camera.transform.position):0} m away; "
                 + $"the game's exposure {gameMode} (fixed {gameFixed:0.00} EV, compensation {gameCompensation:0.00}){(gameMode == ExposureMode.UsePhysicalCamera ? " - physical camera: the compensation may not take" : "")}, "
                 + $"bloom {gameBloom:0.00}/{gameScatter:0.00}; rays {(raysMaterial != null ? $"from '{raysName}'" : "none (no transparent HDRP/Unlit material loaded)")}; frame before {frameBefore * 1000f:0.0} ms");
             return true;
         }
 
-        // Where the flash comes from: the Rail Gate's effect FX_Gate, else the Rail Gate itself; both logged.
+        // Where the flash comes from: the Rail Gate (GateCard) itself, else its effect FX_Gate. Always the Rail Gate first:
+        // FX_Gate (10° off it) was found only in some takes (when active), and Raik placed the rays by the Rail Gate
+        // (take 21-46-41).
         private static string FindGate(Vector3 head)
         {
             string found = null;
+            var railGate = Resources.FindObjectsOfTypeAll<RailGateBehaviour>().FirstOrDefault(g => g != null && g.gameObject.scene.IsValid());
+            if (railGate != null)
+            {
+                gate = railGate.transform.position;
+                found = $"Rail Gate {VrUtil.Path(railGate.transform)}";
+            }
             if (VisualEffectType != null)
             {
-                var effects = Object.FindObjectsOfType(VisualEffectType).OfType<Behaviour>().Where(b => b != null).ToList();
+                var effects = Resources.FindObjectsOfTypeAll(VisualEffectType).OfType<Behaviour>().Where(b => b != null && b.gameObject.scene.IsValid()).ToList();
                 var effect = effects.FirstOrDefault(b => b.name == "FX_Gate")
                     ?? effects.FirstOrDefault(b => b.name.IndexOf("FX_Gate", StringComparison.OrdinalIgnoreCase) >= 0 && b.name.IndexOf("Near", StringComparison.OrdinalIgnoreCase) < 0);
                 if (effect != null)
                 {
-                    gate = effect.transform.position;
-                    found = $"FX_Gate {VrUtil.Path(effect.transform)}";
-                }
-            }
-            var railGate = Resources.FindObjectsOfTypeAll<RailGateBehaviour>().FirstOrDefault(g => g != null && g.gameObject.scene.IsValid());
-            if (railGate != null)
-            {
-                var at = railGate.transform.position;
-                Plugin.Log.LogInfo($"Trailer flash light: Rail Gate at {at}, {Vector3.Distance(at, head):0} m; {found ?? "no FX_Gate"}{(found != null ? $" at {gate}, {Vector3.Angle(gate - head, at - head):0.0}° apart seen from the head" : "")}");
-                if (found == null)
-                {
-                    gate = at;
-                    found = $"Rail Gate {VrUtil.Path(railGate.transform)}";
+                    Plugin.Log.LogInfo($"Trailer flash light: FX_Gate at {effect.transform.position}{(found != null ? $", {Vector3.Angle(effect.transform.position - head, gate - head):0.0}° from the Rail Gate seen from the head" : "")}");
+                    if (found == null)
+                    {
+                        gate = effect.transform.position;
+                        found = $"FX_Gate {VrUtil.Path(effect.transform)}";
+                    }
                 }
             }
             if (found == null)
@@ -376,7 +399,7 @@ namespace ShipbreakerVR
             return texture;
         }
 
-        private static void Apply(float shine, float blind, float fade)
+        private static void Apply(float shine, float blind, float fade, float t)
         {
             var vr = VrCamera.Instance;
             if (vr == null || vr.Camera == null) return;
@@ -386,26 +409,23 @@ namespace ShipbreakerVR
             var dir = toGate / distance;
 
             var level = shine * Strength;
-            light.enabled = level > 0.0005f;
-            light.transform.rotation = Quaternion.LookRotation(-dir);
-            lightData.SetIntensity(level * sunLux, LightUnit.Lux);
-            if (!sunSwapped && !sunBack && sun != null && light.enabled)
+            // At the flash (hidden by it) the sun hands over: its shadows and its light off, ours with shadows.
+            if (!sunSwapped && t >= 0f && sun != null)
             {
                 sunShadows = sun.shadows;
                 sun.shadows = LightShadows.None;
+                if (sunData != null) sunData.lightDimmer = 0f;
+                lightData.EnableShadows(true);
                 sunSwapped = true;
-                Plugin.Log.LogInfo($"Trailer flash light: the sun's shadows off while the flash shines (were {sunShadows})");
+                Plugin.Log.LogInfo($"Trailer flash light: the flash takes over from the sun (its shadows {sunShadows} and light off)");
             }
-            // Halfway through the fade the sun takes its shadows back, faded in from nothing.
-            if (sunSwapped && fade >= 0.5f)
-            {
-                if (sun != null) sun.shadows = sunShadows;
-                lightData.EnableShadows(false);
-                sunSwapped = false;
-                sunBack = true;
-                Plugin.Log.LogInfo($"Trailer flash light: the sun's shadows back, fading in (dimmer {sunDimmer:0.00})");
-            }
-            if (sunBack && sunData != null) sunData.shadowDimmer = sunDimmer * Smooth(Mathf.Clamp01((fade - 0.5f) / 0.5f));
+            // Becoming the sun while fading out: direction, colour and strength go over to the sun's.
+            var toSun = sunSwapped ? Smooth(fade) : 0f;
+            var flashRotation = Quaternion.LookRotation(-dir);
+            light.transform.rotation = sun != null && toSun > 0f ? Quaternion.Slerp(flashRotation, sun.transform.rotation, toSun) : flashRotation;
+            lightData.SetColor(Color.Lerp(Tint, sunColor, toSun));
+            lightData.SetIntensity(level * sunLux + toSun * sunLux, LightUnit.Lux);
+            light.enabled = level > 0.0005f || sunSwapped;
 
             var ev = blind * Setting(VrSettings.TrailerFlashDarken, 2.5f);
             if (gameMode == ExposureMode.Fixed) exposure.fixedExposure.value = gameFixed + ev;
@@ -438,7 +458,7 @@ namespace ShipbreakerVR
                     side.Normalize();
                     var up = Vector3.Cross(dir, side);
                     var raysDir = Quaternion.AngleAxis(-Setting(VrSettings.TrailerFlashRaysLeft, 3f), up)
-                        * Quaternion.AngleAxis(Setting(VrSettings.TrailerFlashRaysDown, 3f), side) * dir;
+                        * Quaternion.AngleAxis(Setting(VrSettings.TrailerFlashRaysDown, 2f), side) * dir;
                     rays.transform.SetPositionAndRotation(head + raysDir * at, Quaternion.LookRotation(raysDir, vr.Camera.transform.up) * Quaternion.Euler(0f, 0f, Time.time * 3f));
                     rays.transform.localScale = new Vector3(size, size, 1f);
                     raysMaterial.SetColor("_UnlitColor", RaysTint * (strength * RaysHdr));
@@ -492,11 +512,11 @@ namespace ShipbreakerVR
             if (sunSwapped)
             {
                 if (sun != null) sun.shadows = sunShadows;
+                if (sunData != null) sunData.lightDimmer = sunLightDimmer;
                 sunSwapped = false;
             }
-            if (sunData != null) sunData.shadowDimmer = sunDimmer;
+            if (light != null) light.enabled = false;
             sunData = null;
-            sunBack = false;
             RestoreVolumetrics();
             if (holder != null) Object.Destroy(holder);
             if (profile != null)
