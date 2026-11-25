@@ -70,6 +70,9 @@ namespace ShipbreakerVR
         private static bool sunSwapped;
         private static float sunLux;
         private static Vector3 gate;
+        // Where the rays sit: the Rail Gate's effect FX_Gate, the tip the shot comes from (Raik, 2026-11-25: from the
+        // tip it fits; the station's centre plus 3° left and down was too far); the Rail Gate if it is not found.
+        private static Vector3 raysAt;
         private static ExposureMode gameMode;
         private static float gameFixed, gameCompensation, gameBloom, gameScatter;
         private static float frameBefore = 1f / 72f, frameSum, renderSum, peakFrame;
@@ -296,10 +299,12 @@ namespace ShipbreakerVR
         private static string FindGate(Vector3 head)
         {
             string found = null;
+            raysAt = head + Vector3.up * 2000f;
             var railGate = Resources.FindObjectsOfTypeAll<RailGateBehaviour>().FirstOrDefault(g => g != null && g.gameObject.scene.IsValid());
             if (railGate != null)
             {
                 gate = railGate.transform.position;
+                raysAt = gate;
                 found = $"Rail Gate {VrUtil.Path(railGate.transform)}";
             }
             if (VisualEffectType != null)
@@ -309,7 +314,8 @@ namespace ShipbreakerVR
                     ?? effects.FirstOrDefault(b => b.name.IndexOf("FX_Gate", StringComparison.OrdinalIgnoreCase) >= 0 && b.name.IndexOf("Near", StringComparison.OrdinalIgnoreCase) < 0);
                 if (effect != null)
                 {
-                    Plugin.Log.LogInfo($"Trailer flash light: FX_Gate at {effect.transform.position}{(found != null ? $", {Vector3.Angle(effect.transform.position - head, gate - head):0.0}° from the Rail Gate seen from the head" : "")}");
+                    raysAt = effect.transform.position;
+                    Plugin.Log.LogInfo($"Trailer flash light: FX_Gate at {effect.transform.position} (the rays){(found != null ? $", {Vector3.Angle(effect.transform.position - head, gate - head):0.0}° from the Rail Gate seen from the head" : "")}");
                     if (found == null)
                     {
                         gate = effect.transform.position;
@@ -470,18 +476,21 @@ namespace ShipbreakerVR
                 rays.SetActive(strength > 0.002f);
                 if (rays.activeSelf)
                 {
+                    var toRays = raysAt - head;
+                    var raysDistance = Mathf.Max(1f, toRays.magnitude);
+                    var raysFrom = toRays / raysDistance;
                     var far = vr.Camera.farClipPlane * 0.9f;
-                    var at = Mathf.Min(distance, far);
+                    var at = Mathf.Min(raysDistance, far);
                     var angle = Mathf.Clamp(Setting(VrSettings.TrailerFlashRaysAngle, 70f), 5f, 170f);
                     var size = 2f * at * Mathf.Tan(angle * 0.5f * Mathf.Deg2Rad) * (0.7f + 0.3f * Mathf.Clamp01(shine));
-                    // Moved off the gate by Dreh/BlitzStrahlenLinks/-Runter degrees (Raik: onto the station's last knob, not
-                    // between its arms), left and down as seen with the head upright.
-                    var side = Vector3.Cross(Vector3.up, dir);
+                    // Moved off FX_Gate by Dreh/BlitzStrahlenLinks/-Runter degrees if wanted (0 by default), left and down
+                    // as seen with the head upright.
+                    var side = Vector3.Cross(Vector3.up, raysFrom);
                     if (side.sqrMagnitude < 1e-4f) side = vr.Camera.transform.right;
                     side.Normalize();
-                    var up = Vector3.Cross(dir, side);
-                    var raysDir = Quaternion.AngleAxis(-Setting(VrSettings.TrailerFlashRaysLeft, 3f), up)
-                        * Quaternion.AngleAxis(Setting(VrSettings.TrailerFlashRaysDown, 3f), side) * dir;
+                    var up = Vector3.Cross(raysFrom, side);
+                    var raysDir = Quaternion.AngleAxis(-Setting(VrSettings.TrailerFlashRaysLeft, 0f), up)
+                        * Quaternion.AngleAxis(Setting(VrSettings.TrailerFlashRaysDown, 0f), side) * raysFrom;
                     rays.transform.SetPositionAndRotation(head + raysDir * at, Quaternion.LookRotation(raysDir, vr.Camera.transform.up) * Quaternion.Euler(0f, 0f, Time.time * 3f));
                     rays.transform.localScale = new Vector3(size, size, 1f);
                     raysMaterial.SetColor("_UnlitColor", RaysTint * (strength * RaysHdr));
