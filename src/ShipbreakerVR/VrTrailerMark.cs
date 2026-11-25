@@ -434,7 +434,7 @@ namespace ShipbreakerVR
             Plugin.Log.LogInfo(count > 0 ? $"Trailer flash: {FlashEvent} on {count} effects" : $"Trailer flash: no effect with '{FlashEffects}' here (only in a shift)");
         }
 
-        private static void Buzz(float amplitude, float seconds)
+        internal static void Buzz(float amplitude, float seconds)
         {
             VrInput.Left.Buzz(amplitude, seconds);
             VrInput.Right.Buzz(amplitude, seconds);
