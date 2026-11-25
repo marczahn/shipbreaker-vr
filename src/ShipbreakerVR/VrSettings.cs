@@ -99,7 +99,7 @@ namespace ShipbreakerVR
             TrailerFlybyPath, TrailerFlybyDuration, TrailerFlybySoundLead, TrailerFlybyDelay, TrailerFlybyLength, TrailerFlybyPlumeSize, TrailerFlybyPlumeLength;
         public static ConfigEntry<bool> TrailerFlybyLeftToRight, TrailerFlybyNosePlus;
         public static ConfigEntry<string> TrailerFlybySound, TrailerFlybyEngines;
-        public static ConfigEntry<bool> TrailerFlashLight, TrailerFlashFog, TrailerHeadTrack;
+        public static ConfigEntry<bool> TrailerFlashLight, TrailerFlashFog, TrailerHeadTrack, TrailerKioskNeutral, TrailerKioskGrey;
         public static ConfigEntry<float> TrailerHeadTrackX, TrailerHeadTrackY, TrailerHeadTrackSize;
         public static ConfigEntry<float> TrailerFlashStrength, TrailerFlashDarken, TrailerFlashBloom, TrailerFlashRays, TrailerFlashDecay, TrailerFlashRecover,
             TrailerFlashPreGlow, TrailerFlashRaysAngle, TrailerFlashFogPath, TrailerFlashHoldFrom, TrailerFlashHoldUntil, TrailerFlashFadeOut,
@@ -465,6 +465,12 @@ namespace ShipbreakerVR
             TrailerFlashPreGlow = Bind("Dreh", "BlitzVorgluehen", 1.6f, "Seconds before the flash (from the shot's sound) the light already glows faintly; 0 none.", Between(0f, 5f));
             TrailerFlashRaysAngle = Bind("Dreh", "BlitzStrahlenWinkel", 70f, "How wide the fan of rays is, in degrees seen from the head.", Between(5f, 170f));
             TrailerFlashFogPath = Bind("Dreh", "BlitzNebelDichte", 600f, "Volumetric fog at the flash's peak: metres one sees through (less is thicker).", Between(50f, 20000f));
+            TrailerKioskNeutral = Bind("Dreh", "KioskNeutral", true,
+                ("During takes the kiosk in the bay as a plain grey block: its repair sign, writing, screens, lights and effects hidden, its glow off (only drawing, it works as before). Not switched by Ctrl+F11.",
+                    "Während der Takes der Kiosk in der Bucht als schlichter grauer Block: Reparaturzeichen, Schrift, Bildschirme, Lichter und Effekte ausgeblendet, sein Leuchten aus (nur die Darstellung, er funktioniert wie vorher). Strg+F11 schaltet ihn nicht."));
+            TrailerKioskGrey = Bind("Dreh", "KioskGanzGrau", false,
+                ("With Dreh/KioskNeutral: the kiosk's body also without its colour texture, all grey, if the sign is painted into it.",
+                    "Mit Dreh/KioskNeutral: der Kiosk-Körper auch ohne seine Farbtextur, ganz grau, falls das Zeichen aufgemalt ist."));
             TrailerHeadTrack = Bind("Dreh", "Kopfspur", false,
                 ("During takes: the recorded eye's pose every frame into BepInEx\\ShipbreakerVR-trailer\\kopfspur (.csv and a Gyroflow .gcsv), and a small black and white marker with the frame number in the recorded eye, to steady the head in the edit.",
                     "Während der Takes: die Pose des aufgenommenen Auges in jedem Bild nach BepInEx\\ShipbreakerVR-trailer\\kopfspur (.csv und eine Gyroflow-.gcsv), dazu eine kleine schwarz-weiße Marke mit der Bildnummer im aufgenommenen Auge, um den Kopf im Schnitt zu beruhigen."));
