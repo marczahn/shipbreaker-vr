@@ -13,14 +13,16 @@ namespace ShipbreakerVR
     // (Raik, 2026-11-25: the flash looks like a blue shader, not like light; it should be bright, with shadows and a few
     // god rays, and what one sees of the station should darken for a moment, as the eye is blinded). Hung on the flash
     // of VrTrailerMark (the Rail Gate's step that switches on FX_Gate_Near, t = 0), on the game's clock like the sequence:
-    // - light: a light of ours from the Rail Gate's direction, blue-white, with shadows. HDRP gives shadows to only one
-    //   directional light, so either a spotlight (Dreh/BlitzLichtArt = Scheinwerfer, default) Dreh/BlitzSpotAbstand
-    //   metres from the head towards the gate, its cone Dreh/BlitzSpotBreite metres wide there (it follows the head), or
-    //   a directional light (Richtungslicht) for which the sun's shadows are switched off while it shines. Its strength
-    //   is Dreh/BlitzLichtStaerke times the sun's. It glows faintly from the shot's sound on (Dreh/BlitzVorgluehen
-    //   seconds before), rises in 0.1 s and fades over Dreh/BlitzAbklingen seconds;
+    // - light: a directional light of ours from the Rail Gate's direction, blue-white, with shadows. HDRP gives shadows
+    //   to only one directional light, so the sun's are off while it shines (the spotlight variant is gone: Raik,
+    //   2026-11-25, the directional light looks right). Its strength is Dreh/BlitzLichtStaerke times the sun's. It glows
+    //   faintly from the shot's sound on (Dreh/BlitzVorgluehen seconds before), rises in 0.1 s and fades (Dreh/BlitzAbklingen);
     // - blinding: our global volume lowers the exposure by Dreh/BlitzAbdunkeln EV within 0.4 s of the flash and gives it
-    //   back over Dreh/BlitzErholung seconds (fixed exposure: the fixed EV raised; otherwise the compensation lowered);
+    //   back (Dreh/BlitzErholung) (fixed exposure: the fixed EV raised; otherwise the compensation lowered);
+    // - the end (Raik, 2026-11-25, take 20-28-16: the light stopped rather suddenly; as it is 3.8 s after the flash (video 32 s) it
+    //   is right, from 5.8 s (34 s) it may slowly go back, normal by 10.8 s (39 s)): light and blinding stay as they are at
+    //   Dreh/BlitzHaltenAb seconds until Dreh/BlitzHaltenBis, then go back to normal over Dreh/BlitzAusblenden seconds;
+    //   halfway through that the sun takes its shadows back, faded in (its shadow dimmer) instead of switched;
     // - glare: the same volume raises bloom (intensity, scatter) with the light, Dreh/BlitzUeberstrahlen;
     // - god rays: a fan of rays on a quad at the gate, turned to the head and slowly rolling, additive, depth-tested, so
     //   the station's parts in front cut them; Dreh/BlitzStrahlen, Dreh/BlitzStrahlenWinkel. Its material is a copy of a
@@ -35,6 +37,8 @@ namespace ShipbreakerVR
         static VrTrailerFlashLight() => VrSession.OnUnload("trailer flash light", () => Stop("unload"));
 
         private static readonly Color Tint = new Color(0.78f, 0.88f, 1f);
+        // The rays white with a touch of blue (Raik: the first ones were green, from the copied material's glow).
+        private static readonly Color RaysTint = new Color(0.9f, 0.95f, 1f);
         private const float PreLevel = 0.04f, Rise = 0.1f, BlindStart = 0.05f, BlindIn = 0.4f, RaysHdr = 6f;
         private static readonly Type VisualEffectType = Type.GetType("UnityEngine.VFX.VisualEffect, UnityEngine.VFXModule");
 
@@ -48,12 +52,13 @@ namespace ShipbreakerVR
         private static HdFog fog;
         private static Light light;
         private static HDAdditionalLightData lightData;
-        private static bool spot;
         private static Material raysMaterial;
         private static Texture2D raysTexture;
         private static Light sun;
         private static LightShadows sunShadows;
-        private static bool sunSwapped;
+        private static HDAdditionalLightData sunData;
+        private static float sunDimmer = 1f;
+        private static bool sunSwapped, sunBack;
         private static float sunLux;
         private static Vector3 gate;
         private static ExposureMode gameMode;
@@ -121,7 +126,7 @@ namespace ShipbreakerVR
             }
             var shine = LightLevel(t);
             var blind = BlindLevel(t);
-            Apply(shine, blind);
+            Apply(shine, blind, FadeProgress(t));
             if (t >= 0f && Time.timeScale > 0f)
             {
                 frameSum += dt;
@@ -132,7 +137,7 @@ namespace ShipbreakerVR
             if (!peakLogged && t >= BlindStart + BlindIn)
             {
                 peakLogged = true;
-                Plugin.Log.LogInfo($"Trailer flash light: peak, light {lightData.intensity:0} {(spot ? "cd" : "lux")} (x{shine * Strength:0.0} the sun), "
+                Plugin.Log.LogInfo($"Trailer flash light: peak, light {lightData.intensity:0} lux (x{shine * Strength:0.0} the sun), "
                     + $"exposure {(gameMode == ExposureMode.Fixed ? $"fixed {exposure.fixedExposure.value:0.00} EV (game {gameFixed:0.00})" : $"compensation {exposure.compensation.value:0.00} (game {gameCompensation:0.00})")}, "
                     + $"bloom {bloom.intensity.value:0.00}/{bloom.scatter.value:0.00}; frame {Avg(frameSum)} ms (before {frameBefore * 1000f:0.0} ms)");
             }
@@ -142,25 +147,36 @@ namespace ShipbreakerVR
         private static float Decay => Mathf.Max(0.3f, Setting(VrSettings.TrailerFlashDecay, 4f));
         private static float Recover => Mathf.Max(0.5f, Setting(VrSettings.TrailerFlashRecover, 7f));
         private static float Strength => Setting(VrSettings.TrailerFlashStrength, 8f);
-        private static float End => Mathf.Max(Rise + Decay * 1.5f, BlindStart + BlindIn + Recover);
+        private static float HoldFrom => Mathf.Max(BlindStart + BlindIn, Setting(VrSettings.TrailerFlashHoldFrom, 3.8f));
+        private static float HoldUntil => Mathf.Max(HoldFrom, Setting(VrSettings.TrailerFlashHoldUntil, 5.8f));
+        private static float FadeOut => Mathf.Max(0.5f, Setting(VrSettings.TrailerFlashFadeOut, 5f));
+        private static float End => HoldUntil + FadeOut;
+
+        // 0 until the hold ends, then up to 1 when all is back to normal.
+        internal static float FadeProgress(float t) => t <= HoldUntil ? 0f : Mathf.Clamp01((t - HoldUntil) / FadeOut);
+
+        // The time the early shape is taken at: as it runs until the hold, then standing still.
+        private static float Held(float t) => Mathf.Min(t, HoldFrom);
 
         private static float Setting(BepInEx.Configuration.ConfigEntry<float> entry, float fallback) => entry != null ? entry.Value : fallback;
 
-        // 0..1: a faint glow from the shot's sound on, up in 0.1 s at the flash, then fading (5 % after Decay seconds).
+        // 0..1: a faint glow from the shot's sound on, up in 0.1 s at the flash, then fading (5 % after Decay seconds),
+        // held from HoldFrom to HoldUntil and then faded out.
         internal static float LightLevel(float t)
         {
             if (t < 0f) return PreGlow > 0f ? PreLevel * Smooth(Mathf.Clamp01((t + PreGlow) / PreGlow)) : 0f;
             if (t < Rise) return Mathf.Lerp(PreLevel, 1f, t / Rise);
-            return Mathf.Exp(-(t - Rise) * 3f / Decay);
+            return Mathf.Exp(-(Held(t) - Rise) * 3f / Decay) * (1f - Smooth(FadeProgress(t)));
         }
 
-        // 0..1: how far the eye is blinded: down in 0.4 s just after the flash, back over Recover seconds.
+        // 0..1: how far the eye is blinded: down in 0.4 s just after the flash, back over Recover seconds, held and faded
+        // out like the light.
         internal static float BlindLevel(float t)
         {
             if (t < BlindStart) return 0f;
             if (t < BlindStart + BlindIn) return Smooth((t - BlindStart) / BlindIn);
-            var back = (t - BlindStart - BlindIn) / Recover;
-            return back >= 1f ? 0f : 1f - Smooth(back);
+            var back = (Held(t) - BlindStart - BlindIn) / Recover;
+            return (back >= 1f ? 0f : 1f - Smooth(back)) * (1f - Smooth(FadeProgress(t)));
         }
 
         private static float Smooth(float x) => x * x * (3f - 2f * x);
@@ -188,12 +204,13 @@ namespace ShipbreakerVR
 
             sun = Object.FindObjectsOfType<Light>().Where(l => l != null && l.type == LightType.Directional && l.isActiveAndEnabled)
                 .OrderByDescending(l => l.intensity).FirstOrDefault();
-            var sunData = sun != null ? sun.GetComponent<HDAdditionalLightData>() : null;
+            sunData = sun != null ? sun.GetComponent<HDAdditionalLightData>() : null;
+            sunDimmer = sunData != null ? sunData.shadowDimmer : 1f;
+            sunBack = false;
             sunLux = sunData != null ? sunData.intensity : sun != null ? sun.intensity : 0f;
             if (sunLux <= 0f) sunLux = 10000f;
             var gateFrom = FindGate(vr.Camera.transform.position);
 
-            spot = VrSettings.TrailerFlashLightKind == null || VrSettings.TrailerFlashLightKind.Value == VrSettings.FlashLightKind.Scheinwerfer;
             holder = new GameObject("ShipbreakerVR Trailer Flash Light") { layer = VrUi.PassLayer };
             holder.SetActive(false);
             var volume = holder.AddComponent<Volume>();
@@ -219,32 +236,25 @@ namespace ShipbreakerVR
                 fog.baseHeight.Override(100000f);
                 fog.maximumHeight.Override(200000f);
                 fog.maxFogDistance.Override(100000f);
-                fog.depthExtent.Override(Mathf.Max(50f, Setting(VrSettings.TrailerFlashSpotDistance, 150f) * 2f));
+                fog.depthExtent.Override(300f);
             }
             volume.sharedProfile = profile;
 
             var lit = new GameObject("Flash");
             lit.transform.SetParent(holder.transform, false);
-            lightData = lit.AddHDLight(spot ? HDLightTypeAndShape.ConeSpot : HDLightTypeAndShape.Directional);
+            lightData = lit.AddHDLight(HDLightTypeAndShape.Directional);
             light = lit.GetComponent<Light>();
             lightData.SetColor(Tint);
             lightData.EnableShadows(true);
             lightData.SetShadowResolution(2048);
             lightData.lightlayersMask = LightLayerEnum.Everything;
-            if (spot)
-            {
-                var distance = Setting(VrSettings.TrailerFlashSpotDistance, 150f);
-                var cover = Setting(VrSettings.TrailerFlashSpotCover, 150f);
-                lightData.SetSpotAngle(Mathf.Clamp(2f * Mathf.Atan(cover * 0.5f / distance) * Mathf.Rad2Deg, 1f, 170f));
-                lightData.SetRange(distance * 3f);
-            }
             light.enabled = false;
 
             MakeRays();
             holder.SetActive(true);
             frameSum = renderSum = peakFrame = 0f;
             frameCount = 0;
-            Plugin.Log.LogInfo($"Trailer flash light: start ({by}), {(spot ? "spotlight" : "directional light")}{(withFog ? $" with volumetric fog (the pipeline {(GraphicsSettings.renderPipelineAsset is HDRenderPipelineAsset hdrp && hdrp.currentPlatformRenderPipelineSettings.supportVolumetrics ? "supports it" : "does NOT support it")})" : "")}, "
+            Plugin.Log.LogInfo($"Trailer flash light: start ({by}), directional light, held {HoldFrom:0.0}-{HoldUntil:0.0} s, back to normal at {End:0.0} s{(withFog ? $" with volumetric fog (the pipeline {(GraphicsSettings.renderPipelineAsset is HDRenderPipelineAsset hdrp && hdrp.currentPlatformRenderPipelineSettings.supportVolumetrics ? "supports it" : "does NOT support it")})" : "")}, "
                 + $"sun '{(sun != null ? sun.name : "none")}' {sunLux:0} lux (shadows {(sun != null ? sun.shadows.ToString() : "-")}), gate {gateFrom} {Vector3.Distance(gate, vr.Camera.transform.position):0} m away; "
                 + $"the game's exposure {gameMode} (fixed {gameFixed:0.00} EV, compensation {gameCompensation:0.00}){(gameMode == ExposureMode.UsePhysicalCamera ? " - physical camera: the compensation may not take" : "")}, "
                 + $"bloom {gameBloom:0.00}/{gameScatter:0.00}; rays {(raysMaterial != null ? $"from '{raysName}'" : "none (no transparent HDRP/Unlit material loaded)")}; frame before {frameBefore * 1000f:0.0} ms");
@@ -301,13 +311,19 @@ namespace ShipbreakerVR
                 bestScore = score;
             }
             if (best == null) return;
-            raysName = $"{best.name}{(bestScore == 2 ? ", additive" : ", blended")}";
+            raysName = $"{best.name}{(bestScore == 2 ? ", additive" : ", blended")}, its glow {(best.HasProperty("_EmissiveColor") ? best.GetColor("_EmissiveColor").ToString() : "none")}, albedo on glow {(best.HasProperty("_AlbedoAffectEmissive") ? best.GetFloat("_AlbedoAffectEmissive").ToString("0") : "-")}";
             if (raysTexture == null) raysTexture = RaysTexture();
             raysMaterial = new Material(best) { name = "ShipbreakerVR Flash Rays" };
             raysMaterial.SetTexture("_UnlitColorMap", raysTexture);
             raysMaterial.SetTextureScale("_UnlitColorMap", Vector2.one);
             raysMaterial.SetTextureOffset("_UnlitColorMap", Vector2.zero);
             raysMaterial.SetColor("_UnlitColor", Color.black);
+            // Its own glow off: it tinted the rays green (the hologram material's glow, times the picture).
+            if (raysMaterial.HasProperty("_EmissiveColor")) raysMaterial.SetColor("_EmissiveColor", Color.black);
+            if (raysMaterial.HasProperty("_EmissiveColorLDR")) raysMaterial.SetColor("_EmissiveColorLDR", Color.black);
+            if (raysMaterial.HasProperty("_EmissiveColorMap")) raysMaterial.SetTexture("_EmissiveColorMap", null);
+            if (raysMaterial.HasProperty("_AlbedoAffectEmissive")) raysMaterial.SetFloat("_AlbedoAffectEmissive", 0f);
+            raysMaterial.DisableKeyword("_EMISSIVE_COLOR_MAP");
             if (raysMaterial.HasProperty("_AlphaCutoffEnable")) raysMaterial.SetFloat("_AlphaCutoffEnable", 0f);
             raysMaterial.DisableKeyword("_ALPHATEST_ON");
             rays = new GameObject("Rays");
@@ -360,7 +376,7 @@ namespace ShipbreakerVR
             return texture;
         }
 
-        private static void Apply(float shine, float blind)
+        private static void Apply(float shine, float blind, float fade)
         {
             var vr = VrCamera.Instance;
             if (vr == null || vr.Camera == null) return;
@@ -371,24 +387,25 @@ namespace ShipbreakerVR
 
             var level = shine * Strength;
             light.enabled = level > 0.0005f;
-            if (spot)
+            light.transform.rotation = Quaternion.LookRotation(-dir);
+            lightData.SetIntensity(level * sunLux, LightUnit.Lux);
+            if (!sunSwapped && !sunBack && sun != null && light.enabled)
             {
-                var away = Setting(VrSettings.TrailerFlashSpotDistance, 150f);
-                light.transform.SetPositionAndRotation(head + dir * away, Quaternion.LookRotation(-dir));
-                lightData.SetIntensity(level * sunLux * away * away, LightUnit.Candela);
+                sunShadows = sun.shadows;
+                sun.shadows = LightShadows.None;
+                sunSwapped = true;
+                Plugin.Log.LogInfo($"Trailer flash light: the sun's shadows off while the flash shines (were {sunShadows})");
             }
-            else
+            // Halfway through the fade the sun takes its shadows back, faded in from nothing.
+            if (sunSwapped && fade >= 0.5f)
             {
-                light.transform.rotation = Quaternion.LookRotation(-dir);
-                lightData.SetIntensity(level * sunLux, LightUnit.Lux);
-                if (!sunSwapped && sun != null && light.enabled)
-                {
-                    sunShadows = sun.shadows;
-                    sun.shadows = LightShadows.None;
-                    sunSwapped = true;
-                    Plugin.Log.LogInfo($"Trailer flash light: the sun's shadows off while the flash shines (were {sunShadows})");
-                }
+                if (sun != null) sun.shadows = sunShadows;
+                lightData.EnableShadows(false);
+                sunSwapped = false;
+                sunBack = true;
+                Plugin.Log.LogInfo($"Trailer flash light: the sun's shadows back, fading in (dimmer {sunDimmer:0.00})");
             }
+            if (sunBack && sunData != null) sunData.shadowDimmer = sunDimmer * Smooth(Mathf.Clamp01((fade - 0.5f) / 0.5f));
 
             var ev = blind * Setting(VrSettings.TrailerFlashDarken, 2.5f);
             if (gameMode == ExposureMode.Fixed) exposure.fixedExposure.value = gameFixed + ev;
@@ -414,9 +431,17 @@ namespace ShipbreakerVR
                     var at = Mathf.Min(distance, far);
                     var angle = Mathf.Clamp(Setting(VrSettings.TrailerFlashRaysAngle, 70f), 5f, 170f);
                     var size = 2f * at * Mathf.Tan(angle * 0.5f * Mathf.Deg2Rad) * (0.7f + 0.3f * Mathf.Clamp01(shine));
-                    rays.transform.SetPositionAndRotation(head + dir * at, Quaternion.LookRotation(dir, vr.Camera.transform.up) * Quaternion.Euler(0f, 0f, Time.time * 3f));
+                    // Moved off the gate by Dreh/BlitzStrahlenLinks/-Runter degrees (Raik: onto the station's last knob, not
+                    // between its arms), left and down as seen with the head upright.
+                    var side = Vector3.Cross(Vector3.up, dir);
+                    if (side.sqrMagnitude < 1e-4f) side = vr.Camera.transform.right;
+                    side.Normalize();
+                    var up = Vector3.Cross(dir, side);
+                    var raysDir = Quaternion.AngleAxis(-Setting(VrSettings.TrailerFlashRaysLeft, 3f), up)
+                        * Quaternion.AngleAxis(Setting(VrSettings.TrailerFlashRaysDown, 3f), side) * dir;
+                    rays.transform.SetPositionAndRotation(head + raysDir * at, Quaternion.LookRotation(raysDir, vr.Camera.transform.up) * Quaternion.Euler(0f, 0f, Time.time * 3f));
                     rays.transform.localScale = new Vector3(size, size, 1f);
-                    raysMaterial.SetColor("_UnlitColor", Tint * (strength * RaysHdr));
+                    raysMaterial.SetColor("_UnlitColor", RaysTint * (strength * RaysHdr));
                 }
             }
         }
@@ -469,6 +494,9 @@ namespace ShipbreakerVR
                 if (sun != null) sun.shadows = sunShadows;
                 sunSwapped = false;
             }
+            if (sunData != null) sunData.shadowDimmer = sunDimmer;
+            sunData = null;
+            sunBack = false;
             RestoreVolumetrics();
             if (holder != null) Object.Destroy(holder);
             if (profile != null)

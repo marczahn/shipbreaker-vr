@@ -105,9 +105,9 @@ namespace ShipbreakerVR
         public static ConfigEntry<string> TrailerFlybySound, TrailerFlybyEngines;
         public static ConfigEntry<bool> TrailerFlashLight, TrailerFlashFog, TrailerHeadTrack;
         public static ConfigEntry<float> TrailerHeadTrackX, TrailerHeadTrackY, TrailerHeadTrackSize;
-        public static ConfigEntry<FlashLightKind> TrailerFlashLightKind;
         public static ConfigEntry<float> TrailerFlashStrength, TrailerFlashDarken, TrailerFlashBloom, TrailerFlashRays, TrailerFlashDecay, TrailerFlashRecover,
-            TrailerFlashPreGlow, TrailerFlashSpotDistance, TrailerFlashSpotCover, TrailerFlashRaysAngle, TrailerFlashFogPath;
+            TrailerFlashPreGlow, TrailerFlashRaysAngle, TrailerFlashFogPath, TrailerFlashHoldFrom, TrailerFlashHoldUntil, TrailerFlashFadeOut,
+            TrailerFlashRaysLeft, TrailerFlashRaysDown;
         public static ConfigEntry<string> TrailerSkin;
         public static ConfigEntry<int> TrailerSkinSeed;
 
@@ -453,10 +453,6 @@ namespace ShipbreakerVR
             TrailerFlashLight = Bind("Dreh", "BlitzLicht", true,
                 ("The Rail Gate's flash as real light: a bright light with shadows from the gate, the eye blinded for a moment (darker exposure), more glare and god rays.",
                     "Der Blitz der Rail Gate als echtes Licht: helles Licht mit Schatten von der Gate, das Auge kurz geblendet (dunklere Belichtung), mehr Überstrahlen und Lichtstrahlen."));
-            TrailerFlashLightKind = Bind("Dreh", "BlitzLichtArt", FlashLightKind.Scheinwerfer,
-                ("Spotlight: a spot far out towards the gate, the sun keeps its shadows. Directional: like the sun; the sun's shadows go off while the flash shines.",
-                    "Scheinwerfer: ein Spot weit draußen Richtung Gate, die Sonne behält ihre Schatten. Richtungslicht: wie die Sonne; deren Schatten sind aus, solange der Blitz leuchtet."),
-                (new[] { "Spotlight", "Directional" }, new[] { "Scheinwerfer", "Richtungslicht" }));
             TrailerFlashStrength = Bind("Dreh", "BlitzLichtStaerke", 8f,
                 ("How bright the flash's light is at its peak, in times the sun.", "Wie hell das Licht des Blitzes an der Spitze ist, in mal der Sonne."), "Times the sun.", Between(0f, 40f));
             TrailerFlashDarken = Bind("Dreh", "BlitzAbdunkeln", 2.5f,
@@ -469,11 +465,16 @@ namespace ShipbreakerVR
             TrailerFlashFog = Bind("Dreh", "BlitzNebel", false,
                 ("Volumetric fog during the flash, lit by it: real light shafts, but expensive in VR (frame time in the log).",
                     "Volumetrischer Nebel während des Blitzes, von ihm angestrahlt: echte Lichtschächte, aber teuer in VR (Bildzeit im Log)."));
-            TrailerFlashDecay = Bind("Dreh", "BlitzAbklingen", 4f, "Seconds the flash's light takes to fade (to 5 %).", Between(0.3f, 20f));
-            TrailerFlashRecover = Bind("Dreh", "BlitzErholung", 7f, "Seconds the eye takes to get its exposure back after the flash.", Between(0.5f, 20f));
+            TrailerFlashDecay = Bind("Dreh", "BlitzAbklingen", 4f, "Seconds the flash's light takes to fade (to 5 %), until the hold.", Between(0.3f, 20f));
+            TrailerFlashRecover = Bind("Dreh", "BlitzErholung", 7f, "Seconds the eye takes to get its exposure back after the flash, until the hold.", Between(0.5f, 20f));
+            TrailerFlashHoldFrom = Bind("Dreh", "BlitzHaltenAb", 3.8f, "Seconds after the flash from which light and blinding stay as they are.", Between(0.5f, 20f));
+            TrailerFlashHoldUntil = Bind("Dreh", "BlitzHaltenBis", 5.8f, "Seconds after the flash until which they stay; then they go back to normal.", Between(0.5f, 30f));
+            TrailerFlashFadeOut = Bind("Dreh", "BlitzAusblenden", 5f, "Seconds light and blinding take to go back to normal after the hold.", Between(0.5f, 20f));
+            TrailerFlashRaysLeft = Bind("Dreh", "BlitzStrahlenLinks", 3f,
+                ("How far left of the gate's effect the fan of rays sits, in degrees.", "Wie weit links vom Effekt der Gate der Strahlenfächer sitzt, in Grad."), "Degrees.", Between(-15f, 15f));
+            TrailerFlashRaysDown = Bind("Dreh", "BlitzStrahlenRunter", 3f,
+                ("How far below the gate's effect the fan of rays sits, in degrees.", "Wie weit unter dem Effekt der Gate der Strahlenfächer sitzt, in Grad."), "Degrees.", Between(-15f, 15f));
             TrailerFlashPreGlow = Bind("Dreh", "BlitzVorgluehen", 1.6f, "Seconds before the flash (from the shot's sound) the light already glows faintly; 0 none.", Between(0f, 5f));
-            TrailerFlashSpotDistance = Bind("Dreh", "BlitzSpotAbstand", 150f, "Spotlight: metres from the head towards the gate.", Between(20f, 2000f));
-            TrailerFlashSpotCover = Bind("Dreh", "BlitzSpotBreite", 150f, "Spotlight: how wide its cone is at the head, in metres.", Between(10f, 2000f));
             TrailerFlashRaysAngle = Bind("Dreh", "BlitzStrahlenWinkel", 70f, "How wide the fan of rays is, in degrees seen from the head.", Between(5f, 170f));
             TrailerFlashFogPath = Bind("Dreh", "BlitzNebelDichte", 600f, "Volumetric fog at the flash's peak: metres one sees through (less is thicker).", Between(50f, 20000f));
             TrailerHeadTrack = Bind("Dreh", "Kopfspur", false,
@@ -503,9 +504,6 @@ namespace ShipbreakerVR
 
         // The background ship of the flyby (VrTrailerFlyby).
         public enum FlybyShip { A, B, C, D, E }
-
-        // The flash's light (VrTrailerFlashLight).
-        public enum FlashLightKind { Scheinwerfer, Richtungslicht }
 
         // A list setting with an option row, with the menu's names of its values in enum order.
         private static ConfigEntry<T> Bind<T>(string section, string key, T value, (string En, string De) hint, (string[] En, string[] De) names, string note = null)
