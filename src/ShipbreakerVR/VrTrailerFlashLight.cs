@@ -24,9 +24,12 @@ namespace ShipbreakerVR
     // - the end (Raik, 2026-11-25, take 20-28-16: the light stopped rather suddenly; as it is 3.8 s after the flash (video 32 s) it
     //   is right, from 5.8 s (34 s) it may slowly go back, normal by 10.8 s (39 s)): light and blinding stay as they are at
     //   Dreh/BlitzHaltenAb seconds until Dreh/BlitzHaltenBis, then go back to normal over Dreh/BlitzAusblenden seconds.
-    //   Meanwhile our light turns into the sun: its direction, colour and strength go over to the sun's, so at the end
-    //   the real sun takes over unseen (Raik, take 21-46-41: handing the shadows back at once jumped from shaded to
-    //   sunlit);
+    //   Meanwhile the light goes over from the flash to the sun without moving and without a jump: the flash's shadows
+    //   fade (its shadow dimmer to 0 by halfway) while it dims (from a fifth to four fifths of the way); halfway, when
+    //   its shadows are gone, the sun gets the shadows back at dimmer 0 (the same picture), and from there the sun's
+    //   light and shadows come back together. (Raik, take 21-46-41: handing the shadows back at once jumped from
+    //   shaded to sunlit; take 21-55-16: turning our light over to the sun's direction swept the yard wall's shadow
+    //   across the Jack.)
     // - glare: the same volume raises bloom (intensity, scatter) with the light, Dreh/BlitzUeberstrahlen;
     // - god rays: a fan of rays on a quad at the gate, turned to the head and slowly rolling, additive, depth-tested, so
     //   the station's parts in front cut them; Dreh/BlitzStrahlen, Dreh/BlitzStrahlenWinkel. Its material is a copy of a
@@ -61,7 +64,8 @@ namespace ShipbreakerVR
         private static Light sun;
         private static LightShadows sunShadows;
         private static HDAdditionalLightData sunData;
-        private static float sunLightDimmer = 1f;
+        private static float sunLightDimmer = 1f, sunShadowDimmer = 1f, flashShadowDimmer = 1f;
+        private static bool sunShadowsBack;
         private static Color sunColor = Color.white;
         private static bool sunSwapped;
         private static float sunLux;
@@ -171,7 +175,7 @@ namespace ShipbreakerVR
         {
             if (t < 0f) return PreGlow > 0f ? PreLevel * Smooth(Mathf.Clamp01((t + PreGlow) / PreGlow)) : 0f;
             if (t < Rise) return Mathf.Lerp(PreLevel, 1f, t / Rise);
-            return Mathf.Exp(-(Held(t) - Rise) * 3f / Decay) * (1f - Smooth(FadeProgress(t)));
+            return Mathf.Exp(-(Held(t) - Rise) * 3f / Decay) * (1f - Smooth(Mathf.Clamp01((FadeProgress(t) - 0.2f) / 0.6f)));
         }
 
         // 0..1: how far the eye is blinded: down in 0.4 s just after the flash, back over Recover seconds, held and faded
@@ -211,6 +215,8 @@ namespace ShipbreakerVR
                 .OrderByDescending(l => l.intensity).FirstOrDefault();
             sunData = sun != null ? sun.GetComponent<HDAdditionalLightData>() : null;
             sunLightDimmer = sunData != null ? sunData.lightDimmer : 1f;
+            sunShadowDimmer = sunData != null ? sunData.shadowDimmer : 1f;
+            sunShadowsBack = false;
             sunColor = sun != null ? (sun.useColorTemperature ? sun.color * Mathf.CorrelatedColorTemperatureToRGB(sun.colorTemperature) : sun.color) : Tint;
             sunLux = sunData != null ? sunData.intensity : sun != null ? sun.intensity : 0f;
             if (sunLux <= 0f) sunLux = 10000f;
@@ -264,6 +270,7 @@ namespace ShipbreakerVR
                 }
             }
             if (!copied) lightData.SetShadowResolution(2048);
+            flashShadowDimmer = lightData.shadowDimmer;
             lightData.interactsWithSky = false;
             lightData.lightDimmer = 1f;
             light.useColorTemperature = false;
@@ -419,13 +426,29 @@ namespace ShipbreakerVR
                 sunSwapped = true;
                 Plugin.Log.LogInfo($"Trailer flash light: the flash takes over from the sun (its shadows {sunShadows} and light off)");
             }
-            // Becoming the sun while fading out: direction, colour and strength go over to the sun's.
-            var toSun = sunSwapped ? Smooth(fade) : 0f;
-            var flashRotation = Quaternion.LookRotation(-dir);
-            light.transform.rotation = sun != null && toSun > 0f ? Quaternion.Slerp(flashRotation, sun.transform.rotation, toSun) : flashRotation;
-            lightData.SetColor(Color.Lerp(Tint, sunColor, toSun));
-            lightData.SetIntensity(level * sunLux + toSun * sunLux, LightUnit.Lux);
-            light.enabled = level > 0.0005f || sunSwapped;
+            light.transform.rotation = Quaternion.LookRotation(-dir);
+            lightData.SetIntensity(level * sunLux, LightUnit.Lux);
+            light.enabled = level > 0.0005f;
+            // The way back without a jump: the flash's shadows fade to nothing by halfway; then the sun takes the
+            // shadows at dimmer 0 (the same picture) and its light and shadows come back together.
+            if (sunSwapped)
+            {
+                lightData.shadowDimmer = flashShadowDimmer * (1f - Smooth(Mathf.Clamp01(fade / 0.5f)));
+                if (!sunShadowsBack && fade >= 0.5f)
+                {
+                    sunShadowsBack = true;
+                    lightData.EnableShadows(false);
+                    if (sunData != null) sunData.shadowDimmer = 0f;
+                    if (sun != null) sun.shadows = sunShadows;
+                    Plugin.Log.LogInfo("Trailer flash light: halfway back, the sun has its shadows again (faded in with its light)");
+                }
+                if (sunShadowsBack && sunData != null)
+                {
+                    var back = Smooth(Mathf.Clamp01((fade - 0.5f) / 0.5f));
+                    sunData.lightDimmer = sunLightDimmer * back;
+                    sunData.shadowDimmer = sunShadowDimmer * back;
+                }
+            }
 
             var ev = blind * Setting(VrSettings.TrailerFlashDarken, 2.5f);
             if (gameMode == ExposureMode.Fixed) exposure.fixedExposure.value = gameFixed + ev;
@@ -458,7 +481,7 @@ namespace ShipbreakerVR
                     side.Normalize();
                     var up = Vector3.Cross(dir, side);
                     var raysDir = Quaternion.AngleAxis(-Setting(VrSettings.TrailerFlashRaysLeft, 3f), up)
-                        * Quaternion.AngleAxis(Setting(VrSettings.TrailerFlashRaysDown, 2f), side) * dir;
+                        * Quaternion.AngleAxis(Setting(VrSettings.TrailerFlashRaysDown, 3f), side) * dir;
                     rays.transform.SetPositionAndRotation(head + raysDir * at, Quaternion.LookRotation(raysDir, vr.Camera.transform.up) * Quaternion.Euler(0f, 0f, Time.time * 3f));
                     rays.transform.localScale = new Vector3(size, size, 1f);
                     raysMaterial.SetColor("_UnlitColor", RaysTint * (strength * RaysHdr));
@@ -512,9 +535,14 @@ namespace ShipbreakerVR
             if (sunSwapped)
             {
                 if (sun != null) sun.shadows = sunShadows;
-                if (sunData != null) sunData.lightDimmer = sunLightDimmer;
+                if (sunData != null)
+                {
+                    sunData.lightDimmer = sunLightDimmer;
+                    sunData.shadowDimmer = sunShadowDimmer;
+                }
                 sunSwapped = false;
             }
+            sunShadowsBack = false;
             if (light != null) light.enabled = false;
             sunData = null;
             RestoreVolumetrics();
