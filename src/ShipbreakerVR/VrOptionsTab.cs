@@ -107,6 +107,8 @@ namespace ShipbreakerVR
             Views(unified) = set.Views;
             Tabs(unified) = set.Tabs;
             if (sets.ShowsVr != vr || Active(unified) >= set.Screens.Length) Active(unified) = 0;
+            if (vr && VrOptionsMenu.StartTab >= 0 && VrOptionsMenu.StartTab < set.Screens.Length) Active(unified) = VrOptionsMenu.StartTab;
+            VrOptionsMenu.StartTab = -1;
             sets.ShowsVr = vr;
             foreach (var tab in other.Tabs) if (tab != null) tab.gameObject.SetActive(false);
             foreach (var tab in set.Tabs) if (tab != null) tab.gameObject.SetActive(true);

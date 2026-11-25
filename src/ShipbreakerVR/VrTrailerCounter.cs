@@ -57,7 +57,8 @@ namespace ShipbreakerVR
         private static int shownCue = -2;
 
         // -1 off, 0 left, 1 right.
-        private static int eye;
+        private static int eye => VrSettings.TrailerCounterEye == null ? 0
+            : VrSettings.TrailerCounterEye.Value == VrSettings.TrailerEye.Links ? 0 : VrSettings.TrailerCounterEye.Value == VrSettings.TrailerEye.Rechts ? 1 : -1;
         private static Mesh mesh;
         private static Material material;
         private static int shownTenths = -1;
@@ -67,7 +68,8 @@ namespace ShipbreakerVR
 
         public static void SwitchEye()
         {
-            eye = eye == 0 ? 1 : eye == 1 ? -1 : 0;
+            if (VrSettings.TrailerCounterEye != null)
+                VrSettings.TrailerCounterEye.Value = eye == 0 ? VrSettings.TrailerEye.Rechts : eye == 1 ? VrSettings.TrailerEye.Aus : VrSettings.TrailerEye.Links;
             Plugin.Log.LogInfo($"Trailer counter: {(eye == 0 ? "left eye" : eye == 1 ? "right eye" : "off")} (Ctrl+F12)");
         }
 

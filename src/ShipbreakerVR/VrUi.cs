@@ -444,6 +444,7 @@ namespace ShipbreakerVR
             }
             VrTrailerCounter.Draw(cmd, eye);
             VrTrailerHorizon.Draw(cmd, eye);
+            VrTrailerOverlay.Draw(cmd, eye, view, menuMode ? (Matrix4x4?)null : screenMatrix);
             renderContext.ExecuteCommandBuffer(cmd);
             cmd.Clear();
             renderContext.SetupCameraProperties(context.hdCamera.camera, true);
@@ -499,6 +500,17 @@ namespace ShipbreakerVR
             var filtering = new FilteringSettings(RenderQueueRange.transparent);
             renderContext.DrawRenderers(results, ref drawing, ref filtering);
             renderContext.SetupCameraProperties(context.hdCamera.camera, true);
+        }
+
+        // The last matrices of another eye (this frame's or the one before), for drawing in one eye what the other sees
+        // (VrTrailerOverlay's recording frame).
+        internal static bool TryEye(int eye, out Matrix4x4 view, out Matrix4x4 proj)
+        {
+            view = proj = Matrix4x4.identity;
+            if (eye < 0 || eye > 7 || eyeFrame[eye] < Time.frameCount - 2) return false;
+            view = eyeView[eye];
+            proj = eyeProj[eye];
+            return true;
         }
 
         // Matrices of the eye HDRP is currently rendering (MultiPass: one pass per eye).

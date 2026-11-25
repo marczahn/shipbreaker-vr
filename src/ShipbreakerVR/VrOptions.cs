@@ -163,8 +163,38 @@ namespace ShipbreakerVR
                 new BoolRow { Label = L("Share work between eyes", "Augen teilen"), Entry = VrSettings.EyeSharing },
                 new BoolRow { Label = L("Alternate eyes", "Augen abwechselnd"), Entry = VrSettings.AlternateEyes },
                 new BoolRow { Label = L("Performance display", "Leistungsanzeige"), Entry = VrSettings.PerformanceOverlay },
+                // Trailer shoot only (branch claude/dreh-build): every shoot tool that can be switched, in one tab, which
+                // the pause menu's "Shoot tools" entry opens at once (VrOptionsMenu), as Raik asked (2026-11-25).
+                Header(ShootTools),
+                new BoolRow { Label = L("Shoot tools", "Drehwerkzeuge"), Entry = VrSettings.TrailerTools },
+                new BoolRow { Label = L("Button list next to the HUD", "Tasten-Legende neben dem HUD"), Entry = VrSettings.TrailerLegend },
+                new BoolRow { Label = L("Recording frame", "Aufnahmerahmen"), Entry = VrSettings.TrailerFrame },
+                new BoolRow { Label = L("Artificial horizon", "Künstlicher Horizont"), Entry = VrSettings.TrailerHorizon },
+                EnumRow(L("Counter eye", "Zähler-Auge"), VrSettings.TrailerCounterEye),
+                new BoolRow { Label = L("HUD and lasers in takes", "HUD und Laser in der Aufnahme"), Entry = VrSettings.TrailerHudInTake },
+                new ActionRow
+                {
+                    Label = L("Next ship paint", "Nächste Lackierung"), Run = VrTrailerSkin.Next,
+                    Explained = () => L($"The ship in the bay gets the next paint of its family, and every ship of that family after it (now: {Paint()}). Like Ctrl+PageUp.",
+                        $"Das Schiff in der Bucht bekommt die nächste Lackierung seiner Familie, ebenso jedes weitere Schiff dieser Familie (jetzt: {Paint()}). Wie Strg+Bild hoch."),
+                },
+                new ActionRow
+                {
+                    Label = L("Previous ship paint", "Vorige Lackierung"), Run = VrTrailerSkin.Previous,
+                    Explained = () => L($"The previous paint of the family (now: {Paint()}). Like Ctrl+PageDown.", $"Die vorige Lackierung der Familie (jetzt: {Paint()}). Wie Strg+Bild runter."),
+                },
+                new ActionRow
+                {
+                    Label = L("Ship's own paint", "Eigene Lackierung"), Run = VrTrailerSkin.Own,
+                    Explained = () => L("Every ship keeps its own paint again. Like Ctrl+End.", "Jedes Schiff hat wieder seine eigene Lackierung. Wie Strg+Ende."),
+                },
             };
         }
+
+        // The shoot tools' tab (Groups), which the pause menu's "Shoot tools" entry opens.
+        public static string ShootTools => L("Shoot tools", "Drehwerkzeuge");
+
+        private static string Paint() => string.IsNullOrEmpty(VrSettings.TrailerSkin?.Value) ? L("the ship's own", "die eigene") : VrSettings.TrailerSkin.Value;
 
         // Texts follow the game's language: German, otherwise English.
         public static string L(string english, string german) => German ? german : english;

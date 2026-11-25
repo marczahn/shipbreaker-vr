@@ -20,6 +20,10 @@ namespace ShipbreakerVR
     internal static class VrOptionsMenu
     {
         public static bool VrMode;
+        // The VR tab to open on (VrOptionsTab.Show), -1 the first: the "Shoot tools" entry opens its tab.
+        public static int StartTab = -1;
+        // Trailer shoot only (branch claude/dreh-build): a third entry, "Shoot tools", right below "VR options".
+        private const string ShootName = "ShipbreakerVR Shoot Tools Button";
 
         private const string Name = "ShipbreakerVR Options Button";
         // The localization ID of "Options" on the main and the pause menu's buttons (seen in the game, 2026-11-03).
@@ -56,8 +60,9 @@ namespace ShipbreakerVR
             {
                 if (!text.gameObject.scene.IsValid() || LocId(text) != OptionsText) continue;
                 var button = Up<UIButton>(text.transform) ?? (Component)Up<Button>(text.transform);
-                if (button == null || button.name == Name || HasCopy(button.transform) || Up<UnifiedOptionsScreen>(text.transform) != null) continue;
-                Add(button);
+                if (button == null || button.name == Name || button.name == ShootName || Up<UnifiedOptionsScreen>(text.transform) != null) continue;
+                if (!HasCopy(button.transform, Name)) Add(button, Name, Label, -1);
+                if (!HasCopy(button.transform, ShootName)) Add(button, ShootName, VrOptions.ShootTools, 0);
             }
         }
 
@@ -72,18 +77,20 @@ namespace ShipbreakerVR
             return null;
         }
 
-        private static bool HasCopy(Transform button) =>
-            button.parent != null && button.parent.Cast<Transform>().Any(child => child.name == Name);
+        private static bool HasCopy(Transform button, string name) =>
+            button.parent != null && button.parent.Cast<Transform>().Any(child => child.name == name);
 
-        // A copy of an Options button: its click sets VrMode and then clicks the original.
-        private static void Add(Component source)
+        // A copy of an Options button: its click sets VrMode (and the tab: -1 the first, 0 the shoot tools') and then
+        // clicks the original.
+        private static void Add(Component source, string name, string label, int tab)
         {
-            var copy = Copy(source.gameObject);
+            var copy = Copy(source.gameObject, name, label);
             var doozy = source.GetComponent<UIButton>();
             var plain = source.GetComponent<Button>();
             UnityAction open = () =>
             {
                 VrMode = true;
+                StartTab = tab < 0 ? -1 : System.Array.IndexOf(VrOptions.Groups(), VrOptions.ShootTools);
                 if (doozy != null) doozy.ExecuteClick();
                 else if (plain != null) plain.onClick.Invoke();
             };
@@ -101,19 +108,19 @@ namespace ShipbreakerVR
                 Silence(b.onClick);
                 b.onClick.AddListener(open);
             }
-            Log($"'{Label}' added above '{VrUtil.Path(source.transform)}' ({(doozy != null ? "Doozy button" : "button")})");
+            Log($"'{label}' added above '{VrUtil.Path(source.transform)}' ({(doozy != null ? "Doozy button" : "button")})");
         }
 
         // A copy of the button just above it, with our label instead of its localized one. Without a layout group the
         // buttons below make room by the distance between two buttons.
-        private static GameObject Copy(GameObject source)
+        private static GameObject Copy(GameObject source, string name, string label)
         {
             var parent = source.transform.parent;
             var copy = Object.Instantiate(source, parent, false);
-            copy.name = Name;
+            copy.name = name;
             copy.transform.SetSiblingIndex(source.transform.GetSiblingIndex());
             foreach (var localized in copy.GetComponentsInChildren<LocalizedTextMeshProUGUI>(true)) Object.DestroyImmediate(localized);
-            foreach (var text in copy.GetComponentsInChildren<TextMeshProUGUI>(true)) VrOptions.SetText(text, Label);
+            foreach (var text in copy.GetComponentsInChildren<TextMeshProUGUI>(true)) VrOptions.SetText(text, label);
             if (parent != null && parent.GetComponent<LayoutGroup>() == null)
             {
                 var below = parent.Cast<Transform>().Where(child => child != copy.transform && child.GetSiblingIndex() > copy.transform.GetSiblingIndex()
