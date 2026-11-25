@@ -94,6 +94,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<TrailerEye> TrailerCounterEye;
         public static ConfigEntry<bool> TrailerLegend;
         public static ConfigEntry<bool> TrailerFrame;
+        public static ConfigEntry<TrailerGrapple> TrailerGrappleLevel;
         public static ConfigEntry<string> TrailerSkin;
         public static ConfigEntry<int> TrailerSkinSeed;
 
@@ -390,6 +391,11 @@ namespace ShipbreakerVR
             TrailerFrame = Bind("Dreh", "Aufnahmerahmen", true,
                 ("A thin frame just outside what OBS records, in the eye OBS does not record (so never in the video), also during takes. Worked out from the OBS mirror's settings (overscan, smoothing margin, canvas).",
                     "Dünner Rahmen knapp außerhalb dessen, was OBS aufnimmt, in dem Auge, das OBS nicht aufnimmt (also nie im Video), auch während der Aufnahme. Berechnet aus den Einstellungen des OBS-Mirrors (Overscan, Glättungsrand, Leinwand)."));
+            TrailerGrappleLevel = Bind("Dreh", "GrapplerStufe", TrailerGrapple.Spiel,
+                ("The grapple beam's look at an upgrade level, e.g. a weaker beam as in the middle of the game. Only the look: the pull stays as upgraded.",
+                    "Aussehen des Grapplerstrahls auf einer Ausbaustufe, z. B. ein schwächerer Strahl wie mitten im Spiel. Nur das Aussehen: die Zugkraft bleibt wie ausgebaut."),
+                (new[] { "As in the game", "Level 1", "Level 2", "Level 3", "Level 4", "Level 5" },
+                    new[] { "Wie im Spiel", "Stufe 1", "Stufe 2", "Stufe 3", "Stufe 4", "Stufe 5" }));
             TrailerSkin = Bind("Dreh", "Lackierung", "",
                 "With Drehwerkzeuge: every ship of this paint's family gets this paint (e.g. MackerelSkin_LynxRail002; the family is the name up to Skin), only drawn, never saved. Empty: the ship's own. Ctrl+PageUp/PageDown steps through the family's paints on the ship in the bay and writes the one shown here, Ctrl+End empties it.");
             TrailerSkinSeed = Bind("Dreh", "LackierungSeed", -1,
@@ -406,6 +412,9 @@ namespace ShipbreakerVR
 
         // The eye of the take counter (VrTrailerCounter): left, right, none.
         public enum TrailerEye { Links, Rechts, Aus }
+
+        // The grapple beam's look (VrTrailerGrapple): as in the game, or an upgrade level.
+        public enum TrailerGrapple { Spiel, Stufe1, Stufe2, Stufe3, Stufe4, Stufe5 }
 
         // A list setting with an option row, with the menu's names of its values in enum order.
         private static ConfigEntry<T> Bind<T>(string section, string key, T value, (string En, string De) hint, (string[] En, string[] De) names, string note = null)

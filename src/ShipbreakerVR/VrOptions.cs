@@ -174,6 +174,7 @@ namespace ShipbreakerVR
                 EnumRow(L("Counter eye", "Zähler-Auge"), VrSettings.TrailerCounterEye),
                 new BoolRow { Label = L("HUD and lasers in takes", "HUD und Laser in der Aufnahme"), Entry = VrSettings.TrailerHudInTake },
                 new BoolRow { Label = L("Test tools (script build)", "Testwerkzeuge (Skriptbuild)"), Entry = VrSettings.LocalTools },
+                EnumRow(L("Grapple beam", "Grapplerstrahl"), VrSettings.TrailerGrappleLevel),
                 new ActionRow
                 {
                     Label = L("Next ship paint", "Nächste Lackierung"), Run = VrTrailerSkin.Next,
