@@ -178,6 +178,14 @@ namespace ShipbreakerVR
                 new BoolRow { Label = L("Grapple pull to match", "Zugkraft passend zur Stufe"), Entry = VrSettings.TrailerGrappleStrength },
                 new SliderRow { Label = L("Head smoothing", "Kopfglättung"), Entry = VrSettings.TrailerHeadSmoothing, Format = "0", Step = 5f },
                 new SliderRow { Label = L("Hand smoothing", "Handglättung"), Entry = VrSettings.TrailerHandSmoothing, Format = "0", Step = 5f },
+                new BoolRow { Label = L("Kiosk neutral in takes", "Kiosk im Take neutral"), Entry = VrSettings.TrailerKioskNeutral },
+                new BoolRow { Label = L("Kiosk all grey", "Kiosk ganz grau"), Entry = VrSettings.TrailerKioskGrey },
+                new ActionRow
+                {
+                    Label = L("Try the kiosk neutral", "Kiosk neutral probieren"), Run = VrTrailerKiosk.Try,
+                    Explained = () => L("Shows the kiosk as in a take, without recording. Again: back as it was.",
+                        "Zeigt den Kiosk wie im Take, ohne Aufnahme. Nochmal: wieder wie vorher."),
+                },
                 new BoolRow { Label = L("Head track in takes", "Kopfspur im Take"), Entry = VrSettings.TrailerHeadTrack },
                 new SliderRow { Label = L("Head track marker X", "Kopfspur-Marke X"), Entry = VrSettings.TrailerHeadTrackX, Format = "0.00", Step = 0.01f },
                 new SliderRow { Label = L("Head track marker Y", "Kopfspur-Marke Y"), Entry = VrSettings.TrailerHeadTrackY, Format = "0.00", Step = 0.01f },
