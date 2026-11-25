@@ -95,6 +95,8 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> TrailerLegend;
         public static ConfigEntry<bool> TrailerFrame;
         public static ConfigEntry<TrailerGrapple> TrailerGrappleLevel;
+        public static ConfigEntry<float> TrailerHeadSmoothing;
+        public static ConfigEntry<float> TrailerHandSmoothing;
         public static ConfigEntry<string> TrailerSkin;
         public static ConfigEntry<int> TrailerSkinSeed;
 
@@ -396,6 +398,14 @@ namespace ShipbreakerVR
                     "Aussehen des Grapplerstrahls auf einer Ausbaustufe, z. B. ein schwächerer Strahl wie mitten im Spiel. Nur das Aussehen: die Zugkraft bleibt wie ausgebaut."),
                 (new[] { "As in the game", "Level 1", "Level 2", "Level 3", "Level 4", "Level 5" },
                     new[] { "Wie im Spiel", "Stufe 1", "Stufe 2", "Stufe 3", "Stufe 4", "Stufe 5" }));
+            TrailerHeadSmoothing = Bind("Dreh", "KopfGlaettung", 0f,
+                ("Smooths the head's movements for takes: 0 none, 100 very strong (tremor and small movements nearly gone, a real turn still comes through). Also in the headset: the world floats a little behind a head movement, which can be uncomfortable at high values.",
+                    "Glättet die Kopfbewegungen für Aufnahmen: 0 keine, 100 sehr kräftig (Zittern und kleine Bewegungen fast weg, eine echte Drehung kommt trotzdem an). Auch im Headset: die Welt schwimmt bei Kopfbewegungen etwas nach, bei hohen Werten kann das unangenehm sein."),
+                "0 to 100.", Between(0f, 100f));
+            TrailerHandSmoothing = Bind("Dreh", "HandGlaettung", 0f,
+                ("Smooths the hands' movements for takes: 0 none (then Experimente/HandGlaettung as before), 100 very strong. Hands, tools and grabbing follow the smoothed hands.",
+                    "Glättet die Handbewegungen für Aufnahmen: 0 keine (dann wie bisher Experimente/HandGlaettung), 100 sehr kräftig. Hände, Werkzeuge und Greifen folgen den geglätteten Händen."),
+                "0 to 100. Above 0 it replaces Experimente/HandGlaettung.", Between(0f, 100f));
             TrailerSkin = Bind("Dreh", "Lackierung", "",
                 "With Drehwerkzeuge: every ship of this paint's family gets this paint (e.g. MackerelSkin_LynxRail002; the family is the name up to Skin), only drawn, never saved. Empty: the ship's own. Ctrl+PageUp/PageDown steps through the family's paints on the ship in the bay and writes the one shown here, Ctrl+End empties it.");
             TrailerSkinSeed = Bind("Dreh", "LackierungSeed", -1,

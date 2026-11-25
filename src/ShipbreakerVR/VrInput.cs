@@ -168,7 +168,12 @@ namespace ShipbreakerVR
                     var turn = Quaternion.identity;
                     var charge = VrXr.IsRunning && VrChargeByHand.Steadies(this);
                     var smooth = VrXr.IsRunning && VrSettings.HandSmoothing != null ? VrSettings.HandSmoothing.Value : 0f;
-                    var wanted = (charge || smooth > 0f)
+                    // The shoot's stronger smoothing (Dreh/HandGlaettung, VrTrailerSmooth) instead, while it is on.
+                    var shoot = VrTrailerSmooth.Hands(out var shootWithin, out var shootAngle, out var shootLag);
+                    var within = shoot ? shootWithin : SmoothWithin * smooth;
+                    var angle = shoot ? shootAngle : SmoothAngle * smooth;
+                    var lag = shoot ? shootLag : SmoothLag;
+                    var wanted = (charge || within > 0f || angle > 0f)
                         && Device.TryGetFeatureValue(CommonUsages.devicePosition, out at) && Device.TryGetFeatureValue(CommonUsages.deviceRotation, out turn);
                     if (!wanted) steadied = false;
                     else
@@ -187,8 +192,8 @@ namespace ShipbreakerVR
                         else
                         {
                             var dt = Time.unscaledDeltaTime;
-                            steadyAt = Vector3.Lerp(steadyAt, at, VrToolSteady.Follow((at - steadyAt).magnitude, SmoothWithin * smooth, SmoothLag, dt));
-                            steadyTurn = Quaternion.Slerp(steadyTurn, turn, VrToolSteady.Follow(VrToolSteady.Angle(steadyTurn, turn), SmoothAngle * smooth, SmoothLag, dt));
+                            steadyAt = Vector3.Lerp(steadyAt, at, VrToolSteady.Follow((at - steadyAt).magnitude, within, lag, dt));
+                            steadyTurn = Quaternion.Slerp(steadyTurn, turn, VrToolSteady.Follow(VrToolSteady.Angle(steadyTurn, turn), angle, lag, dt));
                         }
                         steadied = true;
                         steadyRaw = at;

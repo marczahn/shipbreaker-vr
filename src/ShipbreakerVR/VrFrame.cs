@@ -74,6 +74,7 @@ namespace ShipbreakerVR
             ("vr options tab", VrOptionsTab.Update),
             ("trailer mark", VrTrailerMark.Update),
             ("trailer grapple", VrTrailerGrapple.Update),
+            ("trailer smoothing", VrTrailerSmooth.Update),
         };
 
         private static readonly (string Name, System.Action Step)[] FixedSteps =
