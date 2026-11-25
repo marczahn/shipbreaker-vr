@@ -445,6 +445,7 @@ namespace ShipbreakerVR
             VrTrailerCounter.Draw(cmd, eye);
             VrTrailerHorizon.Draw(cmd, eye);
             VrTrailerOverlay.Draw(cmd, eye, view, menuMode ? (Matrix4x4?)null : screenMatrix);
+            VrTrailerHeadTrack.Draw(cmd, eye, view, proj);
             renderContext.ExecuteCommandBuffer(cmd);
             cmd.Clear();
             renderContext.SetupCameraProperties(context.hdCamera.camera, true);
