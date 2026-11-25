@@ -94,6 +94,11 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> TrailerGrappleStrength;
         public static ConfigEntry<float> TrailerHeadSmoothing;
         public static ConfigEntry<float> TrailerHandSmoothing;
+        public static ConfigEntry<FlybyShip> TrailerFlybyShip;
+        public static ConfigEntry<float> TrailerFlybyBrightness, TrailerFlybyDistance, TrailerFlybyHeight, TrailerFlybyBearing, TrailerFlybyAngle,
+            TrailerFlybyPath, TrailerFlybyDuration, TrailerFlybySoundLead, TrailerFlybyDelay, TrailerFlybyLength, TrailerFlybyPlumeSize, TrailerFlybyPlumeLength;
+        public static ConfigEntry<bool> TrailerFlybyLeftToRight, TrailerFlybyNosePlus;
+        public static ConfigEntry<string> TrailerFlybySound, TrailerFlybyEngines;
         public static ConfigEntry<string> TrailerSkin;
         public static ConfigEntry<int> TrailerSkinSeed;
 
@@ -397,6 +402,37 @@ namespace ShipbreakerVR
                 ("Smooths the hands' movements for takes: 0 none (then Experimente/HandGlaettung as before), 100 very strong. Hands, tools and grabbing follow the smoothed hands.",
                     "Glättet die Handbewegungen für Aufnahmen: 0 keine (dann wie bisher Experimente/HandGlaettung), 100 sehr kräftig. Hände, Werkzeuge und Greifen folgen den geglätteten Händen."),
                 "0 to 100. Above 0 it replaces Experimente/HandGlaettung.", Between(0f, 100f));
+            TrailerFlybyShip = Bind("Dreh", "VorbeiflugSchiff", FlybyShip.A,
+                ("Which of the station's background ships flies past.", "Welches der Hintergrundschiffe der Station vorbeifliegt."),
+                (new[] { "A", "B", "C", "D", "E" }, new[] { "A", "B", "C", "D", "E" }));
+            TrailerFlybyDistance = Bind("Dreh", "VorbeiflugAbstand", 300f,
+                ("How far away the ship passes at its nearest, in metres.", "Wie weit entfernt das Schiff am nächsten Punkt vorbeifliegt, in Metern."), "Metres.", Between(30f, 3000f));
+            TrailerFlybyBearing = Bind("Dreh", "VorbeiflugRichtung", 0f,
+                ("Where its nearest point lies, in degrees from where you look when it starts: 0 ahead, 90 right, -90 left, 180 behind.",
+                    "Wo sein nächster Punkt liegt, in Grad von deiner Blickrichtung beim Start: 0 vorn, 90 rechts, -90 links, 180 hinten."), "Degrees.", Between(-180f, 180f));
+            TrailerFlybyHeight = Bind("Dreh", "VorbeiflugHoehe", 40f,
+                ("How far above your head it passes, in metres (below with a minus).", "Wie hoch über deinem Kopf es vorbeifliegt, in Metern (darunter mit Minus)."), "Metres.", Between(-500f, 500f));
+            TrailerFlybyLeftToRight = Bind("Dreh", "VorbeiflugLinksNachRechts", true,
+                ("On: it flies from left to right. Off: from right to left.", "An: es fliegt von links nach rechts. Aus: von rechts nach links."));
+            TrailerFlybyBrightness = Bind("Dreh", "VorbeiflugHell", 1.6f,
+                ("How much brighter than the background ships its paint is.", "Wie viel heller als die Hintergrundschiffe seine Farbe ist."), "Factor.", Between(0.5f, 5f));
+            TrailerFlybyDelay = Bind("Dreh", "VorbeiflugVerzoegerung", 10f,
+                ("Seconds from starting it (menu, Ctrl+F8) to its sound, to close the menu and settle.", "Sekunden vom Starten (Menü, Strg+F8) bis zu seinem Ton, um das Menü zu schließen und sich einzurichten."), "Seconds.", Between(0f, 60f));
+            TrailerFlybyDuration = Bind("Dreh", "VorbeiflugDauer", 14f,
+                ("How long the flight takes, in seconds.", "Wie lange der Flug dauert, in Sekunden."), "Seconds.", Between(2f, 60f));
+            TrailerFlybySoundLead = Bind("Dreh", "VorbeiflugTonVorlauf", 3f,
+                ("Seconds the sound starts before the ship moves.", "Sekunden, die der Ton vor dem Schiff beginnt."), "Seconds.", Between(0f, 15f));
+            TrailerFlybyAngle = Bind("Dreh", "VorbeiflugWinkel", 20f,
+                "Degrees the path is turned towards you from straight across, so the nose and the side show rather than the stern.", Between(-60f, 60f));
+            TrailerFlybyPath = Bind("Dreh", "VorbeiflugStrecke", 1200f, "How long the path is, in metres.", Between(100f, 6000f));
+            TrailerFlybyLength = Bind("Dreh", "VorbeiflugLaenge", 90f, "How long the ship is, in metres.", Between(5f, 500f));
+            TrailerFlybyNosePlus = Bind("Dreh", "VorbeiflugNaseVorn", true, "The ship's nose at the + end of its mesh's long axis (false: the - end, if it flies backwards).");
+            TrailerFlybyPlumeSize = Bind("Dreh", "VorbeiflugFlammeBreite", 0.5f, "How wide each engine's flame is, against the hull's height.", Between(0.1f, 2f));
+            TrailerFlybyPlumeLength = Bind("Dreh", "VorbeiflugFlammeLaenge", 2f, "How long the flame is behind the engine, against its width; 0 for only the disc facing back (as on the Polaris).", Between(0f, 10f));
+            TrailerFlybyEngines = Bind("Dreh", "VorbeiflugDuesen", "0.4,0;-0.4,0",
+                "Where the engines sit on the stern: side,height pairs separated by ; in halves of the hull's width and height (0,0 the middle).");
+            TrailerFlybySound = Bind("Dreh", "VorbeiflugTon", "sfx_polaris_undocking",
+                "The game's Wwise event played on the ship (e.g. sfx_polaris_undocking, sfx_polaris_docking, sfx_polaris_inrange, sfx_env_thrusterSmall); empty for none.");
             TrailerSkin = Bind("Dreh", "Lackierung", "",
                 "With Drehwerkzeuge: every ship of this paint's family gets this paint (e.g. MackerelSkin_LynxRail002; the family is the name up to Skin), only drawn, never saved. Empty: the ship's own. Ctrl+PageUp/PageDown steps through the family's paints on the ship in the bay and writes the one shown here, Ctrl+End empties it.");
             TrailerSkinSeed = Bind("Dreh", "LackierungSeed", -1,
@@ -413,6 +449,9 @@ namespace ShipbreakerVR
 
         // The eye of the take counter (VrTrailerCounter): left, right, none.
         public enum TrailerEye { Links, Rechts, Aus }
+
+        // The background ship of the flyby (VrTrailerFlyby).
+        public enum FlybyShip { A, B, C, D, E }
 
         // A list setting with an option row, with the menu's names of its values in enum order.
         private static ConfigEntry<T> Bind<T>(string section, string key, T value, (string En, string De) hint, (string[] En, string[] De) names, string note = null)
