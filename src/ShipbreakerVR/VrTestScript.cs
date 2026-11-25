@@ -71,6 +71,7 @@ namespace ShipbreakerVR
     //   record stop                        stops saving
     //   hud on|off                         the HUD visor in front of the eyes (menus stay)
     //   lasers on|off                      the aiming lasers and tool lines
+    //   flyby [DELAY] | flyby stop         a background ship flies past (VrTrailerFlyby), its sound DELAY s later (0 if left out)
     //   hide TEXT                          switches off every renderer whose object path contains TEXT, e.g. geo_arms
     //                                      (the suit's arms); objects that appear later are not hidden; hide off shows
     //                                      them all again
@@ -465,6 +466,10 @@ namespace ShipbreakerVR
                     return;
                 case "lasers":
                     HideLasers = !OnOff(words[1]);
+                    return;
+                case "flyby":
+                    if (words.Length > 1 && words[1].ToLowerInvariant() == "stop") VrTrailerFlyby.Stop("script");
+                    else VrTrailerFlyby.Schedule("script", words.Length > 1 ? Math.Max(0f, Number(words[1])) : 0f);
                     return;
                 case "hide":
                 {
