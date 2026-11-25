@@ -90,6 +90,10 @@ namespace ShipbreakerVR
         // Trailer shoot only (branch claude/dreh-build): all the shoot's tools under one switch, and the horizon.
         public static ConfigEntry<bool> TrailerTools;
         public static ConfigEntry<bool> TrailerHorizon;
+        public static ConfigEntry<bool> TrailerHudInTake;
+        public static ConfigEntry<TrailerEye> TrailerCounterEye;
+        public static ConfigEntry<bool> TrailerLegend;
+        public static ConfigEntry<bool> TrailerFrame;
         public static ConfigEntry<string> TrailerSkin;
         public static ConfigEntry<int> TrailerSkinSeed;
 
@@ -367,9 +371,25 @@ namespace ShipbreakerVR
             AlternateEyesKey = Bind("Tasten", "AugenAbwechselnd", new KeyboardShortcut(KeyCode.F11),
                 "Switches Rendering/AugenAbwechselnd on and off.");
             TrailerTools = Bind("Dreh", "Drehwerkzeuge", true,
-                "Trailer shoot only, all together (Raik, 2026-11-24: switched off at once, nothing left behind): X+A and Ctrl+F9 for the OBS recording, X+B and Ctrl+F10 for the Rail Gate's flash, the take counter with its cues, HUD off and the aim lasers in the counter's eye only in takes, the horizon, the ship's paint (Lackierung), the shift's restart (X+Y then A+B, Ctrl+F5 then Ctrl+F6), Ctrl+F7, F11, F12, PageUp, PageDown, End. Off: the game as in the release.");
+                ("Trailer shoot only: every shoot tool together. Off: the game as in the release (a running take is stopped).",
+                    "Nur für den Trailer-Dreh: alle Drehwerkzeuge zusammen. Aus: das Spiel wie im Release (eine laufende Aufnahme wird gestoppt)."),
+                "All together (Raik, 2026-11-24: switched off at once, nothing left behind): X+A and Ctrl+F9 for the OBS recording, X+B and Ctrl+F10 for the Rail Gate's flash, the take counter with its cues, HUD off and the aim lasers in the counter's eye only in takes, the horizon, the ship's paint (Lackierung), the shift's restart (X+Y then A+B, Ctrl+F5 then Ctrl+F6), Ctrl+F7, F11, F12, PageUp, PageDown, End. Off: the game as in the release.");
             TrailerHorizon = Bind("Dreh", "Horizont", true,
-                "With Drehwerkzeuge: an artificial horizon (lines every 10 degrees, as in a jet's HUD) in the counter's eye, to keep the head level. Ctrl+F7 switches it.");
+                ("An artificial horizon in the counter's eye (lines every 10 degrees), to keep the head level. Ctrl+F7 switches it too.",
+                    "Künstlicher Horizont im Zähler-Auge (Linien alle 10 Grad), um den Kopf gerade zu halten. Auch Strg+F7."));
+            TrailerHudInTake = Bind("Dreh", "HudImTake", false,
+                ("Off: no HUD while a take is recorded, the aim lasers only in the counter's eye. On: HUD and lasers as always. Ctrl+F11 switches it too.",
+                    "Aus: während der Aufnahme kein HUD, Ziel-Laser nur im Zähler-Auge. An: HUD und Laser wie immer. Auch Strg+F11."));
+            TrailerCounterEye = Bind("Dreh", "ZaehlerAuge", TrailerEye.Links,
+                ("The eye the take counter, the horizon and the recording frame are drawn in: the one OBS does not record (OBS records the right one). Ctrl+F12 switches it too.",
+                    "Auge für Sekundenzähler, Horizont und Aufnahmerahmen: das, das OBS nicht aufnimmt (OBS nimmt das rechte auf). Auch Strg+F12."),
+                (new[] { "Left", "Right", "Off" }, new[] { "Links", "Rechts", "Aus" }));
+            TrailerLegend = Bind("Dreh", "Legende", true,
+                ("A small list of the shoot's controller buttons to the right of the HUD, while no take is recorded.",
+                    "Kleine Liste der Controller-Tasten für den Dreh rechts neben dem HUD, solange keine Aufnahme läuft."));
+            TrailerFrame = Bind("Dreh", "Aufnahmerahmen", true,
+                ("A thin frame just outside what OBS records, in the eye OBS does not record (so never in the video), also during takes. Worked out from the OBS mirror's settings (overscan, smoothing margin, canvas).",
+                    "Dünner Rahmen knapp außerhalb dessen, was OBS aufnimmt, in dem Auge, das OBS nicht aufnimmt (also nie im Video), auch während der Aufnahme. Berechnet aus den Einstellungen des OBS-Mirrors (Overscan, Glättungsrand, Leinwand)."));
             TrailerSkin = Bind("Dreh", "Lackierung", "",
                 "With Drehwerkzeuge: every ship of this paint's family gets this paint (e.g. MackerelSkin_LynxRail002; the family is the name up to Skin), only drawn, never saved. Empty: the ship's own. Ctrl+PageUp/PageDown steps through the family's paints on the ship in the bay and writes the one shown here, Ctrl+End empties it.");
             TrailerSkinSeed = Bind("Dreh", "LackierungSeed", -1,
@@ -383,6 +403,9 @@ namespace ShipbreakerVR
         // A setting with an option row: hint in English and German, note for the .cfg only.
         public static ConfigEntry<T> Bind<T>(string section, string key, T value, (string En, string De) hint, string note = null, AcceptableValueBase range = null) =>
             Bind(section, key, value, new Texts { HintEn = hint.En, HintDe = hint.De }, note, range);
+
+        // The eye of the take counter (VrTrailerCounter): left, right, none.
+        public enum TrailerEye { Links, Rechts, Aus }
 
         // A list setting with an option row, with the menu's names of its values in enum order.
         private static ConfigEntry<T> Bind<T>(string section, string key, T value, (string En, string De) hint, (string[] En, string[] De) names, string note = null)

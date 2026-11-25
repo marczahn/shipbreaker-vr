@@ -31,7 +31,7 @@ namespace ShipbreakerVR
         private static readonly Combo Take = new Combo();
         private static readonly Combo Flash = new Combo();
         private static bool recording;
-        private static bool showDuringTake;
+        private static bool showDuringTake => VrSettings.TrailerHudInTake != null && VrSettings.TrailerHudInTake.Value;
         private static readonly List<(float At, float Amplitude, float Seconds)> Buzzes = new List<(float, float, float)>();
 
         // While a take is recorded the game's HUD (with the flight globe) is not drawn (VrUi), as the test command hud off
@@ -116,7 +116,7 @@ namespace ShipbreakerVR
             if (ctrl && Input.GetKeyDown(KeyCode.F10)) StartFlash("Ctrl+F10");
             if (ctrl && Input.GetKeyDown(KeyCode.F11))
             {
-                showDuringTake = !showDuringTake;
+                if (VrSettings.TrailerHudInTake != null) VrSettings.TrailerHudInTake.Value = !showDuringTake;
                 Plugin.Log.LogInfo($"Trailer mark: HUD and lasers in both eyes in takes {(showDuringTake ? "on" : "off")} (Ctrl+F11)");
             }
             if (ctrl && Input.GetKeyDown(KeyCode.F12)) VrTrailerCounter.SwitchEye();

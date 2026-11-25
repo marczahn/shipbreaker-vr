@@ -90,6 +90,11 @@ namespace ShipbreakerVR
             }
         }
 
+        // From the shoot tools' options (VrOptions).
+        internal static void Next() => Step(1);
+        internal static void Previous() => Step(-1);
+        internal static void Own() => Clear();
+
         private static void Step(int direction)
         {
             var ship = CurrentShip();
