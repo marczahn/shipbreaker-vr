@@ -176,9 +176,11 @@ namespace ShipbreakerVR
         // From VrUi.Draw with the eye's view and projection set on cmd.
         public static void Draw(CommandBuffer cmd, int drawnEye)
         {
-            if (!VrTrailerMark.Recording || eye < 0 || drawnEye != eye) return;
+            if (eye < 0 || drawnEye != eye) return;
             var vr = VrCamera.Instance;
             if (vr == null || vr.Camera == null) return;
+            DrawNotice(cmd, vr);
+            if (!VrTrailerMark.Recording) return;
             var tenths = Mathf.Clamp(Mathf.FloorToInt((Time.unscaledTime - VrTrailerMark.TakeStart) * 10f), 0, 99999);
             var cue = CurrentCue();
             if (cue != shownCue && cue >= 0)
@@ -335,8 +337,71 @@ namespace ShipbreakerVR
             { ':', new[] { ".....", ".##..", ".##..", ".....", ".##..", ".##..", "....." } },
         };
 
+        // A short line of text in the counter's eye for a while, also outside takes, a little above the counter's place
+        // (VrTrailerRewind: how far back, "-1:30 A+B LADEN").
+        private static Mesh noticeMesh;
+        private static string noticeText;
+        private static Color noticeColor;
+        private static float noticeUntil = -1f;
+        private static bool noticeBuilt;
+
+        public static void Notice(string text, Color color, float seconds)
+        {
+            noticeText = text.ToUpperInvariant().Replace("ß", "SS").Replace("Ü", "UE").Replace("Ö", "OE").Replace("Ä", "AE");
+            noticeColor = color;
+            noticeUntil = Time.unscaledTime + seconds;
+            noticeBuilt = false;
+        }
+
+        public static void ClearNotice() => noticeUntil = -1f;
+
+        private static void DrawNotice(CommandBuffer cmd, VrCamera vr)
+        {
+            if (noticeUntil < 0f || Time.unscaledTime > noticeUntil || string.IsNullOrEmpty(noticeText)) return;
+            if (noticeMesh == null)
+            {
+                noticeMesh = new Mesh { name = "ShipbreakerVR Trailer Notice", hideFlags = HideFlags.HideAndDontSave };
+                noticeMesh.MarkDynamic();
+                noticeBuilt = false;
+            }
+            if (!noticeBuilt)
+            {
+                noticeBuilt = true;
+                Vertices.Clear();
+                Colors.Clear();
+                Triangles.Clear();
+                var letter = Pixel * 1.4f;
+                var width = noticeText.Length * 6f * letter - letter;
+                var x = -width * 0.5f;
+                Rect(x - Pad, -3.5f * letter - Pad, x + width + Pad, 3.5f * letter + Pad, Back);
+                foreach (var c in noticeText)
+                {
+                    var rows = Glyph(c);
+                    if (rows != null)
+                        for (var row = 0; row < 7; row++)
+                            for (var col = 0; col < 5; col++)
+                                if (rows[row][col] == '#')
+                                    Rect(x + col * letter, 3.5f * letter - (row + 1) * letter, x + (col + 1) * letter, 3.5f * letter - row * letter, noticeColor);
+                    x += 6f * letter;
+                }
+                noticeMesh.Clear();
+                noticeMesh.SetVertices(Vertices);
+                noticeMesh.SetColors(Colors);
+                noticeMesh.SetTriangles(Triangles, 0);
+                noticeMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 10f);
+                shownTenths = -1;
+            }
+            if (material == null) material = VrUtil.OverlayMaterial();
+            var head = vr.Camera.transform;
+            var scale = VrCamera.WorldScale;
+            var at = head.position + head.rotation * new Vector3(0f, -Below + 0.14f, Distance) * scale;
+            cmd.DrawMesh(noticeMesh, Matrix4x4.TRS(at, head.rotation, Vector3.one * scale), material, 0, 0);
+        }
+
         private static void Release()
         {
+            if (noticeMesh != null) UnityEngine.Object.Destroy(noticeMesh);
+            noticeMesh = null;
             if (mesh != null) UnityEngine.Object.Destroy(mesh);
             if (material != null) UnityEngine.Object.Destroy(material);
             mesh = null;

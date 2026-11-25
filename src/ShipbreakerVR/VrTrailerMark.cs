@@ -56,7 +56,7 @@ namespace ShipbreakerVR
         // VisualEffect lives in UnityEngine.VFXModule, which the mod does not reference; reflection keeps it that way.
         private static readonly Type VisualEffectType = Type.GetType("UnityEngine.VFX.VisualEffect, UnityEngine.VFXModule");
 
-        private sealed class Combo
+        internal sealed class Combo
         {
             private float since = -1f;
             private bool waitForRelease;
@@ -90,7 +90,7 @@ namespace ShipbreakerVR
                 toolsWereOn = ToolsOn;
                 Plugin.Log.LogInfo($"Trailer tools: {(toolsWereOn ? "on" : "off")} (Dreh/Drehwerkzeuge)");
             }
-            VrTrailerSave.Update();
+            VrTrailerRewind.Update();
             if (!ToolsOn)
             {
                 if (recording) ToggleTake("Drehwerkzeuge off");
@@ -137,6 +137,7 @@ namespace ShipbreakerVR
         private static void ToggleTake(string by)
         {
             recording = !recording;
+            VrTrailerRewind.TakeToggled(recording);
             if (recording)
             {
                 TakeStart = Time.unscaledTime;
