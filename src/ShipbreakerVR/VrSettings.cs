@@ -90,7 +90,8 @@ namespace ShipbreakerVR
         public static ConfigEntry<TrailerEye> TrailerCounterEye;
         public static ConfigEntry<bool> TrailerLegend;
         public static ConfigEntry<bool> TrailerFrame;
-        public static ConfigEntry<TrailerGrapple> TrailerGrappleLevel;
+        public static ConfigEntry<float> TrailerGrappleLevel;
+        public static ConfigEntry<bool> TrailerGrappleStrength;
         public static ConfigEntry<float> TrailerHeadSmoothing;
         public static ConfigEntry<float> TrailerHandSmoothing;
         public static ConfigEntry<string> TrailerSkin;
@@ -381,11 +382,13 @@ namespace ShipbreakerVR
             TrailerFrame = Bind("Dreh", "Aufnahmerahmen", true,
                 ("A thin frame just outside what OBS records, in the eye OBS does not record (so never in the video), also during takes. Worked out from the OBS mirror's settings (overscan, smoothing margin, canvas).",
                     "Dünner Rahmen knapp außerhalb dessen, was OBS aufnimmt, in dem Auge, das OBS nicht aufnimmt (also nie im Video), auch während der Aufnahme. Berechnet aus den Einstellungen des OBS-Mirrors (Overscan, Glättungsrand, Leinwand)."));
-            TrailerGrappleLevel = Bind("Dreh", "GrapplerStufe", TrailerGrapple.Spiel,
-                ("The grapple beam's look at an upgrade level, e.g. a weaker beam as in the middle of the game. Only the look: the pull stays as upgraded.",
-                    "Aussehen des Grapplerstrahls auf einer Ausbaustufe, z. B. ein schwächerer Strahl wie mitten im Spiel. Nur das Aussehen: die Zugkraft bleibt wie ausgebaut."),
-                (new[] { "As in the game", "Level 1", "Level 2", "Level 3", "Level 4", "Level 5" },
-                    new[] { "Wie im Spiel", "Stufe 1", "Stufe 2", "Stufe 3", "Stufe 4", "Stufe 5" }));
+            TrailerGrappleLevel = Bind("Dreh", "GrapplerStufe", 0f,
+                ("The grapple at an upgrade level, e.g. a weaker beam as in the middle of the game: 0 as in the game, 1 to 5 that level's beam (and its pull, with Pull to match).",
+                    "Grappler auf einer Ausbaustufe, z. B. ein schwächerer Strahl wie mitten im Spiel: 0 wie im Spiel, 1 bis 5 der Strahl dieser Stufe (und mit „Zugkraft passend“ auch ihre Kraft)."),
+                "0 to 5.", Between(0f, 5f));
+            TrailerGrappleStrength = Bind("Dreh", "GrapplerKraftMit", true,
+                ("With a grapple level chosen: the pull, reach and throw of that level too (only the grapple upgrades you have up to it), so heavy parts come slower. Off: only the look.",
+                    "Mit gewählter Grapplerstufe: auch Zugkraft, Reichweite und Wurf dieser Stufe (nur deine Grappler-Ausbauten bis zu ihr), schwere Teile kommen also träger. Aus: nur das Aussehen."));
             TrailerHeadSmoothing = Bind("Dreh", "KopfGlaettung", 0f,
                 ("Smooths the head's movements for takes: 0 none, 100 very strong (tremor and small movements nearly gone, a real turn still comes through). Also in the headset: the world floats a little behind a head movement, which can be uncomfortable at high values.",
                     "Glättet die Kopfbewegungen für Aufnahmen: 0 keine, 100 sehr kräftig (Zittern und kleine Bewegungen fast weg, eine echte Drehung kommt trotzdem an). Auch im Headset: die Welt schwimmt bei Kopfbewegungen etwas nach, bei hohen Werten kann das unangenehm sein."),
@@ -410,9 +413,6 @@ namespace ShipbreakerVR
 
         // The eye of the take counter (VrTrailerCounter): left, right, none.
         public enum TrailerEye { Links, Rechts, Aus }
-
-        // The grapple beam's look (VrTrailerGrapple): as in the game, or an upgrade level.
-        public enum TrailerGrapple { Spiel, Stufe1, Stufe2, Stufe3, Stufe4, Stufe5 }
 
         // A list setting with an option row, with the menu's names of its values in enum order.
         private static ConfigEntry<T> Bind<T>(string section, string key, T value, (string En, string De) hint, (string[] En, string[] De) names, string note = null)

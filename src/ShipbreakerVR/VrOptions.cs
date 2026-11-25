@@ -172,7 +172,8 @@ namespace ShipbreakerVR
                 new BoolRow { Label = L("Artificial horizon", "Künstlicher Horizont"), Entry = VrSettings.TrailerHorizon },
                 EnumRow(L("Counter eye", "Zähler-Auge"), VrSettings.TrailerCounterEye),
                 new BoolRow { Label = L("HUD and lasers in takes", "HUD und Laser in der Aufnahme"), Entry = VrSettings.TrailerHudInTake },
-                EnumRow(L("Grapple beam", "Grapplerstrahl"), VrSettings.TrailerGrappleLevel),
+                new SliderRow { Label = L("Grapple level (0 = game)", "Grapplerstufe (0 = Spiel)"), Entry = VrSettings.TrailerGrappleLevel, Format = "0", Step = 1f },
+                new BoolRow { Label = L("Grapple pull to match", "Zugkraft passend zur Stufe"), Entry = VrSettings.TrailerGrappleStrength },
                 new SliderRow { Label = L("Head smoothing", "Kopfglättung"), Entry = VrSettings.TrailerHeadSmoothing, Format = "0", Step = 5f },
                 new SliderRow { Label = L("Hand smoothing", "Handglättung"), Entry = VrSettings.TrailerHandSmoothing, Format = "0", Step = 5f },
                 new ActionRow
