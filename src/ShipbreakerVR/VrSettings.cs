@@ -458,10 +458,10 @@ namespace ShipbreakerVR
             TrailerFlashHoldFrom = Bind("Dreh", "BlitzHaltenAb", 3.8f, "Seconds after the flash from which light and blinding stay as they are.", Between(0.5f, 20f));
             TrailerFlashHoldUntil = Bind("Dreh", "BlitzHaltenBis", 5.8f, "Seconds after the flash until which they stay; then they go back to normal.", Between(0.5f, 30f));
             TrailerFlashFadeOut = Bind("Dreh", "BlitzAusblenden", 5f, "Seconds light and blinding take to go back to normal after the hold.", Between(0.5f, 20f));
-            TrailerFlashRaysLeft = Bind("Dreh", "BlitzStrahlenLinks", 3f,
-                ("How far left of the gate's effect the fan of rays sits, in degrees.", "Wie weit links vom Effekt der Gate der Strahlenfächer sitzt, in Grad."), "Degrees.", Between(-15f, 15f));
-            TrailerFlashRaysDown = Bind("Dreh", "BlitzStrahlenRunter", 3f,
-                ("How far below the gate's effect the fan of rays sits, in degrees.", "Wie weit unter dem Effekt der Gate der Strahlenfächer sitzt, in Grad."), "Degrees.", Between(-15f, 15f));
+            TrailerFlashRaysLeft = Bind("Dreh", "BlitzStrahlenLinks", 0f,
+                ("How far left of the gate's tip (FX_Gate) the fan of rays sits, in degrees.", "Wie weit links von der Spitze der Gate (FX_Gate) der Strahlenfächer sitzt, in Grad."), "Degrees.", Between(-15f, 15f));
+            TrailerFlashRaysDown = Bind("Dreh", "BlitzStrahlenRunter", 0f,
+                ("How far below the gate's tip (FX_Gate) the fan of rays sits, in degrees.", "Wie weit unter der Spitze der Gate (FX_Gate) der Strahlenfächer sitzt, in Grad."), "Degrees.", Between(-15f, 15f));
             TrailerFlashPreGlow = Bind("Dreh", "BlitzVorgluehen", 1.6f, "Seconds before the flash (from the shot's sound) the light already glows faintly; 0 none.", Between(0f, 5f));
             TrailerFlashRaysAngle = Bind("Dreh", "BlitzStrahlenWinkel", 70f, "How wide the fan of rays is, in degrees seen from the head.", Between(5f, 170f));
             TrailerFlashFogPath = Bind("Dreh", "BlitzNebelDichte", 600f, "Volumetric fog at the flash's peak: metres one sees through (less is thicker).", Between(50f, 20000f));
