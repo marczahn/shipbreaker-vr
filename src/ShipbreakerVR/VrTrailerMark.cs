@@ -90,6 +90,7 @@ namespace ShipbreakerVR
                 toolsWereOn = ToolsOn;
                 Plugin.Log.LogInfo($"Trailer tools: {(toolsWereOn ? "on" : "off")} (Dreh/Drehwerkzeuge)");
             }
+            VrTrailerSave.Update();
             if (!ToolsOn)
             {
                 if (recording) ToggleTake("Drehwerkzeuge off");
