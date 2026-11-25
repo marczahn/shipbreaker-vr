@@ -180,6 +180,21 @@ namespace ShipbreakerVR
                 new SliderRow { Label = L("Hand smoothing", "Handglättung"), Entry = VrSettings.TrailerHandSmoothing, Format = "0", Step = 5f },
                 new ActionRow
                 {
+                    Label = L("Start the ship flyby", "Vorbeiflug starten"), Run = VrTrailerFlyby.StartFromMenu,
+                    Explained = () => L($"A background ship flies past with the Polaris's engines and sound, its sound {VrSettings.TrailerFlybyDelay.Value:0} s after this (close the menu meanwhile). Again: called off. Like Ctrl+F8.",
+                        $"Ein Hintergrundschiff fliegt mit Triebwerken und Ton der Polaris vorbei, sein Ton {VrSettings.TrailerFlybyDelay.Value:0} s danach (Menü solange schließen). Nochmal: abgebrochen. Wie Strg+F8."),
+                },
+                EnumRow(L("Flyby ship", "Vorbeiflug-Schiff"), VrSettings.TrailerFlybyShip),
+                new SliderRow { Label = L("Flyby distance (m)", "Vorbeiflug-Abstand (m)"), Entry = VrSettings.TrailerFlybyDistance, Format = "0", Step = 10f },
+                new SliderRow { Label = L("Flyby direction (°)", "Vorbeiflug-Richtung (°)"), Entry = VrSettings.TrailerFlybyBearing, Format = "0", Step = 5f },
+                new SliderRow { Label = L("Flyby height (m)", "Vorbeiflug-Höhe (m)"), Entry = VrSettings.TrailerFlybyHeight, Format = "0", Step = 5f },
+                new BoolRow { Label = L("Flyby left to right", "Vorbeiflug links nach rechts"), Entry = VrSettings.TrailerFlybyLeftToRight },
+                new SliderRow { Label = L("Flyby duration (s)", "Vorbeiflug-Dauer (s)"), Entry = VrSettings.TrailerFlybyDuration, Format = "0", Step = 1f },
+                new SliderRow { Label = L("Flyby sound ahead (s)", "Vorbeiflug-Tonvorlauf (s)"), Entry = VrSettings.TrailerFlybySoundLead, Format = "0.0", Step = 0.5f },
+                new SliderRow { Label = L("Flyby delay (s)", "Vorbeiflug-Verzögerung (s)"), Entry = VrSettings.TrailerFlybyDelay, Format = "0", Step = 1f },
+                new SliderRow { Label = L("Flyby brightness", "Vorbeiflug-Helligkeit"), Entry = VrSettings.TrailerFlybyBrightness, Format = "0.0", Step = 0.1f },
+                new ActionRow
+                {
                     Label = L("Next ship paint", "Nächste Lackierung"), Run = VrTrailerSkin.Next,
                     Explained = () => L($"The ship in the bay gets the next paint of its family, and every ship of that family after it (now: {Paint()}). Like Ctrl+PageUp.",
                         $"Das Schiff in der Bucht bekommt die nächste Lackierung seiner Familie, ebenso jedes weitere Schiff dieser Familie (jetzt: {Paint()}). Wie Strg+Bild hoch."),
