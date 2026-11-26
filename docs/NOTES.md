@@ -1725,3 +1725,10 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   the timeline jumps to the next clip on a `TriggerableSpeechAssetTrack` and `Hab3DController.mWaitTimeForFade` by
   as much; after the last line (and in a plain speech scene) the clock goes to the scene's length, so it ends as it
   would have. The log tells each skip ("Skip: ...").
+- Tutorial step "roll" (Raik 2026-11-26: it never completed in VR): its objective (`ControlActionObjective`, checked in
+  `UpdateControlActionObjectiveProgressSystem.OnUpdate`) waits for the game's roll actions held (RollBodyLeft/Right; on
+  a gamepad the sticks pressed in), but the mod rolls the body itself. `VrTutorialRoll` redirects that check's reads of
+  the actions (IsPressed, Value, WasPressed, WasReleased): while VTOL or Shooter rolls left, the left roll actions count
+  as held at full value (right for right, ModifiedRoll for either), going down and up with the roll
+  (`VrControls.Rolling`, `RolledBefore`). Nowhere else, so the game does not roll a second time. The hint on the HUD
+  still names the gamepad's sticks; a small picture of the controllers for VTOL was Raik's idea for it.
