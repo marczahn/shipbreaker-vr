@@ -210,6 +210,7 @@ namespace ShipbreakerVR
                         $"Ein Hintergrundschiff fliegt mit Triebwerken und Ton der Polaris vorbei, sein Ton {VrSettings.TrailerFlybyDelay.Value:0} s danach (Menü solange schließen). Nochmal: abgebrochen. Wie Strg+F8."),
                 },
                 EnumRow(L("Flyby ship", "Vorbeiflug-Schiff"), VrSettings.TrailerFlybyShip),
+                new SliderRow { Label = L("Mackerel grey (0 = own texture)", "Mackerel-Grau (0 = eigene Textur)"), Entry = VrSettings.TrailerFlybyMackerelGrey, Format = "0.00", Step = 0.05f },
                 EnumRow(L("Flyby engines", "Vorbeiflug-Triebwerk"), VrSettings.TrailerFlybyEngine),
                 new SliderRow { Label = L("Flyby engine glow", "Triebwerk-Helligkeit"), Entry = VrSettings.TrailerFlybyGlow, Format = "0.0", Step = 0.1f },
                 new SliderRow { Label = L("Flyby flame width", "Schweif-Breite"), Entry = VrSettings.TrailerFlybyPlumeSize, Format = "0.0", Step = 0.1f },

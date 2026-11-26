@@ -22,7 +22,10 @@ namespace ShipbreakerVR
     //   simplified Mackerel of the campaign (Narrative_MackerelShelledOut_NarrativeShip_PREFAB, six meshes
     //   Narrative_Ship_Part1-6, about 30 m, material M_OSCRInsideCrawl), loaded from the game's catalog when chosen
     //   (Raik's second idea, a simple ship model; the bay's background yards PRF_Bay_GenericBackground_V01 have none:
-    //   frame, barge, crates and a Jax), its material copied and brightened, in its own size.
+    //   frame, barge, crates and a Jax), in its own size; its material copied in a whitish grey (Raik, 2026-11-26: not
+    //   all white; Dreh/VorbeiflugMackerelGrau, 0 for its own texture brightened): the colour texture replaced by white
+    //   times that grey, its normal and mask maps kept so its panels still show. Since 2026-11-26 the default ship
+    //   (Raik: first only the Mackerel; the yard's copy only if it does not look good enough).
     // - the engines (Dreh/VorbeiflugTriebwerk): "Leuchten", a glow of our own (Raik, 2026-11-26: the Polaris's flame
     //   read as a flat texture, it should be a blue glow): per engine a blue-white core and a soft blue halo turned to the
     //   eye, a flame fading out behind it (three crossed quads with a soft texture made at run time, additive, HDR, so
@@ -312,6 +315,21 @@ namespace ShipbreakerVR
             return material;
         }
 
+        // The Mackerel's whitish grey: white colour texture times Dreh/VorbeiflugMackerelGrau; 0: brightened as it is.
+        private static Material Greyed(Material source)
+        {
+            var grey = Setting(VrSettings.TrailerFlybyMackerelGrey, 0.75f);
+            if (grey <= 0f) return Brighter(source);
+            var material = new Material(source) { name = source.name + " (flyby grey)" };
+            var colour = new Color(grey, grey, Mathf.Min(1f, grey * 1.03f), 1f);
+            foreach (var map in new[] { "_BaseColorMap", "_MainTex" })
+                if (material.HasProperty(map)) material.SetTexture(map, Texture2D.whiteTexture);
+            foreach (var property in new[] { "_BaseColor", "_Color" })
+                if (material.HasProperty(property)) material.SetColor(property, colour);
+            Plugin.Log.LogInfo($"Trailer flyby: Mackerel material {source.name} ({(source.shader != null ? source.shader.name : "-")}) whitish grey {grey:0.00}");
+            return material;
+        }
+
         // The simplified Mackerel from the game's catalog, once, in the background.
         private static void AskMackerel()
         {
@@ -359,6 +377,10 @@ namespace ShipbreakerVR
             body.transform.SetParent(root.transform, false);
             bounds = new Bounds();
             var first = true;
+            // Made anew each flight, so the grey slider counts.
+            foreach (var old in Brightened.Values)
+                if (old != null) Object.Destroy(old);
+            Brightened.Clear();
             var toRoot = mackerel.transform.worldToLocalMatrix;
             foreach (var filter in mackerel.GetComponentsInChildren<MeshFilter>(true))
             {
@@ -375,7 +397,7 @@ namespace ShipbreakerVR
                 renderer.sharedMaterials = source.sharedMaterials.Select(m =>
                 {
                     if (m == null) return null;
-                    if (!Brightened.TryGetValue(m, out var copy) || copy == null) Brightened[m] = copy = Brighter(m);
+                    if (!Brightened.TryGetValue(m, out var copy) || copy == null) Brightened[m] = copy = Greyed(m);
                     return copy;
                 }).ToArray();
                 var b = filter.sharedMesh.bounds;
