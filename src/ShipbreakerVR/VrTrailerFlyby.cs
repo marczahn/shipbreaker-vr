@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
 using Object = UnityEngine.Object;
@@ -17,7 +18,11 @@ namespace ShipbreakerVR
     //   (VrTrailerYardShip; Raik, 2026-11-26: the Station Hopper in its light paint, more important), in its own size;
     //   or A to E, one of the background ships of the station's surroundings (PRF_VillageSpaceShips, meshes
     //   SM_BGShip_A/B, SM_BGShips_C/D/E, material M_Village_01), its material copied and brightened (Dreh/VorbeiflugHell),
-    //   Dreh/VorbeiflugLaenge metres long. "Werft" before its copy is ready: background ship A.
+    //   Dreh/VorbeiflugLaenge metres long. "Werft" before its copy is ready: background ship A. "Mackerel": the game's
+    //   simplified Mackerel of the campaign (Narrative_MackerelShelledOut_NarrativeShip_PREFAB, six meshes
+    //   Narrative_Ship_Part1-6, about 30 m, material M_OSCRInsideCrawl), loaded from the game's catalog when chosen
+    //   (Raik's second idea, a simple ship model; the bay's background yards PRF_Bay_GenericBackground_V01 have none:
+    //   frame, barge, crates and a Jax), its material copied and brightened, in its own size.
     // - the engines (Dreh/VorbeiflugTriebwerk): "Leuchten", a glow of our own (Raik, 2026-11-26: the Polaris's flame
     //   read as a flat texture, it should be a blue glow): per engine a blue-white core and a soft blue halo turned to the
     //   eye, a flame fading out behind it (three crossed quads with a soft texture made at run time, additive, HDR, so
@@ -54,6 +59,9 @@ namespace ShipbreakerVR
         private static Material coreMaterial, haloMaterial, plumeMaterial;
         private static Texture2D glowTexture, plumeTexture;
         private static Mesh quad;
+        private static GameObject mackerel;
+        private static bool mackerelAsked;
+        private static readonly Dictionary<Material, Material> Brightened = new Dictionary<Material, Material>();
 
         public static bool Busy => startAt >= 0f || ship != null;
 
@@ -66,6 +74,7 @@ namespace ShipbreakerVR
                 return;
             }
             VrTrailerYardShip.Update();
+            if (!mackerelAsked && VrSettings.TrailerFlybyShip != null && VrSettings.TrailerFlybyShip.Value == VrSettings.FlybyShip.Mackerel) AskMackerel();
             var ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             if (ctrl && Input.GetKeyDown(KeyCode.F8))
             {
@@ -149,9 +158,16 @@ namespace ShipbreakerVR
             }
             var wantYard = VrSettings.TrailerFlybyShip != null && VrSettings.TrailerFlybyShip.Value == VrSettings.FlybyShip.Werft;
             var useYard = wantYard && VrTrailerYardShip.Ready;
+            var wantMackerel = VrSettings.TrailerFlybyShip != null && VrSettings.TrailerFlybyShip.Value == VrSettings.FlybyShip.Mackerel;
+            var useMackerel = wantMackerel && mackerel != null;
             MeshFilter hull = null;
             var shipName = "";
-            if (!useYard)
+            if (wantMackerel && !useMackerel)
+            {
+                Plugin.Log.LogInfo("Trailer flyby: the simplified Mackerel is not loaded (yet), background ship A instead");
+                VrTrailerCounter.Notice("MACKEREL NICHT GELADEN", new Color(1f, 0.6f, 0.2f), 3f);
+            }
+            if (!useYard && !useMackerel)
             {
                 if (wantYard)
                 {
@@ -193,6 +209,12 @@ namespace ShipbreakerVR
                 shipName = $"{VrTrailerYardShip.Name} (the yard's copy)";
                 Place(root, yard, VrTrailerYardShip.Bounds, 1f, true, out length, out halfHeight, out halfWidth);
                 yard.SetActive(true);
+            }
+            else if (useMackerel)
+            {
+                var body = Mackerel(root, out var mackerelBounds);
+                shipName = "the simplified Mackerel (Narrative_Ship)";
+                Place(root, body, mackerelBounds, 1f, true, out length, out halfHeight, out halfWidth);
             }
             else
             {
@@ -251,7 +273,7 @@ namespace ShipbreakerVR
         private static MeshFilter FindShip(out string name)
         {
             var choice = VrSettings.TrailerFlybyShip == null ? VrSettings.FlybyShip.A : VrSettings.TrailerFlybyShip.Value;
-            var letter = choice == VrSettings.FlybyShip.Werft ? "A" : choice.ToString();
+            var letter = choice == VrSettings.FlybyShip.Werft || choice == VrSettings.FlybyShip.Mackerel ? "A" : choice.ToString();
             var wanted = new[] { "SM_BGShip_" + letter, "SM_BGShips_" + letter };
             var all = Resources.FindObjectsOfTypeAll<MeshFilter>()
                 .Where(f => f != null && f.sharedMesh != null && f.sharedMesh.name.StartsWith("SM_BGShip", StringComparison.OrdinalIgnoreCase)
@@ -271,7 +293,15 @@ namespace ShipbreakerVR
             body.layer = hull.gameObject.layer;
             body.AddComponent<MeshFilter>().sharedMesh = hull.sharedMesh;
             var renderer = body.AddComponent<MeshRenderer>();
-            var material = new Material(hull.GetComponent<MeshRenderer>().sharedMaterial);
+            renderer.sharedMaterial = Brighter(hull.GetComponent<MeshRenderer>().sharedMaterial);
+            return body;
+        }
+
+        // A copy of the material, brightened by Dreh/VorbeiflugHell.
+        private static Material Brighter(Material source)
+        {
+            if (source == null) return null;
+            var material = new Material(source) { name = source.name + " (flyby)" };
             var bright = Setting(VrSettings.TrailerFlybyBrightness, 1.6f);
             foreach (var property in new[] { "_BaseColor", "_Color" })
                 if (material.HasProperty(property))
@@ -279,7 +309,84 @@ namespace ShipbreakerVR
                     var c = material.GetColor(property);
                     material.SetColor(property, new Color(c.r * bright, c.g * bright, c.b * bright, c.a));
                 }
-            renderer.sharedMaterial = material;
+            return material;
+        }
+
+        // The simplified Mackerel from the game's catalog, once, in the background.
+        private static void AskMackerel()
+        {
+            mackerelAsked = true;
+            const string file = "Narrative_MackerelShelledOut_NarrativeShip_PREFAB.prefab";
+            try
+            {
+                foreach (var locator in Addressables.ResourceLocators)
+                    foreach (var key in locator.Keys)
+                    {
+                        if (!locator.Locate(key, typeof(GameObject), out var locations)) continue;
+                        foreach (var location in locations)
+                        {
+                            if (location.InternalId == null || !location.InternalId.EndsWith(file, StringComparison.OrdinalIgnoreCase)) continue;
+                            Plugin.Log.LogInfo($"Trailer flyby: loading the simplified Mackerel ({location.InternalId})");
+                            Addressables.LoadAssetAsync<GameObject>(location).Completed += handle =>
+                            {
+                                mackerel = handle.Result;
+                                Plugin.Log.LogInfo(mackerel != null ? "Trailer flyby: simplified Mackerel loaded: " + Describe(mackerel)
+                                    : $"Trailer flyby: the simplified Mackerel did not load ({handle.OperationException?.Message})");
+                            };
+                            return;
+                        }
+                    }
+                Plugin.Log.LogInfo($"Trailer flyby: {file} not in the game's catalog");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Trailer flyby: the simplified Mackerel not loaded ({e.Message})");
+            }
+        }
+
+        private static string Describe(GameObject prefab) => string.Join(", ", prefab.GetComponentsInChildren<MeshFilter>(true)
+            .Where(f => f.sharedMesh != null)
+            .Select(f =>
+            {
+                var r = f.GetComponent<MeshRenderer>();
+                return $"{f.sharedMesh.name} ({f.sharedMesh.vertexCount} v, {(r != null && r.sharedMaterial != null ? r.sharedMaterial.name : "-")})";
+            }));
+
+        // Its meshes under one body, in the prefab's own axes; their bounds in them.
+        private static GameObject Mackerel(GameObject root, out Bounds bounds)
+        {
+            var body = new GameObject("Mackerel");
+            body.transform.SetParent(root.transform, false);
+            bounds = new Bounds();
+            var first = true;
+            var toRoot = mackerel.transform.worldToLocalMatrix;
+            foreach (var filter in mackerel.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var source = filter.GetComponent<MeshRenderer>();
+                if (filter.sharedMesh == null || source == null) continue;
+                var local = toRoot * filter.transform.localToWorldMatrix;
+                var part = new GameObject(filter.sharedMesh.name);
+                part.transform.SetParent(body.transform, false);
+                part.transform.localPosition = local.GetColumn(3);
+                part.transform.localRotation = local.rotation;
+                part.transform.localScale = local.lossyScale;
+                part.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                var renderer = part.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = source.sharedMaterials.Select(m =>
+                {
+                    if (m == null) return null;
+                    if (!Brightened.TryGetValue(m, out var copy) || copy == null) Brightened[m] = copy = Brighter(m);
+                    return copy;
+                }).ToArray();
+                var b = filter.sharedMesh.bounds;
+                for (var i = 0; i < 8; i++)
+                {
+                    var corner = local.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                    if (first) bounds = new Bounds(corner, Vector3.zero);
+                    else bounds.Encapsulate(corner);
+                    first = false;
+                }
+            }
             return body;
         }
 
