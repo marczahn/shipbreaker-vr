@@ -1741,3 +1741,8 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   (`ThrustAxisPatch`). `VrTutorialRoll` became `VrTutorialControls`: in that check an action also counts as held while
   the controllers thrust along its axis by at least 0.3 of full (`ThrustShare`, the objectives' own least axis value),
   in the body's axes (`VrControls.TryGetThrust`). Log: "Tutorial controls: ...".
+- Tools held back in the tutorial (Raik 2026-11-26: after Weaver says to take the grapple it could not be taken in VR,
+  with F3 it could): the hand asked `EquipmentController.IsEquipmentBlocked`, which also counts the tool wheel
+  (ToolMenu) blocked, and the tutorial keeps the wheel blocked while it hands out the tools one by one. The game's
+  select keys only ask about the tool's own action (SelectGrapple, SelectCutter, SelectDemoCharge, ActivateScanner),
+  and so does the hand now (`VrToolInput.Blocked`, log "the game holds the ... back now").
