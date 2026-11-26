@@ -1778,3 +1778,11 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   for each direction (`Icons/thrust_<direction>.png`), a thick flat arrow in perspective from a little above and to
   the right, one scale for all: forward and back lie flat into the depth, left and right lie flat across, up and down
   stand. Drawn by `tools/draw-arrows.py` (the trigger and roll pictures by `tools/draw-icons.py`).
+- Extended body physics, a new option (`Steuerung/ErweiterteKoerperphysik`, off by default; Raik 2026-11-26: "when we
+  throw something, be it a tool or an object in the hand, that gives the body an impulse too ... and when the grapple
+  falls into its line, that should even out"). `VrRecoil.Throw`: what is thrown pushes the body back by its mass times
+  its speed against the body over the body's mass (`VrClimb.BodyWeight`, 50 kg, 100 kg with extended world physics,
+  the same the tool's line pulls with, so the line catching a thrown tool about cancels it). At the three throws: a
+  firmly held part (`VrClimb.Throw`), a tool let go (`VrLooseTools`, its 5 kg or the detonator's 1.5 kg), a demo
+  charge let go by hand (`VrChargeByHand.ThrowFrom`, 1.6 kg). While a hand holds on to something the hold takes it.
+  Log "Recoil: ...".
