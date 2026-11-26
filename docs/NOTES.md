@@ -1786,3 +1786,11 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   firmly held part (`VrClimb.Throw`), a tool let go (`VrLooseTools`, its 5 kg or the detonator's 1.5 kg), a demo
   charge let go by hand (`VrChargeByHand.ThrowFrom`, 1.6 kg). While a hand holds on to something the hold takes it.
   Log "Recoil: ...".
+- The tutorial's tool steps (Raik 2026-11-27: "I use the grapple, but it waits for other input"): the objectives that
+  want a game action (from the game data: `CA_TUT_01_07_GrappleIntro_GrapplePush` = Throw, `..._GrappleReel` =
+  GrappleFire + RetractionModifier, `CA_TUT_01_08/06_02_Scanner` = ActivateScanner, `CA_TUT_01_10_RadialMenu` =
+  ToolMenu, `CA_TUT_04_05_CancelTethers` = RecallTethers) read the actions themselves, while the tools get the
+  controllers' presses through `VrToolInput`'s redirect. `VrTutorialControls` now counts those too
+  (`VrToolInput.Presses`, either hand); drawing any tool counts as the tool wheel. The cutter's steps (CutPoints,
+  Vapourize, SplitSaw, CutAngle, CutAluminum) are PAT objectives on what the game does, not on presses. Tethers are
+  bought in the HAB's upgrades first (`PAT_OBJ_TUT_04_03_TethersPurchased`).
