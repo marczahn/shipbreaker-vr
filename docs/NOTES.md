@@ -1736,3 +1736,8 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   once and one only confirms with the thumbprint"): A while it counts up gives it one line a frame (its own way, with
   its sounds), then the total at its end; that last step waits until A is let go, so the press does not also confirm
   the thumbprint, which the game selects as the total ends (`VrSkipDebtList`).
+- Tutorial step "thrust left, right, forward, back" (Raik 2026-11-26, as with rolling): the same objective waits for
+  ThrustMoveForward/Backward/Left/Right/Up/Down held, while the mod's thrust goes into the game's thrust axes
+  (`ThrustAxisPatch`). `VrTutorialRoll` became `VrTutorialControls`: in that check an action also counts as held while
+  the controllers thrust along its axis by at least 0.3 of full (`ThrustShare`, the objectives' own least axis value),
+  in the body's axes (`VrControls.TryGetThrust`). Log: "Tutorial controls: ...".
