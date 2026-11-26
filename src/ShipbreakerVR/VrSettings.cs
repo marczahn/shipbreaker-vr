@@ -96,7 +96,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<float> TrailerHandSmoothing;
         public static ConfigEntry<FlybyShip> TrailerFlybyShip;
         public static ConfigEntry<FlybyEngine> TrailerFlybyEngine;
-        public static ConfigEntry<float> TrailerFlybyGlow, TrailerFlybyYardWait, TrailerFlybyYardSmall, TrailerFlybyYardLod;
+        public static ConfigEntry<float> TrailerFlybyGlow, TrailerFlybyMackerelGrey, TrailerFlybyYardWait, TrailerFlybyYardSmall, TrailerFlybyYardLod;
         public static ConfigEntry<float> TrailerFlybyBrightness, TrailerFlybyDistance, TrailerFlybyHeight, TrailerFlybyBearing, TrailerFlybyAngle,
             TrailerFlybyPath, TrailerFlybyDuration, TrailerFlybySoundLead, TrailerFlybyDelay, TrailerFlybyLength, TrailerFlybyPlumeSize, TrailerFlybyPlumeLength;
         public static ConfigEntry<bool> TrailerFlybyLeftToRight, TrailerFlybyNosePlus, TrailerFlybyYardHullOnly;
@@ -409,7 +409,7 @@ namespace ShipbreakerVR
                 ("Smooths the hands' movements for takes: 0 none (then Experimente/HandGlaettung as before), 100 very strong. Hands, tools and grabbing follow the smoothed hands.",
                     "Glättet die Handbewegungen für Aufnahmen: 0 keine (dann wie bisher Experimente/HandGlaettung), 100 sehr kräftig. Hände, Werkzeuge und Greifen folgen den geglätteten Händen."),
                 "0 to 100. Above 0 it replaces Experimente/HandGlaettung.", Between(0f, 100f));
-            TrailerFlybyShip = Bind("Dreh", "VorbeiflugSchiff", FlybyShip.Werft,
+            TrailerFlybyShip = Bind("Dreh", "VorbeiflugSchiff", FlybyShip.Mackerel,
                 ("Which ship flies past: Yard, a copy of the ship in the bay as it was at the shift's start (in its own size and paint); Mackerel, the game's simplified Mackerel from the campaign (Narrative_Ship, 6 parts); or one of the station's background ships A to E.",
                     "Welches Schiff vorbeifliegt: Werft, eine Kopie des Schiffs in der Bucht wie zum Schichtbeginn (in eigener Größe und Lackierung); Mackerel, das vereinfachte Mackerel-Modell des Spiels aus der Kampagne (Narrative_Ship, 6 Teile); oder eines der Hintergrundschiffe A bis E."),
                 (new[] { "Yard", "Mackerel", "A", "B", "C", "D", "E" }, new[] { "Werft", "Mackerel", "A", "B", "C", "D", "E" }));
@@ -420,6 +420,7 @@ namespace ShipbreakerVR
             TrailerFlybyGlow = Bind("Dreh", "VorbeiflugFlammeHell", 1f, "How bright the engines' glow is (VorbeiflugTriebwerk = Leuchten); 1 as made.", Between(0f, 5f));
             TrailerFlybyYardWait = Bind("Dreh", "VorbeiflugWerftWarten", 8f, "Seconds after the ship is in the bay before its copy for the flyby is made (it must be painted, and still whole).", Between(2f, 60f));
             TrailerFlybyYardSmall = Bind("Dreh", "VorbeiflugWerftKlein", 1f, "Parts of the yard ship smaller than this many metres are left out of its copy (fewer draw calls).", Between(0f, 10f));
+            TrailerFlybyMackerelGrey = Bind("Dreh", "VorbeiflugMackerelGrau", 0.75f, "The Mackerel's whitish grey (1 white); 0 for its own texture, brightened by VorbeiflugHell.", Between(0f, 1f));
             TrailerFlybyYardHullOnly = Bind("Dreh", "VorbeiflugWerftNurHuelle", true, "The yard ship's copy only with what is seen from outside (rays from all round at its colliders), the inside left out.");
             TrailerFlybyYardLod = Bind("Dreh", "VorbeiflugWerftLod", 1f, "Which detail level of the yard ship's parts the copy takes (0 the finest).", Between(0f, 3f));
             TrailerFlybyDistance = Bind("Dreh", "VorbeiflugAbstand", 300f,
