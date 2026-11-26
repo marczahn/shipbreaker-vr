@@ -1773,3 +1773,8 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   scale, its thirds red, yellow, green, 25 % see-through. Children of the brackets (`Bracket_Left_Container`,
   `Bracket_Right_Container`, found from `VelocityUIController` and `RoomInfoUIController`), 9 wide, 3 off the line,
   as tall as the ticks; made on the first `VelocityUIController.Update` in VR. Log "HUD bars: ...".
+- Thrust in the tutorial's tips with VTOL (Raik 2026-11-26: the same controller and cross six times "looks silly";
+  "an arrow only one way, really flat forward, back, up, down, a bit in 3D"): trigger + plus + an arrow of its own
+  for each direction (`Icons/thrust_<direction>.png`), a thick flat arrow in perspective from a little above and to
+  the right, one scale for all: forward and back lie flat into the depth, left and right lie flat across, up and down
+  stand. Drawn by `tools/draw-arrows.py` (the trigger and roll pictures by `tools/draw-icons.py`).
