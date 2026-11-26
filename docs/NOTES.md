@@ -1732,3 +1732,7 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   as held at full value (right for right, ModifiedRoll for either), going down and up with the roll
   (`VrControls.Rolling`, `RolledBefore`). Nowhere else, so the game does not roll a second time. The hint on the HUD
   still names the gamepad's sticks; a small picture of the controllers for VTOL was Raik's idea for it.
+- The onboarding's list of the debts (`FeesScreenController`, Raik 2026-11-26: "sped up, so everything stands there at
+  once and one only confirms with the thumbprint"): A while it counts up gives it one line a frame (its own way, with
+  its sounds), then the total at its end; that last step waits until A is let go, so the press does not also confirm
+  the thumbprint, which the game selects as the total ends (`VrSkipDebtList`).
