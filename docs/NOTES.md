@@ -1704,3 +1704,4 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
 - First test (Raik, 2026-11-23): the keys load (8 parts of desk and terminal, the chair), the contract works on the
   screen, "fits quite well already". Not seen yet: the onboarding's screens on the terminal and whether the apartment
   stays on through them. The log tells each step (`Contract desk: ...`).
+- **Hold A to skip** (Raik 2026-11-26): the text before the campaign's desk is skipped by holding Space through `HotkeyHandler` (Assembly-CSharp), which reads the keyboard itself (`Input.GetKey`), not InControl, so A (Confirm) never reached it. `VrHotkeySkip` replaces its `Update` for Space while VR runs: Space or the right A held (outside gameplay), same down / held / up events. Log: "Skip: A held as Space on ...".
