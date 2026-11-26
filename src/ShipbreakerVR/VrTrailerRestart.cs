@@ -122,6 +122,7 @@ namespace ShipbreakerVR
             restarts++;
             Plugin.Log.LogInfo($"Trailer restart: RESTART {restarts} ({by}), {GameSession.CurrentSessionType} shift, ship '{ship.ShipName}' (seed {ship.Seed}) from {Source(ship)}; "
                 + "not reset: in the career the money and counters this run earned, the shift's clock (as with the game's own Restart)");
+            VrTrailerYardShip.Forget("the shift's restart");
             VrTrailerCounter.Notice("SCHICHT NEU", Cyan, 20f);
             VrTrailerMark.Buzz(0.8f, 0.25f);
             Main.EventSystem.Post(LevelResetEvent.GetEvent());

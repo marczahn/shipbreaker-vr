@@ -151,7 +151,7 @@ namespace ShipbreakerVR
         }
 
         // The ship in the bay: the game's ship root nearest to the head.
-        private static ShipRoot CurrentShip()
+        internal static ShipRoot CurrentShip(bool quiet = false)
         {
             var view = VrCamera.Instance != null && VrCamera.Instance.Camera != null ? VrCamera.Instance.Camera.transform
                 : Camera.main != null ? Camera.main.transform : null;
@@ -165,7 +165,7 @@ namespace ShipbreakerVR
                 best = root;
                 bestDistance = distance;
             }
-            if (best == null) Plugin.Log.LogInfo("Trailer skin: no ship in the bay");
+            if (best == null && !quiet) Plugin.Log.LogInfo("Trailer skin: no ship in the bay");
             return best;
         }
 

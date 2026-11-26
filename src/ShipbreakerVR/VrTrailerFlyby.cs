@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 using Object = UnityEngine.Object;
 
 namespace ShipbreakerVR
@@ -11,29 +13,47 @@ namespace ShipbreakerVR
     // scene (Raik, 2026-11-25: floating in the bay before a half-dismantled ship, one hears a ship come, a small ship
     // flies past the station with its engines burning, the look follows it a little, fade out).
     // Built at run time from what the bay already has loaded, nothing is shipped:
-    // - the ship: one of the background ships of the station's surroundings (PRF_VillageSpaceShips, meshes
-    //   SM_BGShip_A/B, SM_BGShips_C/D/E, material M_Village_01), its material copied and brightened (Dreh/VorbeiflugHell);
-    // - the engines: the Polaris's thruster (the big ship that docks at the station; Thruster_L, a quad with
-    //   M_PolarisThrusters facing back along the ship), copied to the ship's stern as a disc facing back and, so it shows
-    //   from the side too, two crossed quads along the ship (Dreh/VorbeiflugFlammeLaenge, 0 for the disc only);
+    // - the ship (Dreh/VorbeiflugSchiff): "Werft", the copy of the ship in the bay made at the shift's start
+    //   (VrTrailerYardShip; Raik, 2026-11-26: the Station Hopper in its light paint, more important), in its own size;
+    //   or A to E, one of the background ships of the station's surroundings (PRF_VillageSpaceShips, meshes
+    //   SM_BGShip_A/B, SM_BGShips_C/D/E, material M_Village_01), its material copied and brightened (Dreh/VorbeiflugHell),
+    //   Dreh/VorbeiflugLaenge metres long. "Werft" before its copy is ready: background ship A.
+    // - the engines (Dreh/VorbeiflugTriebwerk): "Leuchten", a glow of our own (Raik, 2026-11-26: the Polaris's flame
+    //   read as a flat texture, it should be a blue glow): per engine a blue-white core and a soft blue halo turned to the
+    //   eye, a flame fading out behind it (three crossed quads with a soft texture made at run time, additive, HDR, so
+    //   the game's bloom makes light of it) and one blue point light at the stern; brightness Dreh/VorbeiflugFlammeHell,
+    //   width Dreh/VorbeiflugFlammeBreite, length Dreh/VorbeiflugFlammeLaenge. "Polaris": as before, the Polaris's
+    //   thruster quad copied (in the game it is only that texture, switched on and off by Polaris_Bay_Anim; its material
+    //   M_PolarisThrusters is see-through HDRP/Unlit, blended, without glow).
     // - the sound: a Wwise event of the game on the ship (Dreh/VorbeiflugTon, sfx_polaris_undocking by default), started
     //   Dreh/VorbeiflugTonVorlauf seconds before the ship moves.
     // The path is laid out once, from the head when it starts: its nearest point Dreh/VorbeiflugAbstand metres away in
     // the direction Dreh/VorbeiflugRichtung (degrees from where the head looks, to the right; 0 ahead) and
     // Dreh/VorbeiflugHoehe metres above the head; across that line (Dreh/VorbeiflugLinksNachRechts), turned by
     // Dreh/VorbeiflugWinkel degrees towards the player so the stern is not seen straight on; Dreh/VorbeiflugStrecke
-    // metres long in Dreh/VorbeiflugDauer seconds. The ship is Dreh/VorbeiflugLaenge metres long.
+    // metres long in Dreh/VorbeiflugDauer seconds.
     // Started from the shoot tools' tab (after Dreh/VorbeiflugVerzoegerung seconds, to close the menu and settle), with
-    // Ctrl+F8 (the same delay; again while one flies stops it) or the script build's "flyby". Logged throughout.
+    // Ctrl+F8 (the same delay; again while one flies stops it) or the script build's "flyby". Logged throughout, at the
+    // end with the frame times during the flight.
     internal static class VrTrailerFlyby
     {
         private static readonly Color Cyan = new Color(0.2f, 1f, 0.95f);
+        private static readonly Color CoreColor = new Color(0.75f, 0.88f, 1f);
+        private static readonly Color HaloColor = new Color(0.3f, 0.55f, 1f);
+        private static readonly Color PlumeColor = new Color(0.35f, 0.62f, 1f);
 
-        private static GameObject ship;
+        private static GameObject ship, yard;
         private static uint sound;
         private static float startAt = -1f, soundAt = -1f, moveAt = -1f;
         private static Vector3 from, to;
-        private static int flights;
+        private static int flights, frames, drawn;
+        private static float frameSum, frameMax;
+        private static bool shown;
+        private static string what = "";
+        private static readonly List<Transform> Billboards = new List<Transform>();
+        private static Material coreMaterial, haloMaterial, plumeMaterial;
+        private static Texture2D glowTexture, plumeTexture;
+        private static Mesh quad;
 
         public static bool Busy => startAt >= 0f || ship != null;
 
@@ -45,6 +65,7 @@ namespace ShipbreakerVR
                 if (Busy) Stop("Drehwerkzeuge off");
                 return;
             }
+            VrTrailerYardShip.Update();
             var ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             if (ctrl && Input.GetKeyDown(KeyCode.F8))
             {
@@ -62,6 +83,13 @@ namespace ShipbreakerVR
             var t = (Time.time - moveAt) / duration;
             Show(t >= 0f);
             ship.transform.position = Vector3.LerpUnclamped(from, to, Mathf.Clamp01(t));
+            if (t >= 0f)
+            {
+                frames++;
+                frameSum += Time.unscaledDeltaTime;
+                frameMax = Mathf.Max(frameMax, Time.unscaledDeltaTime);
+                Glow();
+            }
             if (t >= 1f) Stop("flown past");
         }
 
@@ -90,13 +118,22 @@ namespace ShipbreakerVR
                 AkSoundEngine.StopPlayingID(sound, 1500);
                 sound = 0;
             }
+            if (yard != null)
+            {
+                // The yard ship's copy stays, hidden, for the next flight.
+                yard.transform.SetParent(null, false);
+                yard.SetActive(false);
+                yard = null;
+            }
             if (ship != null)
             {
                 Object.Destroy(ship);
-                Plugin.Log.LogInfo($"Trailer flyby: over ({why})");
+                var average = frames > 0 ? frameSum / frames * 1000f : 0f;
+                Plugin.Log.LogInfo($"Trailer flyby: over ({why}); {what}, {drawn} renderers; {frames} frames in flight, on average {average:0.0} ms, at most {frameMax * 1000f:0.0} ms");
             }
             else if (startAt >= 0f) Plugin.Log.LogInfo($"Trailer flyby: called off before it started ({why})");
             ship = null;
+            Billboards.Clear();
             startAt = soundAt = moveAt = -1f;
         }
 
@@ -110,14 +147,25 @@ namespace ShipbreakerVR
                 Plugin.Log.LogWarning("Trailer flyby: no VR camera, nothing flies");
                 return;
             }
-            var hull = FindShip(out var shipName);
-            if (hull == null)
+            var wantYard = VrSettings.TrailerFlybyShip != null && VrSettings.TrailerFlybyShip.Value == VrSettings.FlybyShip.Werft;
+            var useYard = wantYard && VrTrailerYardShip.Ready;
+            MeshFilter hull = null;
+            var shipName = "";
+            if (!useYard)
             {
-                Plugin.Log.LogWarning("Trailer flyby: no background ship of the station in this scene (PRF_VillageSpaceShips: SM_BGShip_*), nothing flies; only in the bay");
-                VrTrailerCounter.Notice("KEIN SCHIFF", new Color(1f, 0.25f, 0.2f), 3f);
-                return;
+                if (wantYard)
+                {
+                    Plugin.Log.LogInfo($"Trailer flyby: the yard ship's copy is not ready{(VrTrailerYardShip.Copy != null ? " (still being joined)" : " (made a few seconds after the shift starts, with Dreh/VorbeiflugSchiff = Werft)")}, background ship A instead");
+                    VrTrailerCounter.Notice("WERFTSCHIFF NOCH NICHT BEREIT", new Color(1f, 0.6f, 0.2f), 3f);
+                }
+                hull = FindShip(out shipName);
+                if (hull == null)
+                {
+                    Plugin.Log.LogWarning("Trailer flyby: no background ship of the station in this scene (PRF_VillageSpaceShips: SM_BGShip_*), nothing flies; only in the bay");
+                    VrTrailerCounter.Notice("KEIN SCHIFF", new Color(1f, 0.25f, 0.2f), 3f);
+                    return;
+                }
             }
-            var thruster = FindThruster();
 
             // The path, from the head now.
             var head = camera.transform;
@@ -137,23 +185,49 @@ namespace ShipbreakerVR
             from = nearest - direction * half;
             to = nearest + direction * half;
 
-            ship = Build(hull, thruster, direction, up, out var length);
+            var root = new GameObject("ShipbreakerVR Trailer Flyby");
+            float length, halfHeight, halfWidth;
+            if (useYard)
+            {
+                yard = VrTrailerYardShip.Copy;
+                shipName = $"{VrTrailerYardShip.Name} (the yard's copy)";
+                Place(root, yard, VrTrailerYardShip.Bounds, 1f, true, out length, out halfHeight, out halfWidth);
+                yard.SetActive(true);
+            }
+            else
+            {
+                var body = Hull(root, hull);
+                var e = hull.sharedMesh.bounds.extents;
+                var longest = Mathf.Max(e.x, Mathf.Max(e.y, e.z));
+                var scale = Mathf.Max(5f, Setting(VrSettings.TrailerFlybyLength, 90f)) / Mathf.Max(1e-3f, 2f * longest);
+                Place(root, body, hull.sharedMesh.bounds, scale, false, out length, out halfHeight, out halfWidth);
+            }
+            root.transform.rotation = Quaternion.LookRotation(direction, up);
+            var engine = VrSettings.TrailerFlybyEngine == null ? VrSettings.FlybyEngine.Leuchten : VrSettings.TrailerFlybyEngine.Value;
+            var engines = engine == VrSettings.FlybyEngine.Polaris ? PolarisEngines(root, length, halfHeight, halfWidth) : GlowEngines(root, length, halfHeight, halfWidth);
+            ship = root;
             ship.transform.position = from;
             var lead = Mathf.Max(0f, Setting(VrSettings.TrailerFlybySoundLead, 3f));
             soundAt = Time.time;
             moveAt = Time.time + lead;
+            shown = true;
             Show(false);
+            frames = 0;
+            frameSum = frameMax = 0f;
+            drawn = root.GetComponentsInChildren<Renderer>(true).Length;
+            what = $"ship {shipName} {length:0} m long, engines: {engines}";
             flights++;
-            Plugin.Log.LogInfo($"Trailer flyby {flights}: ship {shipName} {length:0} m long, thruster {(thruster != null ? "copied from the Polaris" : "not found")}; "
+            Plugin.Log.LogInfo($"Trailer flyby {flights}: {what}, {drawn} renderers; "
                 + $"nearest {Vector3.Distance(head.position, nearest):0} m away at {bearing:0}° from the look, {Setting(VrSettings.TrailerFlybyHeight, 40f):0} m up, "
                 + $"{half * 2f:0} m in {Setting(VrSettings.TrailerFlybyDuration, 14f):0.0} s, sound {lead:0.0} s before; from {from} to {to}");
         }
 
+        // Shown only once it moves; the root stays on for the sound.
         private static void Show(bool on)
         {
-            if (ship == null) return;
-            foreach (var r in ship.GetComponentsInChildren<Renderer>(true))
-                if (r.enabled != on) r.enabled = on;
+            if (ship == null || shown == on) return;
+            shown = on;
+            foreach (Transform child in ship.transform) child.gameObject.SetActive(on);
         }
 
         private static void PlaySound()
@@ -176,7 +250,8 @@ namespace ShipbreakerVR
         // One of the station's background ships: its mesh and material.
         private static MeshFilter FindShip(out string name)
         {
-            var letter = VrSettings.TrailerFlybyShip == null ? "A" : VrSettings.TrailerFlybyShip.Value.ToString();
+            var choice = VrSettings.TrailerFlybyShip == null ? VrSettings.FlybyShip.A : VrSettings.TrailerFlybyShip.Value;
+            var letter = choice == VrSettings.FlybyShip.Werft ? "A" : choice.ToString();
             var wanted = new[] { "SM_BGShip_" + letter, "SM_BGShips_" + letter };
             var all = Resources.FindObjectsOfTypeAll<MeshFilter>()
                 .Where(f => f != null && f.sharedMesh != null && f.sharedMesh.name.StartsWith("SM_BGShip", StringComparison.OrdinalIgnoreCase)
@@ -189,15 +264,8 @@ namespace ShipbreakerVR
             return hit;
         }
 
-        // The Polaris's thruster: a quad with its glowing material.
-        private static MeshRenderer FindThruster() =>
-            Resources.FindObjectsOfTypeAll<MeshRenderer>()
-                .FirstOrDefault(r => r != null && r.name.StartsWith("Thruster_", StringComparison.Ordinal) && r.sharedMaterial != null
-                    && r.sharedMaterial.name.StartsWith("M_PolarisThrusters", StringComparison.Ordinal) && r.GetComponent<MeshFilter>()?.sharedMesh != null);
-
-        private static GameObject Build(MeshFilter hull, MeshRenderer thruster, Vector3 direction, Vector3 up, out float length)
+        private static GameObject Hull(GameObject root, MeshFilter hull)
         {
-            var root = new GameObject("ShipbreakerVR Trailer Flyby");
             var body = new GameObject("Hull");
             body.transform.SetParent(root.transform, false);
             body.layer = hull.gameObject.layer;
@@ -212,52 +280,62 @@ namespace ShipbreakerVR
                     material.SetColor(property, new Color(c.r * bright, c.g * bright, c.b * bright, c.a));
                 }
             renderer.sharedMaterial = material;
+            return body;
+        }
 
-            // The mesh's long axis is its length; the nose at its + end (Dreh/VorbeiflugNaseVorn), the engines at the other.
-            var bounds = hull.sharedMesh.bounds;
+        // The body under the root, turned so its nose points along the root's +z and its up up, centred, scaled.
+        // The long axis of its bounds is its length; the nose at its + end (Dreh/VorbeiflugNaseVorn). Up: for the yard
+        // ship its own y (unless that is its length), for a background ship the shorter of the other two (a ship is
+        // wider than high).
+        private static void Place(GameObject root, GameObject body, Bounds bounds, float scale, bool ownUp, out float length, out float halfHeight, out float halfWidth)
+        {
             var e = bounds.extents;
             var axis = e.x >= e.y && e.x >= e.z ? 0 : e.y >= e.z ? 1 : 2;
             var along = axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward;
             var noseFirst = VrSettings.TrailerFlybyNosePlus == null || VrSettings.TrailerFlybyNosePlus.Value;
             var nose = noseFirst ? along : -along;
-            length = Mathf.Max(5f, Setting(VrSettings.TrailerFlybyLength, 90f));
-            var scale = length / Mathf.Max(1e-3f, 2f * e[axis]);
-            body.transform.localScale = Vector3.one * scale;
-            body.transform.localPosition = -(Vector3.Scale(bounds.center, Vector3.one * scale));
-            // The hull's up: of the other two axes the one with the smaller extent stands up (a ship is wider than high).
             var sideA = (axis + 1) % 3;
             var sideB = (axis + 2) % 3;
-            var upAxis = e[sideA] <= e[sideB] ? sideA : sideB;
+            var upAxis = ownUp && axis != 1 ? 1 : e[sideA] <= e[sideB] ? sideA : sideB;
             var hullUp = upAxis == 0 ? Vector3.right : upAxis == 1 ? Vector3.up : Vector3.forward;
-            // Turn the hull so its nose points along the flight and its up up.
+            body.transform.SetParent(root.transform, false);
+            body.transform.localScale = Vector3.one * scale;
             body.transform.localRotation = Quaternion.Inverse(Quaternion.LookRotation(nose, hullUp));
-            body.transform.localPosition = body.transform.localRotation * body.transform.localPosition;
-            root.transform.rotation = Quaternion.LookRotation(direction, up);
-            Plugin.Log.LogInfo($"Trailer flyby: hull {hull.sharedMesh.name} bounds {bounds.center} ± {e}, long axis {"XYZ"[axis]} (nose at its {(noseFirst ? "+" : "-")} end), up {"XYZ"[upAxis]}, scale {scale:0.0000}");
-
-            if (thruster != null) AddEngines(root, thruster, length, e[upAxis] * scale, e[3 - axis - upAxis] * scale);
-            return root;
+            body.transform.localPosition = -(body.transform.localRotation * (bounds.center * scale));
+            length = 2f * e[axis] * scale;
+            halfHeight = e[upAxis] * scale;
+            halfWidth = e[3 - axis - upAxis] * scale;
+            Plugin.Log.LogInfo($"Trailer flyby: body {body.name} bounds {bounds.center} ± {e}, long axis {"XYZ"[axis]} (nose at its {(noseFirst ? "+" : "-")} end), up {"XYZ"[upAxis]}, scale {scale:0.0000}");
         }
 
         // The engines at the stern (the root's -z), at Dreh/VorbeiflugDuesen: "side,height" pairs separated by ";" in
         // halves of the hull's width and height (0,0 the middle of the stern).
-        private static void AddEngines(GameObject root, MeshRenderer thruster, float length, float halfHeight, float halfWidth)
+        private static List<Vector3> EngineSpots(float length, float halfHeight, float halfWidth) =>
+            Spots(VrSettings.TrailerFlybyEngines?.Value).Select(s => new Vector3(s.x * halfWidth, s.y * halfHeight, -length * 0.5f)).ToList();
+
+        private static float FlameWidth(float halfHeight, float halfWidth) =>
+            Mathf.Max(0.5f, Setting(VrSettings.TrailerFlybyPlumeSize, 0.5f) * Mathf.Min(halfHeight, halfWidth) * 2f);
+
+        // As before: the Polaris's thruster quad, a disc facing back and two crossed quads along the ship.
+        private static string PolarisEngines(GameObject root, float length, float halfHeight, float halfWidth)
         {
+            var thruster = Resources.FindObjectsOfTypeAll<MeshRenderer>()
+                .FirstOrDefault(r => r != null && r.name.StartsWith("Thruster_", StringComparison.Ordinal) && r.sharedMaterial != null
+                    && r.sharedMaterial.name.StartsWith("M_PolarisThrusters", StringComparison.Ordinal) && r.GetComponent<MeshFilter>()?.sharedMesh != null);
+            if (thruster == null) return "the Polaris's thruster not found, none";
             var mesh = thruster.GetComponent<MeshFilter>().sharedMesh;
             var material = thruster.sharedMaterial;
-            var size = Mathf.Max(0.5f, Setting(VrSettings.TrailerFlybyPlumeSize, 0.5f) * Mathf.Min(halfHeight, halfWidth) * 2f);
+            var size = FlameWidth(halfHeight, halfWidth);
             var plumeLength = Setting(VrSettings.TrailerFlybyPlumeLength, 2f) * size;
-            var spots = Spots(VrSettings.TrailerFlybyEngines?.Value);
+            var spots = EngineSpots(length, halfHeight, halfWidth);
             foreach (var spot in spots)
             {
                 var engine = new GameObject("Engine");
                 engine.transform.SetParent(root.transform, false);
-                engine.transform.localPosition = new Vector3(spot.x * halfWidth, spot.y * halfHeight, -length * 0.5f);
-                // The disc facing back, both ways round.
+                engine.transform.localPosition = spot;
                 Quad(engine, mesh, material, Vector3.zero, Quaternion.identity, new Vector3(size, size, 1f));
                 Quad(engine, mesh, material, Vector3.zero, Quaternion.Euler(0f, 180f, 0f), new Vector3(size, size, 1f));
                 if (plumeLength <= 0f) continue;
-                // Two crossed quads along the flight, behind the disc, so the flame shows from the side.
                 var back = new Vector3(0f, 0f, -plumeLength * 0.5f);
                 foreach (var roll in new[] { 0f, 90f })
                 {
@@ -265,20 +343,115 @@ namespace ShipbreakerVR
                     Quad(engine, mesh, material, back, Quaternion.Euler(0f, 0f, roll) * Quaternion.Euler(0f, -90f, 0f), new Vector3(plumeLength, size, 1f));
                 }
             }
-            Plugin.Log.LogInfo($"Trailer flyby: {spots.Count} engines at the stern, flame {size:0.0} m wide, {plumeLength:0.0} m long ({material.name}, mesh {mesh.name})");
+            return $"{spots.Count} Polaris thrusters, {size:0.0} m wide, {plumeLength:0.0} m long ({material.name})";
         }
 
-        private static void Quad(GameObject parent, Mesh mesh, Material material, Vector3 at, Quaternion turn, Vector3 scale)
+        // Our own glow: core and halo turned to the eye, a flame fading out behind, a blue light at the stern.
+        private static string GlowEngines(GameObject root, float length, float halfHeight, float halfWidth)
         {
-            var quad = new GameObject("Flame");
-            quad.transform.SetParent(parent.transform, false);
-            quad.transform.localPosition = at;
-            quad.transform.localRotation = turn;
-            quad.transform.localScale = scale;
-            quad.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var r = quad.AddComponent<MeshRenderer>();
+            if (!GlowMaterials(out var source)) return "no see-through material for the glow found, none";
+            var size = FlameWidth(halfHeight, halfWidth);
+            var plumeLength = Setting(VrSettings.TrailerFlybyPlumeLength, 2f) * size;
+            var spots = EngineSpots(length, halfHeight, halfWidth);
+            foreach (var spot in spots)
+            {
+                var engine = new GameObject("Engine");
+                engine.transform.SetParent(root.transform, false);
+                engine.transform.localPosition = spot;
+                Billboards.Add(Quad(engine, quad, haloMaterial, Vector3.zero, Quaternion.identity, Vector3.one * size * 3.5f).transform);
+                Billboards.Add(Quad(engine, quad, coreMaterial, Vector3.zero, Quaternion.identity, Vector3.one * size * 1.3f).transform);
+                if (plumeLength <= 0f) continue;
+                // Three planes through the flight's axis, each seen from both sides; u runs from the engine backwards.
+                var back = new Vector3(0f, 0f, -plumeLength * 0.5f);
+                foreach (var roll in new[] { 0f, 60f, 120f })
+                {
+                    var turn = Quaternion.Euler(0f, 0f, roll) * Quaternion.Euler(0f, 90f, 0f);
+                    Quad(engine, quad, plumeMaterial, back, turn, new Vector3(plumeLength, size, 1f));
+                    Quad(engine, quad, plumeMaterial, back, turn * Quaternion.Euler(180f, 0f, 0f), new Vector3(plumeLength, size, 1f));
+                }
+            }
+            var lit = new GameObject("Engine light");
+            lit.transform.SetParent(root.transform, false);
+            lit.transform.localPosition = new Vector3(0f, 0f, -length * 0.5f - size);
+            var light = lit.AddHDLight(HDLightTypeAndShape.Point);
+            light.SetColor(HaloColor);
+            light.SetIntensity(4000f * Bright, LightUnit.Lumen);
+            light.SetRange(Mathf.Max(20f, size * 8f));
+            light.EnableShadows(false);
+            Glow();
+            return $"{spots.Count} glowing, {size:0.0} m wide, flame {plumeLength:0.0} m long, brightness {Bright:0.0} ({source})";
+        }
+
+        private static float Bright => Mathf.Max(0f, Setting(VrSettings.TrailerFlybyGlow, 1f));
+
+        // Every frame: core and halo face the eye, the glow flickers a little.
+        private static void Glow()
+        {
+            if (coreMaterial == null) return;
+            var view = VrCamera.Instance != null && VrCamera.Instance.Camera != null ? VrCamera.Instance.Camera.transform.position : Vector3.zero;
+            foreach (var b in Billboards)
+                if (b != null) b.rotation = Quaternion.LookRotation(b.position - view);
+            var flicker = 1f + 0.12f * (Mathf.PerlinNoise(Time.time * 7f, 0.3f) - 0.5f);
+            var bright = Bright * flicker;
+            coreMaterial.SetColor("_UnlitColor", CoreColor * (10f * bright));
+            haloMaterial.SetColor("_UnlitColor", HaloColor * (1.5f * bright));
+            plumeMaterial.SetColor("_UnlitColor", PlumeColor * (4f * bright));
+        }
+
+        private static bool GlowMaterials(out string source)
+        {
+            source = "";
+            if (coreMaterial != null && haloMaterial != null && plumeMaterial != null) return true;
+            if (glowTexture == null) glowTexture = Texture("ShipbreakerVR flyby glow", 64, 64, (u, v) =>
+            {
+                var x = u * 2f - 1f;
+                var y = v * 2f - 1f;
+                var r = Mathf.Sqrt(x * x + y * y);
+                return Mathf.Exp(-r * r / 0.08f) * Mathf.Pow(Mathf.Clamp01(1f - r), 2f);
+            });
+            if (plumeTexture == null) plumeTexture = Texture("ShipbreakerVR flyby flame", 128, 32, (u, v) =>
+            {
+                var y = v * 2f - 1f;
+                var across = Mathf.Exp(-y * y / (0.10f + 0.25f * u));
+                return Mathf.Pow(1f - u, 1.6f) * across * Mathf.Clamp01(u / 0.04f + 0.3f) * Mathf.Clamp01((1f - Mathf.Abs(y)) * 4f);
+            });
+            if (quad == null) quad = VrTrailerFlashLight.Quad();
+            coreMaterial = VrTrailerFlashLight.AdditiveMaterial("ShipbreakerVR flyby core", glowTexture, out source);
+            if (coreMaterial == null) return false;
+            haloMaterial = new Material(coreMaterial) { name = "ShipbreakerVR flyby halo" };
+            plumeMaterial = new Material(coreMaterial) { name = "ShipbreakerVR flyby flame" };
+            plumeMaterial.SetTexture("_UnlitColorMap", plumeTexture);
+            return true;
+        }
+
+        private static Texture2D Texture(string name, int width, int height, Func<float, float, float> value)
+        {
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false, true) { name = name, wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[width * height];
+            for (var y = 0; y < height; y++)
+                for (var x = 0; x < width; x++)
+                {
+                    var b = (byte)(Mathf.Clamp01(value((x + 0.5f) / width, (y + 0.5f) / height)) * 255f);
+                    pixels[y * width + x] = new Color32(b, b, b, b);
+                }
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        private static GameObject Quad(GameObject parent, Mesh mesh, Material material, Vector3 at, Quaternion turn, Vector3 scale)
+        {
+            var quadObject = new GameObject("Flame");
+            quadObject.transform.SetParent(parent.transform, false);
+            quadObject.transform.localPosition = at;
+            quadObject.transform.localRotation = turn;
+            quadObject.transform.localScale = scale;
+            quadObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = quadObject.AddComponent<MeshRenderer>();
             r.sharedMaterial = material;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return quadObject;
         }
 
         internal static List<Vector2> Spots(string text)
