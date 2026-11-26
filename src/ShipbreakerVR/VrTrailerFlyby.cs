@@ -583,11 +583,12 @@ namespace ShipbreakerVR
             }
             foreach (var side in new[] { 1f, -1f })
             {
-                // Seen from that side the text runs to the right; the pods' outer faces at x = ±8.54 m, the projector 0.6 m out
+                // Seen from that side the text runs to the right; the pods' flat outer faces at x = ±8.54 m (z -10.96 to -5.63, each
+                // 1.58 m high round y ±1.78), the projector 0.6 m out
                 // (its box reaches size.z forward).
                 var turn = Quaternion.LookRotation(new Vector3(-side, 0f, 0f), Vector3.up);
-                Decal(body, name, new Vector3(side * 9.14f, 1.6f, -8.5f), turn, new Vector3(6.2f, 3.1f, 1.2f));
-                if (logo != null) Decal(body, logo, new Vector3(side * 9.14f, -1.6f, -8.5f), turn, new Vector3(2.6f, 2.6f, 1.2f));
+                Decal(body, name, new Vector3(side * 9.14f, 1.78f, -8.3f), turn, new Vector3(5.2f, 2.6f, 1.2f));
+                if (logo != null) Decal(body, logo, new Vector3(side * 9.14f, -1.78f, -8.3f), turn, new Vector3(2f, 2f, 1.2f));
             }
             var said = $"lettering {company}{(fromScene ? " (from the ships here)" : " (loaded, not on a ship here)")}{(logo != null ? " with its logo" : ", no logo")}";
             Plugin.Log.LogInfo("Trailer flyby: Mackerel " + said);
