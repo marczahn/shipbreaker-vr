@@ -40,6 +40,9 @@ namespace ShipbreakerVR
     // Dreh/VorbeiflugHoehe metres above the head; across that line (Dreh/VorbeiflugLinksNachRechts), turned by
     // Dreh/VorbeiflugWinkel degrees towards the player so the stern is not seen straight on; Dreh/VorbeiflugStrecke
     // metres long in Dreh/VorbeiflugDauer seconds.
+    // The course (Raik, 2026-11-26, so he need not look for the ship): a thin light yellow line along the path, only in
+    // the counter's eye (VrTrailerCounter.Eye, the one OBS does not record), with a small mark where the ship is; while
+    // waiting for it the path from where the head looks now (it is laid out for good when the sound starts).
     // Started from the shoot tools' tab (after Dreh/VorbeiflugVerzoegerung seconds, to close the menu and settle), with
     // Ctrl+F8 (the same delay; again while one flies stops it) or the script build's "flyby". Logged throughout, at the
     // end with the frame times during the flight.
@@ -188,21 +191,7 @@ namespace ShipbreakerVR
 
             // The path, from the head now.
             var head = camera.transform;
-            var up = head.parent != null ? head.parent.up : Vector3.up;
-            var ahead = Vector3.ProjectOnPlane(head.forward, up);
-            if (ahead.sqrMagnitude < 1e-4f) ahead = Vector3.ProjectOnPlane(head.up, up);
-            ahead.Normalize();
-            var bearing = Setting(VrSettings.TrailerFlybyBearing, 0f);
-            var towards = Quaternion.AngleAxis(bearing, up) * ahead;
-            var nearest = head.position + towards * Setting(VrSettings.TrailerFlybyDistance, 300f) + up * Setting(VrSettings.TrailerFlybyHeight, 40f);
-            var across = Vector3.Cross(up, towards).normalized;
-            if (VrSettings.TrailerFlybyLeftToRight != null && !VrSettings.TrailerFlybyLeftToRight.Value) across = -across;
-            // Turned towards the player: it comes a little nearer, the nose and the side show, not the stern.
-            var direction = Quaternion.AngleAxis(Setting(VrSettings.TrailerFlybyAngle, 20f), up) * across;
-            if (Vector3.Dot(direction, towards) > 0f) direction = Quaternion.AngleAxis(-2f * Setting(VrSettings.TrailerFlybyAngle, 20f), up) * across;
-            var half = Setting(VrSettings.TrailerFlybyPath, 1200f) * 0.5f;
-            from = nearest - direction * half;
-            to = nearest + direction * half;
+            Path(head, out from, out to, out var up, out var nearest, out var direction, out var bearing, out var half);
 
             var root = new GameObject("ShipbreakerVR Trailer Flyby");
             float length, halfHeight, halfWidth;
@@ -245,6 +234,95 @@ namespace ShipbreakerVR
             Plugin.Log.LogInfo($"Trailer flyby {flights}: {what}, {drawn} renderers; "
                 + $"nearest {Vector3.Distance(head.position, nearest):0} m away at {bearing:0}° from the look, {Setting(VrSettings.TrailerFlybyHeight, 40f):0} m up, "
                 + $"{half * 2f:0} m in {Setting(VrSettings.TrailerFlybyDuration, 14f):0.0} s, sound {lead:0.0} s before; from {from} to {to}");
+        }
+
+        // The path from the head as it looks now: its nearest point, its direction, from and to.
+        private static void Path(Transform head, out Vector3 start, out Vector3 end, out Vector3 up, out Vector3 nearest, out Vector3 direction, out float bearing, out float half)
+        {
+            up = head.parent != null ? head.parent.up : Vector3.up;
+            var ahead = Vector3.ProjectOnPlane(head.forward, up);
+            if (ahead.sqrMagnitude < 1e-4f) ahead = Vector3.ProjectOnPlane(head.up, up);
+            ahead.Normalize();
+            bearing = Setting(VrSettings.TrailerFlybyBearing, 0f);
+            var towards = Quaternion.AngleAxis(bearing, up) * ahead;
+            nearest = head.position + towards * Setting(VrSettings.TrailerFlybyDistance, 300f) + up * Setting(VrSettings.TrailerFlybyHeight, 40f);
+            var across = Vector3.Cross(up, towards).normalized;
+            if (VrSettings.TrailerFlybyLeftToRight != null && !VrSettings.TrailerFlybyLeftToRight.Value) across = -across;
+            // Turned towards the player: it comes a little nearer, the nose and the side show, not the stern.
+            direction = Quaternion.AngleAxis(Setting(VrSettings.TrailerFlybyAngle, 20f), up) * across;
+            if (Vector3.Dot(direction, towards) > 0f) direction = Quaternion.AngleAxis(-2f * Setting(VrSettings.TrailerFlybyAngle, 20f), up) * across;
+            half = Setting(VrSettings.TrailerFlybyPath, 1200f) * 0.5f;
+            start = nearest - direction * half;
+            end = nearest + direction * half;
+        }
+
+        // From VrUi.Draw with the eye's view and projection set on cmd: the course in the counter's eye.
+        public static void DrawCourse(CommandBuffer cmd, int drawnEye)
+        {
+            if (!VrTrailerMark.ToolsOn || !Busy || drawnEye != VrTrailerCounter.Eye) return;
+            var vr = VrCamera.Instance;
+            if (vr == null || vr.Camera == null) return;
+            var head = vr.Camera.transform;
+            Vector3 a = from, b = to;
+            if (ship == null) Path(head, out a, out b, out _, out _, out _, out _, out _);
+            var eyeAt = head.position;
+            CourseVertices.Clear();
+            CourseColors.Clear();
+            CourseTriangles.Clear();
+            // Drawn on a sphere 3 m round the head (at world scale 1), so far points are not clipped; 64 pieces.
+            const int pieces = 64;
+            var half = CourseRadius * Mathf.Tan(0.06f * Mathf.Deg2Rad);
+            var previous = OnSphere(a, eyeAt);
+            for (var i = 1; i <= pieces; i++)
+            {
+                var next = OnSphere(Vector3.Lerp(a, b, i / (float)pieces), eyeAt);
+                var side = Vector3.Cross(next - previous, previous).normalized * half;
+                CourseQuad(previous - side, previous + side, next + side, next - side, CourseColor);
+                previous = next;
+            }
+            // Where the ship is now (or starts): a small diamond.
+            var at = OnSphere(ship != null ? ship.transform.position : a, eyeAt);
+            var up = Vector3.ProjectOnPlane(head.up, at).normalized * CourseRadius * Mathf.Tan(0.5f * Mathf.Deg2Rad);
+            var right = Vector3.Cross(at.normalized, up);
+            CourseQuad(at - up, at - right, at + up, at + right, CourseColor);
+            if (courseMesh == null)
+            {
+                courseMesh = new Mesh { name = "ShipbreakerVR Trailer Flyby Course", hideFlags = HideFlags.HideAndDontSave };
+                courseMesh.MarkDynamic();
+            }
+            courseMesh.Clear();
+            courseMesh.SetVertices(CourseVertices);
+            courseMesh.SetColors(CourseColors);
+            courseMesh.SetTriangles(CourseTriangles, 0);
+            courseMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 100f);
+            if (courseMaterial == null) courseMaterial = VrUtil.OverlayMaterial();
+            cmd.DrawMesh(courseMesh, Matrix4x4.TRS(eyeAt, Quaternion.identity, Vector3.one * VrCamera.WorldScale), courseMaterial, 0, 0);
+        }
+
+        private const float CourseRadius = 3f;
+        private static readonly Color CourseColor = new Color(1f, 0.95f, 0.55f, 0.9f);
+        private static readonly List<Vector3> CourseVertices = new List<Vector3>();
+        private static readonly List<Color> CourseColors = new List<Color>();
+        private static readonly List<int> CourseTriangles = new List<int>();
+        private static Mesh courseMesh;
+        private static Material courseMaterial;
+
+        private static Vector3 OnSphere(Vector3 point, Vector3 eyeAt)
+        {
+            var d = point - eyeAt;
+            return d.sqrMagnitude < 1e-6f ? Vector3.forward * CourseRadius : d.normalized * CourseRadius;
+        }
+
+        private static void CourseQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
+        {
+            var i = CourseVertices.Count;
+            CourseVertices.Add(a);
+            CourseVertices.Add(b);
+            CourseVertices.Add(c);
+            CourseVertices.Add(d);
+            for (var k = 0; k < 4; k++) CourseColors.Add(color);
+            // Both windings, so the overlay draws whichever way the quad faces.
+            foreach (var t in new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 }) CourseTriangles.Add(i + t);
         }
 
         // Shown only once it moves; the root stays on for the sound.
