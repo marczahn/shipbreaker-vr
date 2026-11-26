@@ -68,6 +68,8 @@ namespace ShipbreakerVR
         private static GameObject mackerel;
         private static bool mackerelAsked;
         private static readonly Dictionary<Material, Material> Brightened = new Dictionary<Material, Material>();
+        private static Mesh seamMesh;
+        private static float seamWidth;
 
         public static bool Busy => startAt >= 0f || ship != null;
 
@@ -167,6 +169,7 @@ namespace ShipbreakerVR
             var wantMackerel = VrSettings.TrailerFlybyShip != null && VrSettings.TrailerFlybyShip.Value == VrSettings.FlybyShip.Mackerel;
             var useMackerel = wantMackerel && mackerel != null;
             MeshFilter hull = null;
+            GameObject mackerelBody = null;
             var shipName = "";
             if (wantMackerel && !useMackerel)
             {
@@ -204,8 +207,8 @@ namespace ShipbreakerVR
             }
             else if (useMackerel)
             {
-                var body = Mackerel(root, out var mackerelBounds);
-                shipName = "the simplified Mackerel (Narrative_Ship)";
+                var body = mackerelBody = Mackerel(root, out var mackerelBounds, out var dressed);
+                shipName = $"the simplified Mackerel (Narrative_Ship; {dressed})";
                 Place(root, body, mackerelBounds, 1f, true, out length, out halfHeight, out halfWidth);
             }
             else
@@ -218,7 +221,17 @@ namespace ShipbreakerVR
             }
             root.transform.rotation = Quaternion.LookRotation(direction, up);
             var engine = VrSettings.TrailerFlybyEngine == null ? VrSettings.FlybyEngine.Leuchten : VrSettings.TrailerFlybyEngine.Value;
-            var engines = engine == VrSettings.FlybyEngine.Polaris ? PolarisEngines(root, length, halfHeight, halfWidth) : GlowEngines(root, length, halfHeight, halfWidth);
+            var spots = EngineSpots(length, halfHeight, halfWidth);
+            var size = FlameWidth(halfHeight, halfWidth);
+            if (mackerelBody != null)
+            {
+                // The Mackerel's four engine pods at the stern's sides (Raik, 2026-11-26), their back faces about 3 by
+                // 1.7 m, measured in the game's files; the flame as wide as Dreh/VorbeiflugFlammeBreite makes it.
+                var placed = mackerelBody.transform;
+                spots = MackerelPods.Select(p => placed.localRotation * p + placed.localPosition).ToList();
+                size = Mathf.Max(0.5f, Setting(VrSettings.TrailerFlybyPlumeSize, 0.5f) * 3.4f);
+            }
+            var engines = engine == VrSettings.FlybyEngine.Polaris ? PolarisEngines(root, spots, size) : GlowEngines(root, length, spots, size);
             ship = root;
             ship.transform.position = from;
             var lead = Mathf.Max(0f, Setting(VrSettings.TrailerFlybySoundLead, 3f));
@@ -448,8 +461,16 @@ namespace ShipbreakerVR
                 return $"{f.sharedMesh.name} ({f.sharedMesh.vertexCount} v, {(r != null && r.sharedMaterial != null ? r.sharedMaterial.name : "-")})";
             }));
 
-        // Its meshes under one body, in the prefab's own axes; their bounds in them.
-        private static GameObject Mackerel(GameObject root, out Bounds bounds)
+        // The Mackerel's engine pods: the middles of their back faces, in the prefab's axes.
+        private static readonly Vector3[] MackerelPods =
+        {
+            new Vector3(6.74f, 1.78f, -12.1f), new Vector3(6.74f, -1.78f, -12.1f),
+            new Vector3(-6.74f, 1.78f, -12.1f), new Vector3(-6.74f, -1.78f, -12.1f),
+        };
+
+        // Its meshes under one body, in the prefab's own axes; their bounds in them. With its seams and a company's
+        // name and logo on its sides.
+        private static GameObject Mackerel(GameObject root, out Bounds bounds, out string dressed)
         {
             var body = new GameObject("Mackerel");
             body.transform.SetParent(root.transform, false);
@@ -459,6 +480,7 @@ namespace ShipbreakerVR
             foreach (var old in Brightened.Values)
                 if (old != null) Object.Destroy(old);
             Brightened.Clear();
+            hullMaterial = null;
             var toRoot = mackerel.transform.worldToLocalMatrix;
             foreach (var filter in mackerel.GetComponentsInChildren<MeshFilter>(true))
             {
@@ -476,6 +498,7 @@ namespace ShipbreakerVR
                 {
                     if (m == null) return null;
                     if (!Brightened.TryGetValue(m, out var copy) || copy == null) Brightened[m] = copy = Greyed(m);
+                    hullMaterial = copy;
                     return copy;
                 }).ToArray();
                 var b = filter.sharedMesh.bounds;
@@ -487,7 +510,102 @@ namespace ShipbreakerVR
                     first = false;
                 }
             }
+            dressed = Seams(body, hullMaterial) + ", " + Lettering(body);
             return body;
+        }
+
+        // Fine dark grey lines where its boxy parts meet (VrTrailerMackerelSeams): Dreh/VorbeiflugFugenBreite metres
+        // into each face, in the grey Dreh/VorbeiflugFugenGrau, on the hull's material otherwise.
+        private static string Seams(GameObject body, Material hull)
+        {
+            var width = Setting(VrSettings.TrailerFlybySeamWidth, 0.08f);
+            if (width <= 0f) return "no seams";
+            if (hull == null) return "no seams (no hull material)";
+            if (seamMesh == null || !Mathf.Approximately(seamWidth, width))
+            {
+                if (seamMesh != null) Object.Destroy(seamMesh);
+                seamMesh = VrTrailerMackerelSeams.Build(width, 0.03f);
+                seamWidth = width;
+            }
+            var grey = Setting(VrSettings.TrailerFlybySeamGrey, 0.25f);
+            var material = new Material(hull) { name = "ShipbreakerVR Trailer Mackerel Seams" };
+            foreach (var map in new[] { "_BaseColorMap", "_MainTex" })
+                if (material.HasProperty(map)) material.SetTexture(map, Texture2D.whiteTexture);
+            foreach (var property in new[] { "_BaseColor", "_Color" })
+                if (material.HasProperty(property)) material.SetColor(property, new Color(grey, grey, Mathf.Min(1f, grey * 1.03f), 1f));
+            // Destroyed with the hull's copies before the next flight.
+            Brightened[material] = material;
+            var seams = new GameObject("Seams");
+            seams.transform.SetParent(body.transform, false);
+            seams.AddComponent<MeshFilter>().sharedMesh = seamMesh;
+            var renderer = seams.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            return $"{seamMesh.vertexCount / 8} seams {width:0.00} m, grey {grey:0.00}";
+        }
+
+        // A company's name on the upper engine pods' outer sides and its logo on the lower ones (Raik: take some of the
+        // station ship's textures, a lettering): the game's own decals T_CompanyNames_* / T_CompanyLogos_*, the company
+        // whose name decal the ships in the scene use most (the hopper's), else any loaded one. Dreh/VorbeiflugAufschrift.
+        private static string Lettering(GameObject body)
+        {
+            if (VrSettings.TrailerFlybyLettering != null && !VrSettings.TrailerFlybyLettering.Value) return "no lettering";
+            const string names = "T_CompanyNames_", logos = "T_CompanyLogos_";
+            Material name = null;
+            try
+            {
+                name = Object.FindObjectsOfType<DecalProjector>()
+                    .Select(d => d.material)
+                    .Where(m => m != null && m.name.StartsWith(names, StringComparison.Ordinal))
+                    .GroupBy(m => m.name).OrderByDescending(g => g.Count()).Select(g => g.First()).FirstOrDefault();
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogInfo($"Trailer flyby: decals in the scene not read ({e.Message})");
+            }
+            var fromScene = name != null;
+            if (name == null)
+                name = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name.StartsWith(names, StringComparison.Ordinal)
+                    && m.shader != null && m.shader.name.IndexOf("Decal", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (name == null) return "no company name decal loaded, no lettering";
+            var company = name.name.Substring(names.Length).Replace(" (Instance)", "");
+            Material logo = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name == logos + company);
+            if (logo == null)
+            {
+                var texture = Resources.FindObjectsOfTypeAll<Texture2D>().FirstOrDefault(t => t != null && t.name == logos + company);
+                if (texture != null)
+                {
+                    logo = new Material(name) { name = "ShipbreakerVR Trailer " + logos + company };
+                    foreach (var map in new[] { "_BaseColorMap", "_MainTex" })
+                        if (logo.HasProperty(map)) logo.SetTexture(map, texture);
+                    Brightened[logo] = logo;
+                }
+            }
+            foreach (var side in new[] { 1f, -1f })
+            {
+                // Seen from that side the text runs to the right; the pods' outer faces at x = ±8.54 m, the projector 0.6 m out
+                // (its box reaches size.z forward).
+                var turn = Quaternion.LookRotation(new Vector3(-side, 0f, 0f), Vector3.up);
+                Decal(body, name, new Vector3(side * 9.14f, 1.6f, -8.5f), turn, new Vector3(6.2f, 3.1f, 1.2f));
+                if (logo != null) Decal(body, logo, new Vector3(side * 9.14f, -1.6f, -8.5f), turn, new Vector3(2.6f, 2.6f, 1.2f));
+            }
+            var said = $"lettering {company}{(fromScene ? " (from the ships here)" : " (loaded, not on a ship here)")}{(logo != null ? " with its logo" : ", no logo")}";
+            Plugin.Log.LogInfo("Trailer flyby: Mackerel " + said);
+            return said;
+        }
+
+        private static void Decal(GameObject body, Material material, Vector3 at, Quaternion turn, Vector3 size)
+        {
+            var holder = new GameObject("Decal " + material.name);
+            holder.SetActive(false);
+            holder.transform.SetParent(body.transform, false);
+            holder.transform.localPosition = at;
+            holder.transform.localRotation = turn;
+            var decal = holder.AddComponent<DecalProjector>();
+            decal.material = material;
+            decal.size = size;
+            decal.drawDistance = 3000f;
+            holder.SetActive(true);
         }
 
         // The body under the root, turned so its nose points along the root's +z and its up up, centred, scaled.
@@ -515,6 +633,8 @@ namespace ShipbreakerVR
             Plugin.Log.LogInfo($"Trailer flyby: body {body.name} bounds {bounds.center} ± {e}, long axis {"XYZ"[axis]} (nose at its {(noseFirst ? "+" : "-")} end), up {"XYZ"[upAxis]}, scale {scale:0.0000}");
         }
 
+        private static Material hullMaterial;
+
         // The engines at the stern (the root's -z), at Dreh/VorbeiflugDuesen: "side,height" pairs separated by ";" in
         // halves of the hull's width and height (0,0 the middle of the stern).
         private static List<Vector3> EngineSpots(float length, float halfHeight, float halfWidth) =>
@@ -524,7 +644,7 @@ namespace ShipbreakerVR
             Mathf.Max(0.5f, Setting(VrSettings.TrailerFlybyPlumeSize, 0.5f) * Mathf.Min(halfHeight, halfWidth) * 2f);
 
         // As before: the Polaris's thruster quad, a disc facing back and two crossed quads along the ship.
-        private static string PolarisEngines(GameObject root, float length, float halfHeight, float halfWidth)
+        private static string PolarisEngines(GameObject root, List<Vector3> spots, float size)
         {
             var thruster = Resources.FindObjectsOfTypeAll<MeshRenderer>()
                 .FirstOrDefault(r => r != null && r.name.StartsWith("Thruster_", StringComparison.Ordinal) && r.sharedMaterial != null
@@ -532,9 +652,7 @@ namespace ShipbreakerVR
             if (thruster == null) return "the Polaris's thruster not found, none";
             var mesh = thruster.GetComponent<MeshFilter>().sharedMesh;
             var material = thruster.sharedMaterial;
-            var size = FlameWidth(halfHeight, halfWidth);
             var plumeLength = Setting(VrSettings.TrailerFlybyPlumeLength, 2f) * size;
-            var spots = EngineSpots(length, halfHeight, halfWidth);
             foreach (var spot in spots)
             {
                 var engine = new GameObject("Engine");
@@ -554,12 +672,10 @@ namespace ShipbreakerVR
         }
 
         // Our own glow: core and halo turned to the eye, a flame fading out behind, a blue light at the stern.
-        private static string GlowEngines(GameObject root, float length, float halfHeight, float halfWidth)
+        private static string GlowEngines(GameObject root, float length, List<Vector3> spots, float size)
         {
             if (!GlowMaterials(out var source)) return "no see-through material for the glow found, none";
-            var size = FlameWidth(halfHeight, halfWidth);
             var plumeLength = Setting(VrSettings.TrailerFlybyPlumeLength, 2f) * size;
-            var spots = EngineSpots(length, halfHeight, halfWidth);
             foreach (var spot in spots)
             {
                 var engine = new GameObject("Engine");

@@ -100,12 +100,12 @@ namespace ShipbreakerVR
         public static ConfigEntry<float> TrailerHandSmoothing;
         public static ConfigEntry<FlybyShip> TrailerFlybyShip;
         public static ConfigEntry<FlybyEngine> TrailerFlybyEngine;
-        public static ConfigEntry<float> TrailerFlybyGlow, TrailerFlybyMackerelGrey, TrailerFlybyYardWait, TrailerFlybyYardSmall, TrailerFlybyYardLod;
+        public static ConfigEntry<float> TrailerFlybyGlow, TrailerFlybyMackerelGrey, TrailerFlybySeamWidth, TrailerFlybySeamGrey, TrailerFlybyYardWait, TrailerFlybyYardSmall, TrailerFlybyYardLod;
         public static ConfigEntry<float> TrailerFlybyBrightness, TrailerFlybyDistance, TrailerFlybyHeight, TrailerFlybyBearing, TrailerFlybyAngle,
             TrailerFlybyPath, TrailerFlybyDuration, TrailerFlybySoundLead, TrailerFlybyDelay, TrailerFlybyLength, TrailerFlybyPlumeSize, TrailerFlybyPlumeLength;
         public static ConfigEntry<bool> TrailerFlybyLeftToRight, TrailerFlybyNosePlus, TrailerFlybyYardHullOnly;
         public static ConfigEntry<string> TrailerFlybySound, TrailerFlybyEngines;
-        public static ConfigEntry<bool> TrailerFlashLight, TrailerFlashFog, TrailerHeadTrack, TrailerKioskNeutral, TrailerKioskGrey;
+        public static ConfigEntry<bool> TrailerFlashLight, TrailerFlashFog, TrailerHeadTrack, TrailerKioskNeutral, TrailerKioskGrey, TrailerFlybyLettering;
         public static ConfigEntry<float> TrailerHeadTrackX, TrailerHeadTrackY, TrailerHeadTrackSize;
         public static ConfigEntry<float> TrailerFlashStrength, TrailerFlashDarken, TrailerFlashBloom, TrailerFlashRays, TrailerFlashDecay, TrailerFlashRecover,
             TrailerFlashPreGlow, TrailerFlashRaysAngle, TrailerFlashFogPath, TrailerFlashHoldFrom, TrailerFlashHoldUntil, TrailerFlashFadeOut,
@@ -433,6 +433,9 @@ namespace ShipbreakerVR
             TrailerFlybyYardWait = Bind("Dreh", "VorbeiflugWerftWarten", 8f, "Seconds after the ship is in the bay before its copy for the flyby is made (it must be painted, and still whole).", Between(2f, 60f));
             TrailerFlybyYardSmall = Bind("Dreh", "VorbeiflugWerftKlein", 1f, "Parts of the yard ship smaller than this many metres are left out of its copy (fewer draw calls).", Between(0f, 10f));
             TrailerFlybyMackerelGrey = Bind("Dreh", "VorbeiflugMackerelGrau", 0.75f, "The Mackerel's whitish grey (1 white); 0 for its own texture, brightened by VorbeiflugHell.", Between(0f, 1f));
+            TrailerFlybySeamWidth = Bind("Dreh", "VorbeiflugFugenBreite", 0.08f, "The Mackerel's seams: how far (m) each dark line reaches into the faces where its parts meet; 0 none.", Between(0f, 0.5f));
+            TrailerFlybySeamGrey = Bind("Dreh", "VorbeiflugFugenGrau", 0.25f, "The grey of the Mackerel's seams (0 black, 1 white).", Between(0f, 1f));
+            TrailerFlybyLettering = Bind("Dreh", "VorbeiflugAufschrift", true, "The Mackerel with a company's name and logo from the game's decals on its engine pods (the company of the ships here).");
             TrailerFlybyYardHullOnly = Bind("Dreh", "VorbeiflugWerftNurHuelle", true, "The yard ship's copy only with what is seen from outside (rays from all round at its colliders), the inside left out.");
             TrailerFlybyYardLod = Bind("Dreh", "VorbeiflugWerftLod", 1f, "Which detail level of the yard ship's parts the copy takes (0 the finest).", Between(0f, 3f));
             TrailerFlybyDistance = Bind("Dreh", "VorbeiflugAbstand", 300f,
