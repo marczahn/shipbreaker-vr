@@ -1762,3 +1762,6 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   a blocked roll left or right gives no roll, Y brakes only while a brake action is free. Log "Controls: the game holds
   ... back now". And the brake objective (both ThrustBrakeLeft and ThrustBrakeRight held) counts Y braking
   (`VrTutorialControls`).
+- The HUD in a shift is drawn sharper too (Raik 2026-11-26, after the loading screens: "much better; the same for the
+  HUD in the mission"): `VrUi` takes the larger, mipmapped UI texture (`Anzeige/MonitorSchaerfe`) in gameplay outside
+  the menus as well. Costs the UI camera's drawing at that size every frame of a shift.
