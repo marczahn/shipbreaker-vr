@@ -95,6 +95,8 @@ namespace ShipbreakerVR
         public static ConfigEntry<float> TrailerHeadSmoothing;
         public static ConfigEntry<float> TrailerHandSmoothing;
         public static ConfigEntry<FlybyShip> TrailerFlybyShip;
+        public static ConfigEntry<FlybyEngine> TrailerFlybyEngine;
+        public static ConfigEntry<float> TrailerFlybyGlow, TrailerFlybyYardWait, TrailerFlybyYardSmall, TrailerFlybyYardLod;
         public static ConfigEntry<float> TrailerFlybyBrightness, TrailerFlybyDistance, TrailerFlybyHeight, TrailerFlybyBearing, TrailerFlybyAngle,
             TrailerFlybyPath, TrailerFlybyDuration, TrailerFlybySoundLead, TrailerFlybyDelay, TrailerFlybyLength, TrailerFlybyPlumeSize, TrailerFlybyPlumeLength;
         public static ConfigEntry<bool> TrailerFlybyLeftToRight, TrailerFlybyNosePlus;
@@ -407,9 +409,18 @@ namespace ShipbreakerVR
                 ("Smooths the hands' movements for takes: 0 none (then Experimente/HandGlaettung as before), 100 very strong. Hands, tools and grabbing follow the smoothed hands.",
                     "Glättet die Handbewegungen für Aufnahmen: 0 keine (dann wie bisher Experimente/HandGlaettung), 100 sehr kräftig. Hände, Werkzeuge und Greifen folgen den geglätteten Händen."),
                 "0 to 100. Above 0 it replaces Experimente/HandGlaettung.", Between(0f, 100f));
-            TrailerFlybyShip = Bind("Dreh", "VorbeiflugSchiff", FlybyShip.A,
-                ("Which of the station's background ships flies past.", "Welches der Hintergrundschiffe der Station vorbeifliegt."),
-                (new[] { "A", "B", "C", "D", "E" }, new[] { "A", "B", "C", "D", "E" }));
+            TrailerFlybyShip = Bind("Dreh", "VorbeiflugSchiff", FlybyShip.Werft,
+                ("Which ship flies past: Yard, a copy of the ship in the bay as it was at the shift's start (in its own size and paint), or one of the station's background ships A to E.",
+                    "Welches Schiff vorbeifliegt: Werft, eine Kopie des Schiffs in der Bucht wie zum Schichtbeginn (in eigener Größe und Lackierung), oder eines der Hintergrundschiffe A bis E."),
+                (new[] { "Yard", "A", "B", "C", "D", "E" }, new[] { "Werft", "A", "B", "C", "D", "E" }));
+            TrailerFlybyEngine = Bind("Dreh", "VorbeiflugTriebwerk", FlybyEngine.Leuchten,
+                ("The flyby's engines: Glow, a blue glow of our own with a flame and light; Polaris, the Polaris's flat thruster texture as before.",
+                    "Triebwerke beim Vorbeiflug: Leuchten, ein eigenes blaues Leuchten mit Schweif und Licht; Polaris, die flache Triebwerkstextur der Polaris wie bisher."),
+                (new[] { "Glow", "Polaris" }, new[] { "Leuchten", "Polaris" }));
+            TrailerFlybyGlow = Bind("Dreh", "VorbeiflugFlammeHell", 1f, "How bright the engines' glow is (VorbeiflugTriebwerk = Leuchten); 1 as made.", Between(0f, 5f));
+            TrailerFlybyYardWait = Bind("Dreh", "VorbeiflugWerftWarten", 8f, "Seconds after the ship is in the bay before its copy for the flyby is made (it must be painted, and still whole).", Between(2f, 60f));
+            TrailerFlybyYardSmall = Bind("Dreh", "VorbeiflugWerftKlein", 1f, "Parts of the yard ship smaller than this many metres are left out of its copy (fewer draw calls).", Between(0f, 10f));
+            TrailerFlybyYardLod = Bind("Dreh", "VorbeiflugWerftLod", 1f, "Which detail level of the yard ship's parts the copy takes (0 the finest).", Between(0f, 3f));
             TrailerFlybyDistance = Bind("Dreh", "VorbeiflugAbstand", 300f,
                 ("How far away the ship passes at its nearest, in metres.", "Wie weit entfernt das Schiff am nächsten Punkt vorbeifliegt, in Metern."), "Metres.", Between(30f, 3000f));
             TrailerFlybyBearing = Bind("Dreh", "VorbeiflugRichtung", 0f,
@@ -497,7 +508,10 @@ namespace ShipbreakerVR
         public enum TrailerEye { Links, Rechts, Aus }
 
         // The background ship of the flyby (VrTrailerFlyby).
-        public enum FlybyShip { A, B, C, D, E }
+        public enum FlybyShip { Werft, A, B, C, D, E }
+
+        // The flyby's engines (VrTrailerFlyby).
+        public enum FlybyEngine { Leuchten, Polaris }
 
         // A list setting with an option row, with the menu's names of its values in enum order.
         private static ConfigEntry<T> Bind<T>(string section, string key, T value, (string En, string De) hint, (string[] En, string[] De) names, string note = null)

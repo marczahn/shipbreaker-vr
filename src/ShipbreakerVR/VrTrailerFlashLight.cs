@@ -333,7 +333,9 @@ namespace ShipbreakerVR
 
         private static string raysName;
 
-        private static void MakeRays()
+        // A see-through, additive HDRP/Unlit material of the game's (the transparent one most like it), copied with the
+        // texture given and without its own glow; its colour (_UnlitColor, HDR) is black until set. Also the flyby's flame.
+        internal static Material AdditiveMaterial(string name, Texture texture, out string from)
         {
             Material best = null;
             var bestScore = 0;
@@ -346,22 +348,30 @@ namespace ShipbreakerVR
                 best = m;
                 bestScore = score;
             }
-            if (best == null) return;
-            raysName = $"{best.name}{(bestScore == 2 ? ", additive" : ", blended")}, its glow {(best.HasProperty("_EmissiveColor") ? best.GetColor("_EmissiveColor").ToString() : "none")}, albedo on glow {(best.HasProperty("_AlbedoAffectEmissive") ? best.GetFloat("_AlbedoAffectEmissive").ToString("0") : "-")}";
-            if (raysTexture == null) raysTexture = RaysTexture();
-            raysMaterial = new Material(best) { name = "ShipbreakerVR Flash Rays" };
-            raysMaterial.SetTexture("_UnlitColorMap", raysTexture);
-            raysMaterial.SetTextureScale("_UnlitColorMap", Vector2.one);
-            raysMaterial.SetTextureOffset("_UnlitColorMap", Vector2.zero);
-            raysMaterial.SetColor("_UnlitColor", Color.black);
+            from = "";
+            if (best == null) return null;
+            from = $"{best.name}{(bestScore == 2 ? ", additive" : ", blended")}, its glow {(best.HasProperty("_EmissiveColor") ? best.GetColor("_EmissiveColor").ToString() : "none")}, albedo on glow {(best.HasProperty("_AlbedoAffectEmissive") ? best.GetFloat("_AlbedoAffectEmissive").ToString("0") : "-")}";
+            var material = new Material(best) { name = name };
+            material.SetTexture("_UnlitColorMap", texture);
+            material.SetTextureScale("_UnlitColorMap", Vector2.one);
+            material.SetTextureOffset("_UnlitColorMap", Vector2.zero);
+            material.SetColor("_UnlitColor", Color.black);
             // Its own glow off: it tinted the rays green (the hologram material's glow, times the picture).
-            if (raysMaterial.HasProperty("_EmissiveColor")) raysMaterial.SetColor("_EmissiveColor", Color.black);
-            if (raysMaterial.HasProperty("_EmissiveColorLDR")) raysMaterial.SetColor("_EmissiveColorLDR", Color.black);
-            if (raysMaterial.HasProperty("_EmissiveColorMap")) raysMaterial.SetTexture("_EmissiveColorMap", null);
-            if (raysMaterial.HasProperty("_AlbedoAffectEmissive")) raysMaterial.SetFloat("_AlbedoAffectEmissive", 0f);
-            raysMaterial.DisableKeyword("_EMISSIVE_COLOR_MAP");
-            if (raysMaterial.HasProperty("_AlphaCutoffEnable")) raysMaterial.SetFloat("_AlphaCutoffEnable", 0f);
-            raysMaterial.DisableKeyword("_ALPHATEST_ON");
+            if (material.HasProperty("_EmissiveColor")) material.SetColor("_EmissiveColor", Color.black);
+            if (material.HasProperty("_EmissiveColorLDR")) material.SetColor("_EmissiveColorLDR", Color.black);
+            if (material.HasProperty("_EmissiveColorMap")) material.SetTexture("_EmissiveColorMap", null);
+            if (material.HasProperty("_AlbedoAffectEmissive")) material.SetFloat("_AlbedoAffectEmissive", 0f);
+            material.DisableKeyword("_EMISSIVE_COLOR_MAP");
+            if (material.HasProperty("_AlphaCutoffEnable")) material.SetFloat("_AlphaCutoffEnable", 0f);
+            material.DisableKeyword("_ALPHATEST_ON");
+            return material;
+        }
+
+        private static void MakeRays()
+        {
+            if (raysTexture == null) raysTexture = RaysTexture();
+            raysMaterial = AdditiveMaterial("ShipbreakerVR Flash Rays", raysTexture, out raysName);
+            if (raysMaterial == null) return;
             rays = new GameObject("Rays");
             rays.transform.SetParent(holder.transform, false);
             rays.AddComponent<MeshFilter>().sharedMesh = Quad();
@@ -373,7 +383,7 @@ namespace ShipbreakerVR
         }
 
         // A quad facing -z (seen from a camera behind it looking along +z).
-        private static Mesh Quad()
+        internal static Mesh Quad()
         {
             var mesh = new Mesh { name = "ShipbreakerVR Flash Rays" };
             mesh.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(0.5f, -0.5f, 0f) };
