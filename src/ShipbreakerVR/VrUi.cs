@@ -342,7 +342,7 @@ namespace ShipbreakerVR
             if (largeScreen)
             {
                 onMonitor = true;
-                VrHab.LargeScreen(screenAt, screenTurn, head.position, aspect, out var at, out var facing, out var large);
+                VrHab.LargeScreen(screenAt, screenTurn, vr.RestingHead, aspect, out var at, out var facing, out var large);
                 screenMatrix = Matrix4x4.TRS(at, facing, new Vector3(large.x, large.y, 1f));
                 return;
             }
