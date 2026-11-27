@@ -1794,3 +1794,8 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   (`VrToolInput.Presses`, either hand); drawing any tool counts as the tool wheel. The cutter's steps (CutPoints,
   Vapourize, SplitSaw, CutAngle, CutAluminum) are PAT objectives on what the game does, not on presses. Tethers are
   bought in the HAB's upgrades first (`PAT_OBJ_TUT_04_03_TethersPurchased`).
+- Body weight, an option of its own under the body physics (`Steuerung/Koerpergewicht`, 100 kg, 50–150; Raik
+  2026-11-27: "the body weight as its own option, so that throwing always acts on a 100 kg body"). With extended
+  world or body physics the body weighs that everywhere the mod pushes or pulls it (`VrClimb.BodyMass`: throwing,
+  the tool's line, climbing, pushing parts); without either the game's 50 kg. Before, body physics alone left the
+  game's 50 kg, so a throw pushed twice as hard as with world physics.
