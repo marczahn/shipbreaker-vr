@@ -1860,3 +1860,6 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   under it, full for the fastest the jetpack gets fully upgraded (BUFF_Thruster_Speed: 3.5 m/s free; the thrusters' own
   top if higher), yellow; red from the lowest speed at which a crash hurts, read from the player's
   ImpactDamageRangeAsset (8.51 m/s against parts from 100 kg, 10 m/s from 7.5 kg). Log "HUD bars: speed ... (red from ...)".
+- Tutorial tips: the second pictures for choosing a tool with the tool menu open (the game's second binding, the
+  mouse's; "equip ... (with the tool menu open)") go away altogether (Raik 2026-11-27). Every tutorial prompt is logged
+  once ("Tutorial prompts: '<path>' <set> <action>, line '...'") to find any still left.
