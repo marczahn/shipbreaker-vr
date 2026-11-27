@@ -1863,3 +1863,9 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
 - Tutorial tips: the second pictures for choosing a tool with the tool menu open (the game's second binding, the
   mouse's; "equip ... (with the tool menu open)") go away altogether (Raik 2026-11-27). Every tutorial prompt is logged
   once ("Tutorial prompts: '<path>' <set> <action>, line '...'") to find any still left.
+- Walking in the station after the tutorial, the call could not be answered (Raik 2026-11-27): after a shift with a
+  call waiting the game keeps only the entry spot, waits for one to go to the comms speaker by the workbench (its light
+  blinking) and keeps the exit and the terminal shut (IsCameraBlocked while mCurrentAfterShiftData is set). Now within
+  2 m of that light (VrHabStations.CallReach, wherever one looks) '[A] Answer the call' starts the scene as the flat
+  game's way there does (Hab3DController.TryStartAfterShiftSequence; log "Hab: answering the call ..."), and '[X] Exit'
+  shows only while the game lets the exit open.
