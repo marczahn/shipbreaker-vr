@@ -1831,3 +1831,8 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   (cut angle) and Throw (grapple push) A, ToolMode (Stinger/Splitsaw) and RetractionModifier (reel) B; push and reel
   with trigger + plus before them unless their line already shows the trigger's prompt; X and Y for the
   left-handed. ActivateScanner's lines say "Scanner: rechte Helmseite". Untested in the headset.
+- The cutter with the second hand on it, steadied for real (Raik 2026-11-27: "it moves just as without the hand"):
+  before only its turn, within 1.5° and with 0.1 s lag, little more than with one hand (0.5°, 0.04 s), and its place
+  not at all. Now (`VrToolSteady`) the turn within 3° and with 0.3 s lag, and the place too (`Place`, within 2 cm,
+  0.25 s lag, before the tool's weight and collision), so it moves clearly slower and a precise cut keeps its line.
+  Still only with extended tool physics (the second hand takes hold of the tool only then). Log "Tool steady: ...".
