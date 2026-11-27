@@ -1855,3 +1855,7 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
 - The tutorial tips' controller pictogram (Icons/trigger.png, tools/draw-icons.py): its button no longer the curved
   trigger but a straight bar on the middle of the grip, along it, with the press marks in front (Raik 2026-11-27, at the
   grapple's tip about holding on).
+- The left HUD bar shows the speed, no longer the thrust (Raik 2026-11-27): the player's speed as the game's number
+  under it, full for the fastest the jetpack gets fully upgraded (BUFF_Thruster_Speed: 3.5 m/s free; the thrusters' own
+  top if higher), yellow; red from the lowest speed at which a crash hurts, read from the player's
+  ImpactDamageRangeAsset (8.51 m/s against parts from 100 kg, 10 m/s from 7.5 kg). Log "HUD bars: speed ... (red from ...)".
