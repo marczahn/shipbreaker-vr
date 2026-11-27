@@ -54,6 +54,7 @@ namespace ShipbreakerVR
             ("no bounds", VrNoBounds.Update),
             ("debris survey", VrDebrisSurvey.Update),
             ("slow spots", VrSlowSpots.Update),
+            ("skip shift", VrSkipShift.Update),
             ("local suit", VrSuitLocal.Update),
             ("debris range", VrDebrisRange.Update),
             ("lamp shadows", VrLampShadows.Update),

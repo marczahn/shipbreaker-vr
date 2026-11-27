@@ -284,7 +284,8 @@ namespace ShipbreakerVR
 
         private static void Postfix(SubtitleUIController __instance)
         {
-            var shows = VrXr.IsRunning && InHab(__instance) && GameSession.CurrentGameState != GameSession.GameState.Paused;
+            // Local test tool: in the shift too, where Y skips as well (VrSkipShift).
+            var shows = VrXr.IsRunning && (InHab(__instance) || VrSkipShift.InShift) && GameSession.CurrentGameState != GameSession.GameState.Paused;
             var parent = __instance.transform;
             var lowest = float.MaxValue;
             var middle = 0f;
