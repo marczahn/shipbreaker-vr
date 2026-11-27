@@ -87,6 +87,8 @@ namespace ShipbreakerVR
         internal const float MonitorMipBias = -0.8f;
         private static readonly Color GlowColor = new Color(0.55f, 0.85f, 1f, 0.14f);
         private bool onMonitor;
+        // On a monitor, shown large in front of it (VrHab.LargeScreens): no screen look.
+        private bool largeScreen;
         private Matrix4x4 glowMatrix;
         private Material shadeMaterial;
         private Material glareMaterial;
@@ -335,6 +337,15 @@ namespace ShipbreakerVR
             var screenSize = Vector2.zero;
             var atDesk = monitor == null && VrContractDesk.TryGetScreen(out screenAt, out screenTurn, out screenSize);
             if (monitor != null) VrHab.MonitorScreen(monitor, out screenAt, out screenTurn, out screenSize);
+            // Large screens (comfort option): as large as the menus, in front of the screen, at the desk too.
+            largeScreen = (monitor != null || atDesk) && VrHab.LargeScreens;
+            if (largeScreen)
+            {
+                onMonitor = true;
+                VrHab.LargeScreen(screenAt, screenTurn, head.position, aspect, out var at, out var facing, out var large);
+                screenMatrix = Matrix4x4.TRS(at, facing, new Vector3(large.x, large.y, 1f));
+                return;
+            }
             if (monitor != null || atDesk)
             {
                 onMonitor = true;
@@ -465,7 +476,7 @@ namespace ShipbreakerVR
                 cmd.DrawMesh(quad, Matrix4x4.Scale(new Vector3(2f, 2f, 1f)), gameFadeMaterial, 0, 0);
             }
             cmd.SetViewProjectionMatrices(view, proj);
-            var look = onMonitor && VrSettings.MonitorLook.Value && shadeMaterial != null;
+            var look = onMonitor && !largeScreen && VrSettings.MonitorLook.Value && shadeMaterial != null;
             // A test script can hide the HUD for trailer recordings (VrTestScript, hud off); menus stay.
             var hud = menuMode || !VrTestScript.HideHud;
             if (hud && look) cmd.DrawMesh(quad, glowMatrix, glowMaterial, 0, 0);
