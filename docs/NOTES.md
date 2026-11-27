@@ -1812,3 +1812,7 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   -8.9 6.0" (before "-1.8 -13.0 -3.3 / 15.7 -20.5 -5.5"), `GreifhakenPlatz` "33.0 -72.2 -10.4 / 58.8 11.0 28.2" and
   `ZuenderPlatz` "-27.1 -76.1 3.4 / 44.2 41.4 17.5" (before empty, the mod's own places). Cutter and grapple in the
   hand were already his. Stored entries stay as they are; deleting one gives the new standard.
+- The grapple's tether mode only once the game has unlocked the tethers (Raik 2026-11-27: "as long as I have not
+  unlocked the tethers, the grapple has to stay in the grapple mode"): `VrTetherMode.On` also asks
+  `TetherController.TetherUnlocked` (set by the game's `UnlockAbilityEvent`, in the tutorial with the upgrade
+  purchase); B on the grapple does not switch before. Log "Grapple mode: the tethers are not unlocked yet ...".
