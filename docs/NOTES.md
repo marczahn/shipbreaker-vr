@@ -1968,3 +1968,9 @@ Ignore Raycast layer, where the small debris is).
   point loses only what it moved into the thing. A link is as thick as it is long between its points, so thin things
   (an antenna) are met as well, as long as the line does not cross them in one frame. With no hand on the line, a line
   that lies around more than the kept way knows (2 % longer than what is out) gets that much paid out.
+- Raik's test of that (2026-11-28): the line ran through things again. Most collision shapes of a ship are meshes that
+  are not convex, hollow shells: the 1.2 cm capsule of a link overlaps one only while it crosses the shell, and slack
+  moves further than that in a frame. So each point's own way since the step before is asked with a ray again
+  (`ToolLine.Stops`, `VrToolLine.Stop`), which keeps it on the surface it would cross, 1.5 cm off, sliding on; the
+  capsules stay for what lies between two points (thin things, edges). The knock of a tool drawn in was never logged
+  though the line's end was reached twice: the tool's end does not come within 3 cm of what the line reaches; now 10 cm.

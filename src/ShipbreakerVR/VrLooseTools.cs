@@ -97,7 +97,7 @@ namespace ShipbreakerVR
         private const float Slip = 0.6f;
         // A tool drawn in with two hands knocks against the outer hand when its line's end is within this of where the
         // line can still reach.
-        private const float KnockWithin = 0.03f;
+        private const float KnockWithin = 0.1f;
         // A tool back at its place has its line wound in within this long after the hand let the line go (seconds).
         private const float WindTime = 6f;
         private const string GripName = "RHandTarget";

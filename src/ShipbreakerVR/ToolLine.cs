@@ -34,6 +34,14 @@ namespace ShipbreakerVR
 
         public Push Pushes;
 
+        // Whether something stands in a point's way from one place to the next, and where on its surface the point
+        // comes to lie then. Null: nothing. Most of a ship's collision shapes are hollow shells: a thin link is only in
+        // one while it crosses the shell itself, so without this the line was through a wall within a frame or two
+        // (Raik's test, 2026-11-28: "it ran through things again, without collision").
+        public delegate bool Stop(Vector3 from, Vector3 to, out Vector3 stays);
+
+        public Stop Stops;
+
         public readonly Vector3[] At;
         private readonly Vector3[] before;
         // Each link's length and whether a point is fixed, for the step in hand; and room to lay the points anew.
@@ -147,7 +155,7 @@ namespace ShipbreakerVR
                         At[i + 1] -= back * 0.5f;
                     }
                 }
-                if (Pushes != null && round == rounds / 2) Collide(last);
+                if ((Pushes != null || Stops != null) && round == rounds / 2) Collide(last);
                 // Kept in the same passes as the links, or one undoes the other.
                 if (round % 2 == 1) continue;
                 for (var i = 0; i + 2 <= last; i++)
@@ -168,15 +176,32 @@ namespace ShipbreakerVR
                     }
                 }
             }
-            if (Pushes != null) Collide(last);
+            if (Pushes != null || Stops != null) Collide(last);
         }
 
         // The line is held nowhere by what it touches (Raik, 2026-11-28: "it should not hang anywhere, it should only
         // not get into a collision body"): each link that is in something is moved out of it by the shortest way, both
         // its points (a held one stays). A point so moved loses what it moved into the thing and keeps the rest, so
         // the line slides over surfaces and edges, sideways and along its own length.
+        // First each point's own way since the step before: what stands in it keeps the point on its surface, where it
+        // slides on in the same way.
         private void Collide(int last)
         {
+            if (Stops != null)
+                for (var i = 1; i < last; i++)
+                {
+                    if (pinned[i] || !Stops(before[i], At[i], out var stays)) continue;
+                    var move = At[i] - before[i];
+                    var back = stays - At[i];
+                    if (back.sqrMagnitude > 1e-12f)
+                    {
+                        var normal = back.normalized;
+                        move -= normal * Mathf.Min(0f, Vector3.Dot(move, normal));
+                    }
+                    At[i] = stays;
+                    before[i] = stays - move;
+                }
+            if (Pushes == null) return;
             for (var i = 0; i < last; i++)
             {
                 if ((pinned[i] && pinned[i + 1]) || !Pushes(At[i], At[i + 1], out var way) || way.sqrMagnitude < 1e-14f) continue;

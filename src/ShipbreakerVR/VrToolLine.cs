@@ -33,6 +33,8 @@ namespace ShipbreakerVR
         // links is a capsule Thick around, moved out of what it is in (Push). In meters at world scale 1.
         private const float BendOff = 0.025f;
         private const float Thick = 0.012f;
+        // A point stopped on its way by a surface comes to lie this far off it.
+        private const float PointOff = 0.015f;
         // A line lying around more than the way kept for it knows of is that much longer than what is out: more is
         // paid out then, from this share on.
         private const float Stretched = 1.02f;
@@ -40,6 +42,7 @@ namespace ShipbreakerVR
         private static readonly Collider[] PushNear = new Collider[16];
         private static readonly LineWrap.Cast WrapCast = Cast;
         private static readonly ToolLine.Push LinePush = Push;
+        private static readonly ToolLine.Stop PointStop = Stop;
         private static CapsuleCollider probe;
         // Two hands on one line (Through): which of them moves is taken from their speeds against the body, smoothed
         // over MoverTime seconds; one moves when it is Clearly times as fast as the other and faster than Still (meters
@@ -355,11 +358,13 @@ namespace ShipbreakerVR
             {
                 if (wrap.Count > 0) Unwrap(line);
                 line.Line.Pushes = null;
+                line.Line.Stops = null;
                 return (end - start).magnitude;
             }
             castPlayer = VrToolCollide.Player();
             castLeast = VrLooseTools.LineCollidesFrom * VrCamera.WorldScale;
             line.Line.Pushes = LinePush;
+            line.Line.Stops = PointStop;
             // Another start (a hand took the line or let it go): how the first stretch lay says nothing any more.
             if (fist != line.FromFist)
             {
@@ -408,6 +413,20 @@ namespace ShipbreakerVR
                 thing = hit.collider;
             }
             return thing != null;
+        }
+
+        // A point of the line on its way from one place to the next: what stands in the way keeps it on its surface,
+        // under where it would have gone, so it slides on.
+        private static bool Stop(Vector3 from, Vector3 to, out Vector3 stays)
+        {
+            stays = to;
+            if (!Cast(from, to, out var at, out var normal, out _)) return false;
+            var off = PointOff * VrCamera.WorldScale;
+            var met = at + normal * off;
+            stays = to + normal * (off - Vector3.Dot(to - at, normal));
+            // Unless something else stands in the way there (an inner corner).
+            if (Cast(met, stays, out _, out _, out _)) stays = met;
+            return true;
         }
 
         // A link of the line, from a to b, in something: the way out of it, by the physics engine (a capsule around the
