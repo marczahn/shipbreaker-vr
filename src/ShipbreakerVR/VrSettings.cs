@@ -69,6 +69,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<float> FlightGlobeY;
         public static ConfigEntry<bool> AimWithHand;
         public static ConfigEntry<bool> MirrorCutter;
+        public static ConfigEntry<bool> NewCutter;
         public static ConfigEntry<bool> TwoTools;
         public static ConfigEntry<bool> Climbing;
         public static ConfigEntry<bool> ShoulderStow;
@@ -216,6 +217,8 @@ namespace ShipbreakerVR
                 "For development: test scripts dropped into BepInEx\\ShipbreakerVR-test\\inbox move the head and the controllers and press their buttons, and save screenshots and logs to ...\\results (see VrTestScript). Needs a restart to switch on.");
             MockRuntime = Bind("Test", "MockRuntime", false,
                 "For development, with Testmodus: start VR with Unity's mock OpenXR runtime (BepInEx\\plugins\\ShipbreakerVR\\MockRuntime\\mock_runtime.dll) instead of the headset's, so VR runs without a headset. Needs a restart.");
+            NewCutter = Bind("Bild", "NeuerCutter", true,
+                "Shows the cutter model from BepInEx\\ShipbreakerVR-Modelle (cutter.obj, cutter.png) instead of the game's, if those files are there.");
             MirrorCutter = Bind("Bild", "CutterSpiegeln", true,
                 "Copy the detailed left side of the cutter's model onto its plain right side, which the flat game never showed.");
             VrToolFit.Bind();
