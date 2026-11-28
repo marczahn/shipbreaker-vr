@@ -36,6 +36,13 @@ namespace ShipbreakerVR
         private static readonly LineWrap.Cast WrapCast = Cast;
         private static readonly ToolLine.Stop PointStop = Stop;
         private static readonly int[] BendWanted = new int[LineWrap.Most];
+        // Two hands on one line (Through): which of them moves is taken from their speeds against the body, smoothed
+        // over MoverTime seconds; one moves when it is Clearly times as fast as the other and faster than Still (meters
+        // per second at world scale 1). LeastRest of line always stays between the last hand and the tool.
+        private const float MoverTime = 0.12f;
+        private const float Clearly = 1.5f;
+        private const float Still = 0.08f;
+        private const float LeastRest = 0.1f;
         private static Rigidbody castPlayer;
         private static float castLeast;
         private static int wrapLogs;
@@ -99,6 +106,13 @@ namespace ShipbreakerVR
             public readonly Vector3[] Axis = new Vector3[2];
             public readonly float[] Turned = { 1f, 1f };
             public float Near, Mid, Rest;
+            // Two hands on the line: where each was against the hip and how fast it moves there, whether the hand
+            // nearer to the body is the one that pulls (Draws), and how fast line runs in through the other (Draw).
+            public readonly Vector3[] HandBefore = new Vector3[2];
+            public readonly bool[] HandKnown = new bool[2];
+            public readonly float[] HandSpeed = new float[2];
+            public bool Draws;
+            public float Draw;
             // Where the line lies around things, from the hip or from the fist nearest to the tool (FromFist: which
             // hand, -1 the hip) to the tool; BendPoint is the chain's point held at each bend (Drawn of them: the
             // chain may have too few points for all), Relay that the points are to be laid anew.
@@ -146,6 +160,9 @@ namespace ShipbreakerVR
             {
                 line.Out = false;
                 line.Held[0] = line.Held[1] = -1;
+                line.HandKnown[0] = line.HandKnown[1] = false;
+                line.Draws = false;
+                line.Draw = 0f;
                 Unwrap(line);
                 return;
             }
@@ -191,7 +208,7 @@ namespace ShipbreakerVR
                 var two = outer != inner;
                 var fist = 2f * FistHalf * scale;
                 line.Near = ToolLine.PaidOut(line.Near, (line.HipSide(inner) - hip).magnitude, most, true, Slack, Spare * scale, Reel * scale, dt);
-                if (two) line.Mid = Mathf.Max(line.Mid, (line.HipSide(outer) - line.ToolSide(inner)).magnitude);
+                Through(index, line, inner, outer, hip, reels, dt);
                 var far = Mathf.Max(line.Rest, around);
                 if (reels) line.Rest = far;
                 line.PaidOut = line.Near + fist + (two ? line.Mid + fist : 0f) + far;
@@ -221,6 +238,50 @@ namespace ShipbreakerVR
             }
             line.CarriedBefore = moved;
         }
+
+        // Two hands on one line and moving apart, the line between them taut (Raik, 2026-11-28): the hand nearer to the
+        // body pulls, the one further out holds still: the line runs through the outer hand, and what the hands gain
+        // between them comes off the line to the tool, which is drawn in. The other way round, the outer hand pulls
+        // away from the inner one that holds still: the line runs through the inner hand from the hip, and more of it
+        // is out. Which it is goes by the hand that clearly moves more; while neither does, it stays as it was.
+        private static void Through(int index, Shown line, int inner, int outer, Vector3 hip, bool reels, float dt)
+        {
+            var scale = VrCamera.WorldScale;
+            for (var hand = 0; hand < 2; hand++)
+            {
+                if (line.Held[hand] <= 0)
+                {
+                    line.HandKnown[hand] = false;
+                    continue;
+                }
+                var against = line.HeldAt[hand] - hip;
+                if (line.HandKnown[hand]) line.HandSpeed[hand] = Mathf.Lerp(line.HandSpeed[hand], (against - line.HandBefore[hand]).magnitude / dt, 1f - Mathf.Exp(-dt / MoverTime));
+                else line.HandSpeed[hand] = 0f;
+                line.HandBefore[hand] = against;
+                line.HandKnown[hand] = true;
+            }
+            line.Draw = 0f;
+            if (inner == outer) return;
+            var draws = line.Draws;
+            if (line.HandSpeed[inner] > Clearly * line.HandSpeed[outer] + Still * scale) draws = true;
+            else if (line.HandSpeed[outer] > Clearly * line.HandSpeed[inner] + Still * scale) draws = false;
+            if (draws != line.Draws && logs++ < 80)
+                Plugin.Log.LogInfo($"Tool line {index}: two hands, the {(draws ? "inner one pulls the line in through the outer" : "outer one pulls more line out through the inner")}"
+                    + $" (inner {line.HandSpeed[inner] / scale:0.00} m/s, outer {line.HandSpeed[outer] / scale:0.00} m/s, {line.Rest / scale:0.00} m to the tool)");
+            line.Draws = draws;
+            var apart = (line.HipSide(outer) - line.ToolSide(inner)).magnitude;
+            if (apart <= line.Mid) return;
+            var more = apart - line.Mid;
+            line.Mid = apart;
+            // With the tool in the other hand there is nothing to draw in: the line follows the tool there.
+            if (!draws || reels) return;
+            var taken = Mathf.Min(more, Mathf.Max(0f, line.Rest - LeastRest * scale));
+            line.Rest -= taken;
+            line.Draw = taken / dt;
+        }
+
+        // How fast a tool's line runs in through the hand nearest to the tool, drawn by the other hand (per second).
+        public static float Drawing(int index) => Lines[index].Out ? Lines[index].Draw : 0f;
 
         private static void Unwrap(Shown line)
         {
@@ -518,6 +579,8 @@ namespace ShipbreakerVR
                 line.Near = Mathf.Max(inAlong, (line.HipSide(hand) - hip).magnitude);
                 line.Rest = Mathf.Max(total - outAlong, (end - line.ToolSide(hand)).magnitude);
             }
+            line.HandKnown[hand] = false;
+            line.Draws = false;
             Order(line, out _, out var nearestToTool);
             if (nearestToTool == hand) line.Wrap.RemoveFirst(bendsBefore);
             line.Drawn = 0;

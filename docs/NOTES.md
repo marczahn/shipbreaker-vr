@@ -1925,3 +1925,10 @@ Ignore Raycast layer, where the small debris is).
   move freely and only not go through"): a stopped point no longer rests at the place its way met the surface. It is
   set onto the surface under where it would have gone and keeps its movement along the surface, losing only what went
   into it (`ToolLine.Step`, `VrToolLine.Stop`). The chain has 36 points, were 26.
+- Two hands on one line (Raik 2026-11-28, `VrToolLine.Through`): while the hands move apart with the line between them
+  taut, the hand that clearly moves more decides (speeds against the hip, smoothed over 0.12 s; 1.5 times the other's
+  and more than 8 cm/s; otherwise as before). The inner hand pulls: the line runs through the outer hand, what the hands
+  gain comes off `Rest` (the line from the outer hand to the tool, never below 10 cm), and the tool comes in at that
+  speed (`VrToolLine.Drawing` into `VrLooseTools.Tighten`). The outer hand pulls: more line comes out through the inner
+  hand from the hip, as any pull apart did before. Letting the inner hand go gives its slack to the hip's reel, so the
+  tool is hauled in hand over hand. Log "Tool line N: two hands, ...".
