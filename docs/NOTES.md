@@ -1911,3 +1911,8 @@ Raik (2026-11-28), first step towards presets: Glove brake, Arm force, Catch for
 Fit tools in the hand and Place tools on the body from Comfort to Gameplay, after the tool line's length. The flight
 globe is always on while flying: `Anzeige/Flugkugel` and `VrFlightGlobe.Mode` are gone (an old cfg line is ignored);
 its size and place on the visor stay in the cfg.
+Step 2 (Raik, same day): Thrust mode and Climbing (with its dead zone) to Gameplay, and every tab in groups under
+sub-headings (`Sub` in `VrOptions.CreateRows`): an `ActionRow` with `Silent` and no `Group`, its label in capitals and
+bold. Keyboard and gamepad pass over headings (`VrOptions.IsHeading` in `VrOptionsNavigation`), the tab selects its
+first real row, and only that row is the list's top item (scroll reset). The mouse can still point at a heading; it
+does nothing there and shows no hint.
