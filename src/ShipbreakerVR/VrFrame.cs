@@ -154,15 +154,17 @@ namespace ShipbreakerVR
             var timed = Timed;
             foreach (var (name, step) in steps)
             {
-                var start = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+                var start = System.Diagnostics.Stopwatch.GetTimestamp();
                 try { step(); }
                 catch (System.Exception e)
                 {
                     if (errors++ < 10) Plugin.Log.LogError($"Frame update, {name}: {e}");
                 }
+                var took = System.Diagnostics.Stopwatch.GetTimestamp() - start;
+                VrSpikeLog.ModStep(name, took);
                 if (!timed) continue;
                 spent.TryGetValue(name, out var before);
-                spent[name] = before + System.Diagnostics.Stopwatch.GetTimestamp() - start;
+                spent[name] = before + took;
             }
         }
 

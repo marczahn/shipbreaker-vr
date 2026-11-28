@@ -24,6 +24,7 @@ namespace ShipbreakerVR
         private static string[] names = new string[0];
         private static double[] sums = new double[0];
         private static double[] phaseSums = new double[0];
+        private static long[] frameSums = new long[0];
         private static int[] phaseOf = new int[0];
         private static string[] phaseNames = new string[0];
         private static int current = -1;
@@ -95,7 +96,10 @@ namespace ShipbreakerVR
                 var ticks = now - last;
                 sums[current] += ticks;
                 phaseSums[phaseOf[current]] += ticks;
+                frameSums[current] += ticks;
             }
+            // The first step of the loop: a frame ended (VrSpikeLog, script build).
+            if (next == 0) VrSpikeLog.FrameEnded(now, names, frameSums);
             current = next;
             last = now;
         }
@@ -131,6 +135,7 @@ namespace ShipbreakerVR
             phaseNames = phases.ToArray();
             sums = new double[names.Length];
             phaseSums = new double[phaseNames.Length];
+            frameSums = new long[names.Length];
             current = -1;
             var unmarked = loop;
             Remove(ref unmarked);
