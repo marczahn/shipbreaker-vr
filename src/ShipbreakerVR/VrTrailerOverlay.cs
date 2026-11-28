@@ -178,6 +178,25 @@ namespace ShipbreakerVR
             cmd.DrawMesh(frame, Matrix4x4.identity, material, 0, 0);
         }
 
+        // The middle of what OBS records as a direction in the world, with the recorded eye's right and up square to it
+        // (VrTrailerHorizon centres on it, Raik 2026-11-28); false without the recorded eye's matrices.
+        internal static bool RecordedMiddle(out Vector3 forward, out Vector3 right, out Vector3 up)
+        {
+            forward = right = up = Vector3.zero;
+            if (Time.unscaledTime >= nextRead) ReadObs();
+            if (!VrUi.TryEye(captureEye, out var recView, out var recProj)) return false;
+            if (!Recorded(recProj, out var l, out var r, out var d, out var u)) return false;
+            var toWorld = recView.inverse;
+            forward = toWorld.MultiplyVector(new Vector3((l + r) * 0.5f, (d + u) * 0.5f, -1f)).normalized;
+            up = Vector3.Cross(forward, toWorld.MultiplyVector(Vector3.right)).normalized;
+            right = Vector3.Cross(up, forward).normalized;
+            return forward.sqrMagnitude > 0.5f && up.sqrMagnitude > 0.5f;
+        }
+
+        // Whether the frame (with its middle mark) is drawn in that eye.
+        internal static bool FrameShown(int eye) =>
+            On && VrSettings.TrailerFrame != null && VrSettings.TrailerFrame.Value && eye != captureEye;
+
         // What OBS records, in tan units of the recorded eye (x right, y up), from its projection.
         private static bool Recorded(Matrix4x4 proj, out float left, out float right, out float down, out float up)
         {

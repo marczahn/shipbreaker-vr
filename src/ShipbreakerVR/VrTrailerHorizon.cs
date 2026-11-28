@@ -7,7 +7,7 @@ namespace ShipbreakerVR
     // Trailer shoot only (branch claude/dreh-build), never part of a release: an artificial horizon like a jet's HUD, so
     // Raik keeps his head level while he turns into the yard (Raik, 2026-11-24). A pitch ladder: short lines every 10
     // degrees above and below the horizon (the world's horizontal plane, as the mod's own flight levelling takes it,
-    // VrFlightComfort), centred on where the head looks, a few degrees wide, with the degrees beside them (0, 10, -10 ...;
+    // VrFlightComfort), centred on the middle of what OBS records (else where the head looks), a few degrees wide, with the degrees beside them (0, 10, -10 ...;
     // the lines below the horizon dashed). The lines stay level in the world, so a tilted head sees them tilted; a small
     // mark fixed to the view (the aircraft symbol) shows the head's own level, with the head's roll in degrees below it.
     // Only in the counter's eye (VrTrailerCounter.Eye, not recorded by OBS), only with Dreh/Drehwerkzeuge and
@@ -38,14 +38,25 @@ namespace ShipbreakerVR
             Plugin.Log.LogInfo($"Trailer horizon: {(VrSettings.TrailerHorizon.Value ? "on" : "off")} (Ctrl+F7), {VrTrailerCounter.EyeName}");
         }
 
-        // From VrUi.Draw with the eye's view and projection set on cmd.
-        public static void Draw(CommandBuffer cmd, int drawnEye)
+        // From VrUi.Draw with the eye's view and projection set on cmd; eyeView: that eye's view matrix.
+        public static void Draw(CommandBuffer cmd, int drawnEye, Matrix4x4 eyeView)
         {
             if (!VrTrailerMark.ToolsOn || VrSettings.TrailerHorizon == null || !VrSettings.TrailerHorizon.Value) return;
             if (drawnEye != VrTrailerCounter.Eye) return;
             var vr = VrCamera.Instance;
             if (vr == null || vr.Camera == null) return;
-            var view = vr.Camera.transform;
+            // Centred on the middle of what OBS records (Raik, 2026-11-28: more use than the middle of the eye), as the
+            // recording frame's middle mark; the head's view when that is not known. Drawn from the drawing eye, so the
+            // directions match the frame's.
+            Basis view;
+            if (VrTrailerOverlay.RecordedMiddle(out var middle, out var middleRight, out var middleUp))
+                view = new Basis(middle, middleRight, middleUp);
+            else
+            {
+                var head = vr.Camera.transform;
+                view = new Basis(head.forward, head.right, head.up);
+            }
+            var eyeAt = (Vector3)eyeView.inverse.GetColumn(3);
             var forward = Vector3.ProjectOnPlane(view.forward, Vector3.up);
             // Straight up or down: the heading from the view's up instead.
             if (forward.sqrMagnitude < 1e-4f) forward = Vector3.ProjectOnPlane(view.forward.y > 0f ? -view.up : view.up, Vector3.up);
@@ -72,11 +83,15 @@ namespace ShipbreakerVR
                 if (pitch != 0) Text(label, forward, right, pitch, -half - 0.8f, Ladder, true);
             }
 
-            // The aircraft symbol, fixed to the view: two short wings beside the middle and a dot.
+            // The aircraft symbol, fixed to the view: two short wings beside the middle and a dot; with the recording frame
+            // shown in this eye its middle mark (square and wings) takes their place, only the roll stays.
             var roll = Mathf.Asin(Mathf.Clamp(Vector3.Dot(view.right, Vector3.up), -1f, 1f)) * Mathf.Rad2Deg;
-            ViewBar(view, -3f, -1f, 0f, Symbol);
-            ViewBar(view, 1f, 3f, 0f, Symbol);
-            ViewBar(view, -0.15f, 0.15f, 0f, Symbol);
+            if (!VrTrailerOverlay.FrameShown(drawnEye))
+            {
+                ViewBar(view, -3f, -1f, 0f, Symbol);
+                ViewBar(view, 1f, 3f, 0f, Symbol);
+                ViewBar(view, -0.15f, 0.15f, 0f, Symbol);
+            }
             ViewText($"ROLL {Mathf.RoundToInt(roll)}", view, -2.2f, Symbol);
 
             if (mesh == null)
@@ -90,8 +105,8 @@ namespace ShipbreakerVR
             mesh.SetTriangles(Triangles, 0);
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 100f);
             if (material == null) material = VrUtil.OverlayMaterial();
-            // Built around the head (positions relative to it, in meters at world scale 1).
-            cmd.DrawMesh(mesh, Matrix4x4.TRS(view.position, Quaternion.identity, Vector3.one * VrCamera.WorldScale), material, 0, 0);
+            // Built around the drawing eye (positions relative to it, in meters at world scale 1).
+            cmd.DrawMesh(mesh, Matrix4x4.TRS(eyeAt, Quaternion.identity, Vector3.one * VrCamera.WorldScale), material, 0, 0);
         }
 
         // The direction at this pitch and this yaw off the heading.
@@ -129,7 +144,7 @@ namespace ShipbreakerVR
         }
 
         // A bar fixed to the view, from one angle to another to the right of the middle, at an angle above it.
-        private static void ViewBar(Transform view, float from, float to, float above, Color color)
+        private static void ViewBar(Basis view, float from, float to, float above, Color color)
         {
             var half = Distance * Mathf.Tan(Thick * 0.75f * Mathf.Deg2Rad);
             var a = ViewPoint(view, from, above);
@@ -138,14 +153,14 @@ namespace ShipbreakerVR
             Quad(a - up, a + up, b + up, b - up, color);
         }
 
-        private static void ViewText(string text, Transform view, float above, Color color)
+        private static void ViewText(string text, Basis view, float above, Color color)
         {
             var pixel = Pixel();
             var at = ViewPoint(view, 0f, above) - view.right * (text.Length * 6f * pixel - pixel) * 0.5f;
             Letters(text, at, view.right, view.up, color, false);
         }
 
-        private static Vector3 ViewPoint(Transform view, float right, float above) =>
+        private static Vector3 ViewPoint(Basis view, float right, float above) =>
             (view.forward + view.right * Mathf.Tan(right * Mathf.Deg2Rad) + view.up * Mathf.Tan(above * Mathf.Deg2Rad)) * Distance;
 
         private static float Pixel() => Distance * Mathf.Tan(LetterHeight * Mathf.Deg2Rad) / 7f;
@@ -177,6 +192,19 @@ namespace ShipbreakerVR
                         run = -1;
                     }
                 }
+            }
+        }
+
+        // A view's directions: where it looks, its right and its up.
+        private struct Basis
+        {
+            public readonly Vector3 forward, right, up;
+
+            public Basis(Vector3 forward, Vector3 right, Vector3 up)
+            {
+                this.forward = forward;
+                this.right = right;
+                this.up = up;
             }
         }
 
