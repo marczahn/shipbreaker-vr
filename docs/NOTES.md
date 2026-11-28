@@ -2078,3 +2078,20 @@ Step 3 (Raik, same day): Helmet to "Body and head", Stow over the shoulder to "T
 about moving). Renamed, config keys unchanged: Werkzeuge justieren → Werkzeuggriff justieren (Adjust tool grip),
 Hangeln-Totzone → Dead Zone für Hangelrotation (Climbing turn dead zone; Raik's own words), Schubmodus →
 Schubkomplexität (Thrust complexity), Controllersteuerung → Art der Schubsteuerung (Thrust control type).
+
+## The new cutter, built at load (0.33.1)
+Raik (2026-11-28): the new cutter comes into the release, but no game files: "a build command that builds the cutter
+at the start from the game's original with our additional information", and loaded as the shift begins, not as the
+hand takes it. `CutterBuild` does in C# what the local Blender script did (`Cutter-Modell\Neue Version\Skripte\build.py`):
+parts found by their bounds, strut and the handle's rear piece removed, cut at the middle, the left half mirrored onto
+the right with its UVs one tile over, the tube's right half with UVs of its own, then the own grip, heel and bridge
+from numbers. `VrCutterModel` builds it from the loaded `SM_CuttingTool_02` (readable) under the loading screen
+(`Preload`, looking for the mesh at most once a second) or at the latest from the mesh being shown. Normals: the game's
+own on its parts (mirrored on the copy), smooth by 38 degrees on the own parts; the Blender result had carried the
+imported custom normals along half decoded, so its normals on the game's parts are neither. The maps: the game's own,
+drawn twice side by side into render textures (`Doubled`), so the right side shows the left side's paint mirrored
+(writing reads backwards) and the own parts show whatever lies there; the own paint layer is open. Locally,
+`BepInEx\ShipbreakerVR-Modelle\cutter-bc02.png` etc. (made from the game's textures, never shipped) are used instead
+where present. Check: `SHIPBREAKER_CUTTER_DIR=<Cutter-Modell>` makes `CutterBuildTests` compare the build with the
+Blender `cutter.obj`: all 8344 corners at the same place with the same UVs, 11312 triangles. Log "Cutter model: built
+from ...".
