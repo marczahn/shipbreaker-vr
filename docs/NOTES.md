@@ -1596,6 +1596,144 @@ the aim pose, so hand, tool and beam stay together; the charges' stronger steady
 **It may be taken out again** before 0.33.0 is released: it was made for the videos, and it puts a little lag on
 aiming and climbing for everyone. Ask Raik before the release.
 
+- **Hold A to skip** (Raik 2026-11-26): the text before the campaign's desk is skipped by holding Space through `HotkeyHandler` (Assembly-CSharp), which reads the keyboard itself (`Input.GetKey`), not InControl, so A (Confirm) never reached it. `VrHotkeySkip` replaces its `Update` for Space while VR runs: Space or the right A held (outside gameplay), same down / held / up events. Log: "Skip: A held as Space on ...".
+
+- **Thumb over edges** (Raik 2026-11-26, a picture of the thumb flat in the air past an edge): `VrHands.ThumbOverEdge` finds the thumb's first bone whose end has no surface under it (as `OverEdges` for the fingers) and bends its joints from there towards the palm over 0.15 s: CMC 10°, MCP 40°, IP 55° (about two thirds of the measured ranges, MCP 55–60°, IP 80–90°), as far as it stays out of the surface (`ClawPress`). Log: "thumb's '…' reaches over an edge".
+
+- **Placing the tools on the body** (Raik 2026-11-26): `VrToolPlace`, switch Justierung/WerkzeugPositionAnpassen in the VR options right under "Werkzeuge justieren". On, the grip at the grapple (right hip) or the detonator (left hip), in their zones, takes the hanging tool itself instead of drawing it; it moves rigidly with the controller and stays where the grip lets go, stored as GreifhakenPlatz / ZuenderPlatz ("x y z / pitch yaw roll", body-local as `VrBeltGrapple.BodyAt` / `DetonatorAt`, turn against the heading; mirrored for the left-handed). The grapple's grip ball (`VrToolBelt.GripAt`) moves and turns with it, the detonator's box moves by as much (`DetonatorShift`). The dragging hand is blocked from climbing and handing over (`VrToolFit.Blocks`). Log "Tool place: ...".
+- **The wall before the tools** (Raik 2026-11-26): a hand in a body zone (grapple, detonator, charges, cutter) with something fixed within `VrClimb.Reach` (`VrClimb.WallNear`: no rigidbody or a kinematic one, not the player's, not a tool afloat) is in no zone, so the grip holds the wall; to draw a tool, turn a little away. Log "Tool belt: ... the wall comes first".
+
+- **Loading screens as sharp as the Hab's screens** (Raik 2026-11-26: their edges look restless): while `SceneLoader.LoadScreenVisible`, the UI texture is drawn as at a Hab screen (`VrUi`: Anzeige/MonitorSchaerfe times the window, at most 4096 wide, mip levels, trilinear, anisotropic, `MonitorMipBias`). To be brought to other screens step by step where needed. Log: "UI texture ... created" as it changes.
+
+- **No detonator before the charges are unlocked** (Raik 2026-11-26): the game keeps the charges in the loadout but blocks `SelectDemoCharge` (`DemoChargeController.Start`, until `UnlockAbilityEvent` DemoCharge or unlimited charges). While that is blocked, `VrBeltGrapple.HangDetonator` hangs nothing at the hip. Log: "the demo charges are locked / unlocked".
+- Skipping (Raik 2026-11-26: "all video sequences with one press of A", station dialogues with Y "one line or one
+  speaker after the other"), `VrSkip`: A stops any `LynxVideoPlayer` video (its `StopVideo`, whether or not the game
+  lets the gamepad skip it); in the onboarding A does in PlayVideo and Extracting what the game's B/Start skip does
+  (to Cloning, the state set before the video stops, else `OnVideoStopped` advances once more; the popups keep A as
+  Confirm); the text before the desk (`InputHandlerFrontEnd` "Action - Skip On Confirm") takes A directly. The
+  earlier `VrHotkeySkip` (A held as Space for `HotkeyHandler`) is gone: no bundle uses that component. In the Hab, Y
+  (not with B held, the diagnostics' chord) stops the line playing now with a `LynxSpeechCancelEvent` for that
+  speaker only, so a sequence of lines goes on with its next by itself; in a scene after a shift that is a timeline,
+  the timeline jumps to the next clip on a `TriggerableSpeechAssetTrack` and `Hab3DController.mWaitTimeForFade` by
+  as much; after the last line (and in a plain speech scene) the clock goes to the scene's length, so it ends as it
+  would have. The log tells each skip ("Skip: ...").
+- The onboarding's list of the debts (`FeesScreenController`, Raik 2026-11-26: "sped up, so everything stands there at
+  once and one only confirms with the thumbprint"): A while it counts up gives it one line a frame (its own way, with
+  its sounds), then the total at its end; that last step waits until A is let go, so the press does not also confirm
+  the thumbprint, which the game selects as the total ends (`VrSkipDebtList`).
+- Tools held back in the tutorial (Raik 2026-11-26: after Weaver says to take the grapple it could not be taken in VR,
+  with F3 it could): the hand asked `EquipmentController.IsEquipmentBlocked`, which also counts the tool wheel
+  (ToolMenu) blocked, and the tutorial keeps the wheel blocked while it hands out the tools one by one. The game's
+  select keys only ask about the tool's own action (SelectGrapple, SelectCutter, SelectDemoCharge, ActivateScanner),
+  and so does the hand now (`VrToolInput.Blocked`, log "the game holds the ... back now").
+- The HUD in a shift is drawn sharper too (Raik 2026-11-26, after the loading screens: "much better; the same for the
+  HUD in the mission"): `VrUi` takes the larger, mipmapped UI texture (`Anzeige/MonitorSchaerfe`) in gameplay outside
+  the menus as well. Costs the UI camera's drawing at that size every frame of a shift.
+- Bars on the HUD's brackets (Raik 2026-11-26: the scales left and right "are used for nothing"), `VrHudBars`, while
+  VR runs: on the left bracket's ticks (the speed under it) a yellow bar of the thrust the game gives now
+  (`ThrustController`: `mPrevThrustMagnitude` while Draining with a push this frame and not braking, so keys and
+  gamepad count too), 0 to full, 30 % see-through; on the right bracket's ticks (the room's state under it) the air
+  pressure where the player is (ECS `AirPressure` on the `SingletonLocalPlayer`, 0..1), full atmosphere at 75 % of the
+  scale, its thirds red, yellow, green, 25 % see-through. Children of the brackets (`Bracket_Left_Container`,
+  `Bracket_Right_Container`, found from `VelocityUIController` and `RoomInfoUIController`), 9 wide, 3 off the line,
+  as tall as the ticks; made on the first `VelocityUIController.Update` in VR. Log "HUD bars: ...".
+- Extended body physics, a new option (`Steuerung/ErweiterteKoerperphysik`, off by default; Raik 2026-11-26: "when we
+  throw something, be it a tool or an object in the hand, that gives the body an impulse too ... and when the grapple
+  falls into its line, that should even out"). `VrRecoil.Throw`: what is thrown pushes the body back by its mass times
+  its speed against the body over the body's mass (`VrClimb.BodyWeight`, 50 kg, 100 kg with extended world physics,
+  the same the tool's line pulls with, so the line catching a thrown tool about cancels it). At the three throws: a
+  firmly held part (`VrClimb.Throw`), a tool let go (`VrLooseTools`, its 5 kg or the detonator's 1.5 kg), a demo
+  charge let go by hand (`VrChargeByHand.ThrowFrom`, 1.6 kg). While a hand holds on to something the hold takes it.
+  Log "Recoil: ...".
+- Body weight, an option of its own under the body physics (`Steuerung/Koerpergewicht`, 100 kg, 50–150; Raik
+  2026-11-27: "the body weight as its own option, so that throwing always acts on a 100 kg body"). With extended
+  world or body physics the body weighs that everywhere the mod pushes or pulls it (`VrClimb.BodyMass`: throwing,
+  the tool's line, climbing, pushing parts); without either the game's 50 kg. Before, body physics alone left the
+  game's 50 kg, so a throw pushed twice as hard as with world physics.
+- Body weight back to two steps (Raik 2026-11-27: "extended body physics on: 100 kg, off: 50; 150 is not needed"):
+  no slider; `VrClimb.BodyMass` is 100 kg with extended body physics, otherwise the game's 50 kg, also with extended
+  world physics (before, world physics gave the 100 kg). Throwing, the tool's line, pushing parts and the climbing
+  momentum go by it; the arm and catch forces of climbing keep their own 100 kg (`ClimbContact`).
+- The local mirror washed out light red (Raik's screenshot 2026-11-27): it copies a loaded HDRP/Unlit material, and
+  that time it was the additive glow `M_FX_Glow_Red_01`; with its keywords gone its blend states stayed, so the
+  mirror's picture was added onto the bay. `Mirror.Look` now prefers an opaque one and makes the copy opaque
+  (surface type, blend, depth write, queue Geometry). Log "Local suit: mirror ... made opaque".
+- Tool places as Raik fitted them, the standard (2026-11-27, "a little more comfortable for the hands"):
+  `SprengsatzHaltung` "-15.6 -2.5 2.9 / -21.8 -142.2 -10.4" (before empty), `ZuenderHaltung` "-2.7 -9.8 -3.3 / 18.1
+  -8.9 6.0" (before "-1.8 -13.0 -3.3 / 15.7 -20.5 -5.5"), `GreifhakenPlatz` "33.0 -72.2 -10.4 / 58.8 11.0 28.2" and
+  `ZuenderPlatz` "-27.1 -76.1 3.4 / 44.2 41.4 17.5" (before empty, the mod's own places). Cutter and grapple in the
+  hand were already his. Stored entries stay as they are; deleting one gives the new standard.
+- The cutter with the second hand on it, steadied for real (Raik 2026-11-27: "it moves just as without the hand"):
+  before only its turn, within 1.5° and with 0.1 s lag, little more than with one hand (0.5°, 0.04 s), and its place
+  not at all. Now (`VrToolSteady`) the turn within 3° and with 0.3 s lag, and the place too (`Place`, within 2 cm,
+  0.25 s lag, before the tool's weight and collision), so it moves clearly slower and a precise cut keeps its line.
+  Still only with extended tool physics (the second hand takes hold of the tool only then). Log "Tool steady: ...".
+- After a shift (the tutorial's too) the game puts one at 'Entry For After Shift_Virtual_Camera', at the other end of
+  the room, not on the bed; walking only began from the bed, so there one hopped between spots as in the flat game, and
+  that spot (1.50 m) counted as sitting and stayed low (Raik 2026-11-27). Now with Station/FreiGehen one walks from
+  there at once, from where the spot is in the room (VrHabWalk.StartAt, log "Hab: after the shift ..."), to the terminal
+  and the rest as before; and a spot counts as sitting only below 1.4 m (the bed's view is at 1.28 m).
+- Under the subtitles in the station a small line '[Y] Skip' / '[Y] Überspringen' (VrSkipHint, Raik 2026-11-27): the
+  mod's own, under the lowest subtitle showing, in its font at 0.6 of its size; only in the Hab, not paused, with VR.
+- The hand goes along with the tool's recoil (Raik 2026-11-27: on the grapple's push and the cutter's cuts, the wide
+  split saw too, the tool moved through the hand). From the game's data: the cutter's Animator (Anim_CuttingTool,
+  state Anim_CuttingTool_Recoil, 1.5 s) moves and turns its own transform, the grapple's (AC_GrappleTool_01, states
+  Recoil 0.5 s, Push 1, Push 2, Impact) its bone SK_GrappleTool_Root with the pieces on it; resting states
+  Anim_CuttingTool_Idle, Idle, Idle2. `VrToolRecoil` (LateUpdate, before the hands) compares that part's pose against
+  the tool's point with its pose at rest and moves and turns the tool hand, and a second hand on the tool, by just as
+  much about the grip (in tracking space, before the arm's bend), so the grip stays in the hand and the arm follows.
+  The tool is placed as before. Not for a second tool (VrDualTools). Log "Tool recoil: ..." (which part, how far).
+  Untested in the headset.
+- The left HUD bar shows the speed, no longer the thrust (Raik 2026-11-27): the player's speed as the game's number
+  under it, full for the fastest the jetpack gets fully upgraded (BUFF_Thruster_Speed: 3.5 m/s free; the thrusters' own
+  top if higher), yellow; red from the lowest speed at which a crash hurts, read from the player's
+  ImpactDamageRangeAsset (8.51 m/s against parts from 100 kg, 10 m/s from 7.5 kg). Log "HUD bars: speed ... (red from ...)".
+- Walking in the station after the tutorial, the call could not be answered (Raik 2026-11-27): after a shift with a
+  call waiting the game keeps only the entry spot, waits for one to go to the comms speaker by the workbench (its light
+  blinking) and keeps the exit and the terminal shut (IsCameraBlocked while mCurrentAfterShiftData is set). Now within
+  2 m of that light (VrHabStations.CallReach, wherever one looks) '[A] Answer the call' starts the scene as the flat
+  game's way there does (Hab3DController.TryStartAfterShiftSequence; log "Hab: answering the call ..."), and '[X] Exit'
+  shows only while the game lets the exit open.
+- The '[Y] Skip' hint under the subtitles was there but too small to see (Raik 2026-11-27, at the call after the
+  tutorial; log: font size 8): the subtitle's text sits under scaled parents of its own, so its font size is now taken
+  as seen (times its scale against the hint's parent) before the hint's 0.6 of it.
+- After the call the night did not come (Raik 2026-11-27): started straight away (TryStartAfterShiftSequence) the call
+  played, but the game's flow waits on the event its "Answer intercom" way sends (NavigationOption.GoTo); after the
+  call the screen went black, input stayed blocked (no pause menu) and one stayed standing. A now takes that way from
+  the entry (the button the game labels for the call, else its way up), as the flat game does; straight away only
+  without it. And walking ends when the game wakes one in the bed (Entry_Virtual_Camera, WakeUpMonitor_Virtual_Camera),
+  so the morning goes on from the bed.
+- The call took three presses of A (Raik 2026-11-27; log: entry to HabitationTurned, to Bed, then straight away), each
+  with the game's sound of moving on: the game's way to the call goes over several places. One A now goes all of it,
+  a step each time the game's camera has arrived (no blend, 0.3 s), by the labelled way, else the one to the Comms
+  place, else up, never back to a place passed, at most 5 steps; then the call starts (log "Hab: the call starts at
+  ... ways there: ..."). The prompt shows only once nobody speaks in the station (the line saying a call waits, played
+  or skipped). The intercom's green waypoint (PRF_Waypoint_Intercom, switched by the game's scene scripting) stayed on
+  after the night; it goes off as soon as the call is answered and stays off until the call is over, and the way ends
+  at the Comms place (it went on to the window) (log "Hab: the call is answered, the intercom's waypoint
+  goes off").
+- A skipped line in the station still held up what came after it as long as the line would have lasted (Raik
+  2026-11-27): the game's timelines place lines as clips of their length. Now when Y ends a line, each timeline playing a
+  speech clip runs at 25 times its speed to that clip's end (VrSkipTimelines, not a jump, so its signals and
+  activations in between still happen); the after-shift scene's own timeline still moves on to its next line as before.
+- While anyone speaks in the station the intercom's light is on in the game's Conversation state (Raik 2026-11-27,  flavor: the talk comes in over it), without the waypoint; only from Off, and back to Off when the talk ends unless the  game set another state meanwhile (VrHabStations.SpeakerLight, its own step in VrFrame so it works in bed and sitting
+  too, checked every 0.2 s; log "Hab: someone speaks ...").
+- Comfort option Anzeige/ImmersiveComputerscreens (Raik 2026-11-27, 'Immersive Computerscreens' in the comfort tab):  Ein = the station's screens on their monitors as before; Gross = each screen as large as the menus (MenuWidth for  MenuDistance, the same angle, measured from the resting head), just in front of the monitor's glass and parallel to
+  it, fixed in the room (facing the tracked head it turned with it), without the screen look; the head  stays where it is at that monitor (VrHab.LargeScreen).
+- Menu prompts in VR showed the keyboard's keys (Raik 2026-11-27, main menu): ContextualButtonPrompt picks its picture  by LynxControls.LastInputType, and a key pressed last (F3, F4) or none yet left it on the keyboard's. While VR runs a  prompt that went to the keyboard is switched to Xbox One right after (VrMenuPrompts, a postfix on ChangeControlType;  the controllers are an Xbox-style gamepad to the game, VrMenuInput); VR starting or stopping refreshes the prompts  showing (log "Menu prompts: ...").
+
+## A light part lies fast in the hand (0.33.0)
+Raik (2026-11-28): the hand turning on large things and surfaces with the controller (`VrHands.Grip`, `GripFollow`, `TurnOver`) is fine, but a small thing such as the radio must lie fast in the hand. A part larger than `VrClimb.SmallMost` counts as held flat (`HoldsFlat`), so a light one carried along (`Firm`) had its hand turning on it with the controller while the part itself also followed the controller. Now `VrClimb.HeldRigid` (a `Firm` or `Follower` hand on a part up to `RigidMass` = 10 kg) leaves the hand at the turn it took hold with on the part, so hand and part move as one. Heavier carried parts (up to `FirmMass`) and fixed surfaces keep the turning hand. Log "Hands: ... flat on it, one with the light part".
+
+## The suit shut down: only the head moves (0.33.0)
+In the industrial action (act 3) the campaign shuts the suit down: `PATTriggerListener` "Turn Suit Off" calls `HUDRebootController.ShutDownSuit` on `PAT_CMP_A3_SC07_Suit_Off` ("Turn Suit On" calls `RebootSuit`, and "Start/Stop Suit Shutdown Cycling" cycle it at random). Its `HUDRebootEvent` Off sets `mRebootShutdown` on `OrientationController` (the roll keys stop) and `ThrustController` (no thrust), until On. The mod's own turning (`VrControls`: right stick, Shooter's roll on the left stick, VTOL's roll by the hand's tilt) and straightening up (`VrFlightComfort`) went on (Raik, 2026-11-28). `VrSuitPower` (a postfix on `OrientationController.OnHUDReboot`, reading its `mRebootShutdown`) tells the mod; while it is set, none of those turn, straightening up under way stops and a new one is refused (a weak buzz). Log "Suit power: ...".
+
+## The radio's malfunction: knock by hand (0.33.0)
+Raik (2026-11-28). The game's PlayerFX ElectricalDamage, ExplosionDamage and ImpactDamageAudio_9pip (vfx bundle, `PlayerFXActionAudio`, cooldown 20 s) post `mus_fastTakeover_start` (Wwise 4110815201, "hillbilly takeover": radio noise loop and interference on the helmet radio; its own stop is delayed inside the event). `GrabController.OnSFXPlayed` sees it as a `MasterSFXEvent`, shows the HUD's RADIO MALFUNCTION (`HelmetMalfunctionUIController`, `PRF_Radio_Malfunction_Controller`) and after `m_HelmetKnockDelayTime` = 21 s `TryHelmetKnock` plays the left hand's react animation 5 (the knock on the helmet), turning the warning off 21 s later. In VR with both controllers (`VrHelmetKnock`): `TryHelmetKnock` does only its end (no animation, warning off); either hand coming into 0.22 m of the head (tracking space) towards it at 0.2 m/s or more is a knock, heard as the game's animation plays it (`sfx_helmet_radio_knock`, 0.32 s, on the game's master SFX object) with a buzz; the second knock (Raik 2026-11-28: two blows, both heard; at least 0.15 s apart) ends it: `ExecuteActionOnEvent` Stop on the start event (300 ms fade), `mus_fastTakeover_stop` and `mix_music_sendToHelmet_andRestartTimeline` posted, warning off. The start event is posted on an emitter of the mod's under the game's master SFX object, at 1.5 times the output bus volume (a prefix on `AkSoundEngine.PostEvent`). Until `Hinweise/FunkKlopfenGelernt` is true (set by the first knock by hand), a line under the warning comes 4 s on, with a knocking figure drawn at runtime. With VR off all is the game's. Log "Helmet knock: ...". Untested in the headset: whether the stop cuts the hiss and the music comes back cleanly.
+
+## Hand smoothing is a comfort option (0.33.0)
+Raik (2026-11-28): the light smoothing made for the trailer (`VrInput.Steady`) stays, as a comfort option off by default: `Anzeige/HandGlaettung`, 0 to 3, a slider in the comfort rows after the immersive screens. The key moved from `Experimente/HandGlaettung` (1 by default), so a config that had the experiment starts at 0.
+
 ## A new career starts at a desk (0.33.0)
 Raik, 2026-11-23: at the start of a new career the contract was a tiny terminal somewhere in the room. What the game
 has there (read from the front end's scene `master_frontend` and its prefab `PRF_ContractScene`):
@@ -1911,3 +2049,6 @@ In the industrial action (act 3) the campaign shuts the suit down: `PATTriggerLi
 
 ## The radio's malfunction: knock by hand (0.33.0)
 Raik (2026-11-28). The game's PlayerFX ElectricalDamage, ExplosionDamage and ImpactDamageAudio_9pip (vfx bundle, `PlayerFXActionAudio`, cooldown 20 s) post `mus_fastTakeover_start` (Wwise 4110815201, "hillbilly takeover": radio noise loop and interference on the helmet radio; its own stop is delayed inside the event). `GrabController.OnSFXPlayed` sees it as a `MasterSFXEvent`, shows the HUD's RADIO MALFUNCTION (`HelmetMalfunctionUIController`, `PRF_Radio_Malfunction_Controller`) and after `m_HelmetKnockDelayTime` = 21 s `TryHelmetKnock` plays the left hand's react animation 5 (the knock on the helmet), turning the warning off 21 s later. In VR with both controllers (`VrHelmetKnock`): `TryHelmetKnock` does only its end (no animation, warning off); either hand coming into 0.22 m of the head (tracking space) towards it at 0.2 m/s or more is a knock, heard as the game's animation plays it (`sfx_helmet_radio_knock`, 0.32 s, on the game's master SFX object) with a buzz; the second knock (Raik 2026-11-28: two blows, both heard; at least 0.15 s apart) ends it: `ExecuteActionOnEvent` Stop on the start event (300 ms fade), `mus_fastTakeover_stop` and `mix_music_sendToHelmet_andRestartTimeline` posted, warning off. The start event is posted on an emitter of the mod's under the game's master SFX object, at 1.5 times the output bus volume (a prefix on `AkSoundEngine.PostEvent`). Until `Hinweise/FunkKlopfenGelernt` is true (set by the first knock by hand), a line under the warning comes 4 s on, with a knocking figure drawn at runtime. With VR off all is the game's. Log "Helmet knock: ...". Untested in the headset: whether the stop cuts the hiss and the music comes back cleanly.
+- Tutorial tips: the second pictures for choosing a tool with the tool menu open (the game's second binding, the
+  mouse's; "equip ... (with the tool menu open)") go away altogether (Raik 2026-11-27). Every tutorial prompt is logged
+  once ("Tutorial prompts: '<path>' <set> <action>, line '...'") to find any still left.
