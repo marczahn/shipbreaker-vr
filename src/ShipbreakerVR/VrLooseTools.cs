@@ -695,14 +695,14 @@ namespace ShipbreakerVR
             // 2026-11-28: the knock goes with the tool's arrival, not with the line's end; "5 cm, and the thumb's end
             // as the place"): its line's end within KnockWithin of the thumb's end of that fist, or of where its line
             // can still reach from the other end of the fist, should the line run through the hand that way round.
-            if (!tool.Loose || tool.Body == null || !VrToolLine.DrawnIn(tool.Index, out var knockHand, out var leaves, out var thumb, out var left))
+            if (!tool.Loose || tool.Body == null || !VrToolLine.DrawnIn(tool.Index, out var knockHand, out var lineOut, out var thumb, out var left))
                 tool.Knocked = tool.KnockSeen = false;
             else if (!tool.Knocked)
             {
                 var toolEnd = tool.Body.transform.TransformPoint(tool.End);
                 var scale = VrCamera.WorldScale;
                 var fromThumb = (toolEnd - thumb).magnitude;
-                var fromLine = (toolEnd - leaves).magnitude - left;
+                var fromLine = (toolEnd - lineOut).magnitude - left;
                 var knocks = fromThumb <= KnockWithin * scale || fromLine <= KnockWithin * scale;
                 if ((knocks || !tool.KnockSeen) && logs++ < 200)
                     Plugin.Log.LogInfo($"Loose tools: {tool.Name} drawn in, its line's end {fromThumb / scale * 100f:0} cm from the thumb's end of the {VrHand.Both[knockHand].Name} fist, "
