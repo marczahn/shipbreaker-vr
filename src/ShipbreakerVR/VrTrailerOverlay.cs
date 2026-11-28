@@ -14,7 +14,8 @@ namespace ShipbreakerVR
     //   (Raik: outside it was too far from the eye to read), in both eyes, while no take is recorded, as the tools have
     //   become too many to remember.
     // - Recording frame (Dreh/Aufnahmerahmen): a thin frame just outside what OBS records, also during takes, to keep
-    //   things out of the picture (the Master Jack's roof at the start of E1). OBS records one eye through the OpenXR
+    //   things out of the picture (the Master Jack's roof at the start of E1), with a small square at the recorded
+    //   picture's middle and a level wing on each side of it to aim and to line up with the horizon. OBS records one eye through the OpenXR
     //   layer OBSMirror (elliotttate/OpenXR-Layer-OBSMirror, dx11mirror.cpp): the game renders that eye with the layer's
     //   wider overscan field of view (the eye's projection here already is the wide one), the layer's smoothing takes
     //   the middle (1 - margin) of it in tan space (scaleFovTan), and OBS's "fill the canvas" crops that to the canvas's
@@ -46,6 +47,12 @@ namespace ShipbreakerVR
         private const float LineStep = 10f;
         private const float Pad = 0.012f;
         private const float Gap = 0.03f;
+
+        // The recording frame's middle mark, in degrees from the recorded picture's middle: the square's half size, the
+        // gap between it and each wing, and each wing's length.
+        private const float CentreHalf = 1f;
+        private const float WingGap = 1f;
+        private const float WingLength = 5f;
 
         private static Mesh legend, frame;
         // The legend's width with its padding, in its mesh's units.
@@ -150,6 +157,23 @@ namespace ShipbreakerVR
             Quad(P(l - line, d - line), P(r + line, d - line), P(r + line, d), P(l - line, d));
             Quad(P(l - line, d), P(l, d), P(l, u), P(l - line, u));
             Quad(P(r, d), P(r + line, d), P(r + line, u), P(r, u));
+
+            // The recorded picture's middle (Raik, 2026-11-28, to aim): a small square around it with a short level wing
+            // to its left and right, to line up with the horizon. Fixed to the frame, so it rolls with the head.
+            var cx = (left + rightEdge) * 0.5f;
+            var cy = (down + upEdge) * 0.5f;
+            var half = Mathf.Tan(CentreHalf * Mathf.Deg2Rad);
+            var wingFrom = Mathf.Tan((CentreHalf + WingGap) * Mathf.Deg2Rad);
+            var wingTo = Mathf.Tan((CentreHalf + WingGap + WingLength) * Mathf.Deg2Rad);
+            var thin = line * 0.75f;
+            float sl = cx - half, sr = cx + half, sd = cy - half, su = cy + half;
+            Quad(P(sl - thin, su), P(sr + thin, su), P(sr + thin, su + thin), P(sl - thin, su + thin));
+            Quad(P(sl - thin, sd - thin), P(sr + thin, sd - thin), P(sr + thin, sd), P(sl - thin, sd));
+            Quad(P(sl - thin, sd), P(sl, sd), P(sl, su), P(sl - thin, su));
+            Quad(P(sr, sd), P(sr + thin, sd), P(sr + thin, su), P(sr, su));
+            var half2 = thin * 0.5f;
+            Quad(P(cx - wingTo, cy - half2), P(cx - wingFrom, cy - half2), P(cx - wingFrom, cy + half2), P(cx - wingTo, cy + half2));
+            Quad(P(cx + wingFrom, cy - half2), P(cx + wingTo, cy - half2), P(cx + wingTo, cy + half2), P(cx + wingFrom, cy + half2));
             frame = End(frame, "ShipbreakerVR Trailer Frame");
             cmd.DrawMesh(frame, Matrix4x4.identity, material, 0, 0);
         }

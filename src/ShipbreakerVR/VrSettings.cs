@@ -416,8 +416,8 @@ namespace ShipbreakerVR
                 ("A small list of the shoot's controller buttons to the right of the HUD, while no take is recorded.",
                     "Kleine Liste der Controller-Tasten für den Dreh rechts neben dem HUD, solange keine Aufnahme läuft."));
             TrailerFrame = Bind("Dreh", "Aufnahmerahmen", true,
-                ("A thin frame just outside what OBS records, in the eye OBS does not record (so never in the video), also during takes. Worked out from the OBS mirror's settings (overscan, smoothing margin, canvas).",
-                    "Dünner Rahmen knapp außerhalb dessen, was OBS aufnimmt, in dem Auge, das OBS nicht aufnimmt (also nie im Video), auch während der Aufnahme. Berechnet aus den Einstellungen des OBS-Mirrors (Overscan, Glättungsrand, Leinwand)."));
+                ("A thin frame just outside what OBS records, in the eye OBS does not record (so never in the video), also during takes, with a small square at the recorded middle and a level wing on each side to line up with the horizon. Worked out from the OBS mirror's settings (overscan, smoothing margin, canvas).",
+                    "Dünner Rahmen knapp außerhalb dessen, was OBS aufnimmt, in dem Auge, das OBS nicht aufnimmt (also nie im Video), auch während der Aufnahme, mit kleinem Viereck in der Bildmitte und je einem waagerechten Flügel daneben zum Ausrichten am Horizont. Berechnet aus den Einstellungen des OBS-Mirrors (Overscan, Glättungsrand, Leinwand)."));
             TrailerGrappleLevel = Bind("Dreh", "GrapplerStufe", 0f,
                 ("The grapple at an upgrade level, e.g. a weaker beam as in the middle of the game: 0 as in the game, 1 to 5 that level's beam (and its pull, with Pull to match).",
                     "Grappler auf einer Ausbaustufe, z. B. ein schwächerer Strahl wie mitten im Spiel: 0 wie im Spiel, 1 bis 5 der Strahl dieser Stufe (und mit „Zugkraft passend“ auch ihre Kraft)."),
