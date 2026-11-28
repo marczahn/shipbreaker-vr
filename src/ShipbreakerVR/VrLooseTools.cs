@@ -681,6 +681,8 @@ namespace ShipbreakerVR
                 tool.PullKnown[h] = true;
             }
             if (!VrToolLine.Outer(tool.Index, out tool.Outer, out tool.Rest)) tool.Outer = -1;
+            // The tool drawn in up to the outer hand: it knocks against it, once (Raik, 2026-11-28).
+            if (VrToolLine.Arrived(tool.Index, out var knocked)) VrHand.Both[knocked].Input.Buzz(0.9f, 0.1f);
             // The line heard and felt where it runs through a hand (VrLineSound).
             var runs = VrToolLine.Running(tool.Index, out var through);
             if (runs > 0f && through >= 0 && tool.PullKnown[through])

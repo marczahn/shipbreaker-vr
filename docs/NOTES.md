@@ -1939,3 +1939,7 @@ Ignore Raycast layer, where the small debris is).
   the hand's controller hums. `Experimente/LeineTon` takes another event's name (found in the game's
   `SoundbanksInfo.xml`: `fol_suit_shake_medium_LP` is the suit's rustle, also a loop) or empty for none. Chosen by its
   name and kind, not by ear. Log "Line sound: ...".
+- Drawn in with two hands the tool stops 2 cm before the outer hand (`LeastRest`, were 10 cm); what the hands gain
+  beyond that is paid out from the hip, so the hands can still move along the line. Reaching that end knocks once in the
+  outer hand's controller (`VrToolLine.Arrived`, buzz 0.9 for 0.1 s), again only after more than 4 cm were out. Log
+  "Tool line N: drawn in as far as it goes".

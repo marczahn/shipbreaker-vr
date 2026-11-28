@@ -38,11 +38,12 @@ namespace ShipbreakerVR
         private static readonly int[] BendWanted = new int[LineWrap.Most];
         // Two hands on one line (Through): which of them moves is taken from their speeds against the body, smoothed
         // over MoverTime seconds; one moves when it is Clearly times as fast as the other and faster than Still (meters
-        // per second at world scale 1). LeastRest of line always stays between the last hand and the tool.
+        // per second at world scale 1). LeastRest of line always stays between the last hand and the tool (Raik,
+        // 2026-11-28: the tool stops 1 to 2 cm before the outer hand, it cannot go through it; were 10 cm).
         private const float MoverTime = 0.12f;
         private const float Clearly = 1.5f;
         private const float Still = 0.08f;
-        private const float LeastRest = 0.1f;
+        private const float LeastRest = 0.02f;
         private static Rigidbody castPlayer;
         private static float castLeast;
         private static int wrapLogs;
@@ -116,6 +117,10 @@ namespace ShipbreakerVR
             // How fast the line runs through a hand now, either way, and through which (VrLineSound).
             public float Run;
             public int RunHand = -1;
+            // The tool has been drawn in as far as it goes, up to the outer hand; Arrived: just now, and at which hand
+            // (taken once, VrToolLine.Arrived).
+            public bool AtHand;
+            public int Arrived = -1;
             // Where the line lies around things, from the hip or from the fist nearest to the tool (FromFist: which
             // hand, -1 the hip) to the tool; BendPoint is the chain's point held at each bend (Drawn of them: the
             // chain may have too few points for all), Relay that the points are to be laid anew.
@@ -266,6 +271,8 @@ namespace ShipbreakerVR
             }
             line.Draw = line.Run = 0f;
             line.RunHand = -1;
+            // Free to arrive again once more line than that is out to the tool, or the hands changed.
+            if (inner == outer || line.Rest > 2f * LeastRest * scale) line.AtHand = false;
             if (inner == outer) return;
             var draws = line.Draws;
             if (line.HandSpeed[inner] > Clearly * line.HandSpeed[outer] + Still * scale) draws = true;
@@ -285,10 +292,29 @@ namespace ShipbreakerVR
                 line.RunHand = inner;
                 return;
             }
-            var taken = Mathf.Min(more, Mathf.Max(0f, line.Rest - LeastRest * scale));
+            // No further than up to the outer hand: what the hands gain beyond that comes from the hip, as line paid
+            // out, so the hands can still move along the line and apart.
+            var least = LeastRest * scale;
+            var taken = Mathf.Min(more, Mathf.Max(0f, line.Rest - least));
             line.Rest -= taken;
+            var atHand = line.Rest <= least + 1e-4f;
+            if (atHand && !line.AtHand)
+            {
+                line.Arrived = outer;
+                if (logs++ < 80) Plugin.Log.LogInfo($"Tool line {index}: drawn in as far as it goes, the tool is at the outer hand");
+            }
+            line.AtHand = atHand;
             line.Draw = line.Run = taken / dt;
             line.RunHand = outer;
+        }
+
+        // Whether a tool has just been drawn in up to the outer hand, and which hand that is: true once each time.
+        public static bool Arrived(int index, out int hand)
+        {
+            var line = Lines[index];
+            hand = line.Arrived;
+            line.Arrived = -1;
+            return line.Out && hand >= 0;
         }
 
         // How fast a tool's line runs through a hand that holds it, either way (per second), and through which hand.
