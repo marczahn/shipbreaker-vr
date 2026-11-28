@@ -173,7 +173,9 @@ namespace ShipbreakerVR
             // freely instead of sticking to it (Raik, 2026-11-28).
             for (var i = 1; i < last; i++)
             {
-                if (pinned[i] || !Stops(before[i], At[i], out var stays)) continue;
+                // Not the points next to a held one (a bend, a fist, an end): that one keeps them off already, and the
+                // two together made folds.
+                if (pinned[i] || pinned[i - 1] || pinned[i + 1] || !Stops(before[i], At[i], out var stays)) continue;
                 var move = At[i] - before[i];
                 var back = stays - At[i];
                 if (back.sqrMagnitude > 1e-12f)

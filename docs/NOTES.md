@@ -1943,3 +1943,12 @@ Ignore Raycast layer, where the small debris is).
   beyond that is paid out from the hip, so the hands can still move along the line. Reaching that end knocks once in the
   outer hand's controller (`VrToolLine.Arrived`, buzz 0.9 for 0.1 s), again only after more than 4 cm were out. Log
   "Tool line N: drawn in as far as it goes".
+- Bends as eyelets (Raik 2026-11-28: the line "sticks to one point and makes folds, as if something did not work"):
+  a bend no longer stays where the line first touched the thing. Each step it slides by the pull of its two stretches
+  (the sum of the unit ways to its neighbors, taken along the edge only: square to the way it was set off the edge by and to the way the line runs through it), up to 10 cm a
+  step, halved twice while the bend's own way or one of its stretches would be blocked (`LineWrap.Step`). So on an
+  edge it goes to where the line is shortest. The chain's points next to a held point (bend, fist, end) are no longer
+  stopped by surfaces (`ToolLine.Step`): held point and stop together folded the line.
+- The knock of a tool drawn in with two hands comes when the tool itself has come to the outer hand (its line's end
+  within 3 cm of what the line can still reach, `VrLooseTools.Carry`), not when the line's end is reached. Log "Loose
+  tools: ... drawn in, it knocks against the ... hand".

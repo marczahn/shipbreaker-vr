@@ -117,10 +117,9 @@ namespace ShipbreakerVR
             // How fast the line runs through a hand now, either way, and through which (VrLineSound).
             public float Run;
             public int RunHand = -1;
-            // The tool has been drawn in as far as it goes, up to the outer hand; Arrived: just now, and at which hand
-            // (taken once, VrToolLine.Arrived).
+            // The line has been drawn in as far as it goes, up to the outer hand (AtHandOf: which).
             public bool AtHand;
-            public int Arrived = -1;
+            public int AtHandOf = -1;
             // Where the line lies around things, from the hip or from the fist nearest to the tool (FromFist: which
             // hand, -1 the hip) to the tool; BendPoint is the chain's point held at each bend (Drawn of them: the
             // chain may have too few points for all), Relay that the points are to be laid anew.
@@ -298,23 +297,24 @@ namespace ShipbreakerVR
             var taken = Mathf.Min(more, Mathf.Max(0f, line.Rest - least));
             line.Rest -= taken;
             var atHand = line.Rest <= least + 1e-4f;
-            if (atHand && !line.AtHand)
-            {
-                line.Arrived = outer;
-                if (logs++ < 80) Plugin.Log.LogInfo($"Tool line {index}: drawn in as far as it goes, the tool is at the outer hand");
-            }
+            if (atHand && !line.AtHand && logs++ < 80) Plugin.Log.LogInfo($"Tool line {index}: drawn in as far as it goes, up to the outer hand");
             line.AtHand = atHand;
+            line.AtHandOf = outer;
             line.Draw = line.Run = taken / dt;
             line.RunHand = outer;
         }
 
-        // Whether a tool has just been drawn in up to the outer hand, and which hand that is: true once each time.
-        public static bool Arrived(int index, out int hand)
+        // Whether a tool's line is drawn in as far as it goes, up to the outer hand; which hand that is, where the line
+        // leaves it towards the tool, and how much line is left there.
+        public static bool DrawnIn(int index, out int hand, out Vector3 leaves, out float rest)
         {
             var line = Lines[index];
-            hand = line.Arrived;
-            line.Arrived = -1;
-            return line.Out && hand >= 0;
+            hand = line.AtHandOf;
+            leaves = Vector3.zero;
+            rest = line.Rest;
+            if (!line.Out || !line.AtHand || hand < 0 || line.Held[hand] <= 0) return false;
+            leaves = line.ToolSide(hand);
+            return true;
         }
 
         // How fast a tool's line runs through a hand that holds it, either way (per second), and through which hand.
@@ -373,8 +373,9 @@ namespace ShipbreakerVR
             wrap.Step(start, end, BendOff * VrCamera.WorldScale, WrapCast);
             for (var i = 0; i < wrap.Count; i++)
             {
-                if (!wrap.Bends[i].Fresh || !(wrap.Bends[i].Thing is Collider made)) continue;
+                if ((!wrap.Bends[i].Fresh && !wrap.Bends[i].Slid) || !(wrap.Bends[i].Thing is Collider made)) continue;
                 wrap.Bends[i].Local = made.transform.InverseTransformPoint(wrap.Bends[i].At);
+                if (!wrap.Bends[i].Fresh) continue;
                 if (wrapLogs++ < 60)
                     Plugin.Log.LogInfo($"Tool line: bends around '{made.name}' on '{made.transform.root.name}' ({wrap.Count} bend(s), "
                         + $"{wrap.Length(start, end) / VrCamera.WorldScale:0.00} m around, {(end - start).magnitude / VrCamera.WorldScale:0.00} m straight)");

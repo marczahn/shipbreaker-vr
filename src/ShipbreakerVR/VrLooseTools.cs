@@ -95,6 +95,9 @@ namespace ShipbreakerVR
         private static readonly float[] GripClosedAt = { -10f, -10f };
         private const float MostPullSpeed = 6f;
         private const float Slip = 0.6f;
+        // A tool drawn in with two hands knocks against the outer hand when its line's end is within this of where the
+        // line can still reach.
+        private const float KnockWithin = 0.03f;
         private const string GripName = "RHandTarget";
         private const string SuitName = "geo_suit";
 
@@ -240,6 +243,8 @@ namespace ShipbreakerVR
             public int Outer = -1;
             public float Rest;
             public bool Pulled, Slipped;
+            // Drawn in up to the outer hand, the tool has come to it and knocked against it.
+            public bool Knocked;
             // Its speed before the physics step, for what a hit did to it (Hit).
             public Vector3 SpeedBefore;
             public float HitAt;
@@ -681,8 +686,16 @@ namespace ShipbreakerVR
                 tool.PullKnown[h] = true;
             }
             if (!VrToolLine.Outer(tool.Index, out tool.Outer, out tool.Rest)) tool.Outer = -1;
-            // The tool drawn in up to the outer hand: it knocks against it, once (Raik, 2026-11-28).
-            if (VrToolLine.Arrived(tool.Index, out var knocked)) VrHand.Both[knocked].Input.Buzz(0.9f, 0.1f);
+            // The tool drawn in up to the outer hand knocks against it, once, when it has come there itself (Raik,
+            // 2026-11-28: the knock goes with the tool's arrival, not with the line's end): within KnockWithin of
+            // where its line can still reach.
+            if (!tool.Loose || tool.Body == null || !VrToolLine.DrawnIn(tool.Index, out var knockHand, out var knockAt, out var left)) tool.Knocked = false;
+            else if (!tool.Knocked && (tool.Body.transform.TransformPoint(tool.End) - knockAt).magnitude <= left + KnockWithin * VrCamera.WorldScale)
+            {
+                tool.Knocked = true;
+                VrHand.Both[knockHand].Input.Buzz(0.9f, 0.1f);
+                if (logs++ < 200) Plugin.Log.LogInfo($"Loose tools: {tool.Name} drawn in, it knocks against the {VrHand.Both[knockHand].Name} hand");
+            }
             // The line heard and felt where it runs through a hand (VrLineSound).
             var runs = VrToolLine.Running(tool.Index, out var through);
             if (runs > 0f && through >= 0 && tool.PullKnown[through])

@@ -100,6 +100,27 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
+        public void BendSlidesAlongTheEdgeToWhereTheLineIsShortest()
+        {
+            var wrap = new LineWrap();
+            var hip = new Vector3(3f, 0f, -0.5f);
+            for (var i = 0; i <= 100; i++) wrap.Step(hip, End(Mathf.PI * i / 100), Off, Cast);
+            Assert.Equal(2, wrap.Count);
+            // Both ends go up along the box: the bends follow on its edges.
+            var up = new Vector3(0f, 0.6f, 0f);
+            for (var i = 1; i <= 60; i++)
+            {
+                wrap.Step(hip + up * (i / 60f), End(Mathf.PI) + up * (i / 60f), Off, Cast);
+                Assert.True(Free(wrap, hip + up * (i / 60f), End(Mathf.PI) + up * (i / 60f)), $"through the box at step {i}");
+            }
+            for (var i = 0; i < 60; i++) wrap.Step(hip + up, End(Mathf.PI) + up, Off, Cast);
+            Assert.Equal(2, wrap.Count);
+            Assert.InRange(wrap.Bends[0].At.y, 0.5f, 0.7f);
+            Assert.InRange(wrap.Bends[1].At.y, 0.5f, 0.7f);
+            Assert.InRange((wrap.Bends[0].At - new Vector3(1f, 0.6f, 1f)).magnitude, 0f, 0.15f);
+        }
+
+        [Fact]
         public void LineLaidThroughTheBoxStaysStraightUntilItIsFree()
         {
             var wrap = new LineWrap();
