@@ -60,6 +60,8 @@ namespace ShipbreakerVR
         // its center, it eases back to their height.
         private const float MenuDeadZone = 0.3f;
         private const float MenuFollowSpeed = 4f;
+        private const float VideoLower = 5f;
+        private const float VideoSize = 1.15f;
 
         public enum Steadying { Aus, Schwach, Stark }
 
@@ -80,11 +82,13 @@ namespace ShipbreakerVR
         private const float GlowMargin = 0.12f;
         private const float ScreenCorner = 0.04f;
         private static readonly Color MonitorTint = new Color(0.9f, 0.93f, 0.96f, 1f);
-        private const int MaxMonitorWidth = 4096;
+        internal const int MaxMonitorWidth = 4096;
         // Mip levels alone left the writing soft: a finer level than the distance asks for keeps it sharp, without shimmer yet.
-        private const float MonitorMipBias = -0.8f;
+        internal const float MonitorMipBias = -0.8f;
         private static readonly Color GlowColor = new Color(0.55f, 0.85f, 1f, 0.14f);
         private bool onMonitor;
+        // On a monitor, shown large in front of it (VrHab.LargeScreens): no screen look.
+        private bool largeScreen;
         private Matrix4x4 glowMatrix;
         private Material shadeMaterial;
         private Material glareMaterial;
@@ -207,7 +211,13 @@ namespace ShipbreakerVR
             var width = Mathf.Max(Screen.width, 640);
             var height = Mathf.Max(Screen.height, 360);
             // At a Hab screen more pixels and mip levels keep the writing readable (Anzeige/MonitorSchaerfe).
-            var sharp = onMonitor && VrSettings.MonitorSharpness.Value > 1f;
+            // So on the loading screens (Raik, 2026-11-26: "their edges always look very restless; drawn with more
+            // resolution as the station's screens, so they get smoother too"); step by step wherever it is needed.
+            var loading = SceneLoader.Instance != null && SceneLoader.Instance.LoadScreenVisible;
+            // And the HUD in a shift (Raik, 2026-11-26: "the loading screens are much better; the same for the HUD in the
+            // mission").
+            var hud = !menuMode && GameSession.CurrentGameState == GameSession.GameState.Gameplay;
+            var sharp = (onMonitor || loading || hud) && VrSettings.MonitorSharpness.Value > 1f;
             if (sharp)
             {
                 var factor = Mathf.Max(1f, Mathf.Min(VrSettings.MonitorSharpness.Value, (float)MaxMonitorWidth / width));
@@ -250,8 +260,7 @@ namespace ShipbreakerVR
 
             canvases.HideFades = menuMode;
             canvases.Update(uiCamera);
-            // With the dark that hides the game's long frame as a new profile is made (VrContractSubmit).
-            gameFade = Mathf.Max(canvases.FadeAlpha(), VrContractSubmit.Darkness);
+            gameFade = canvases.FadeAlpha();
             if (gameFade > 0.5f && !loggedGameFade)
             {
                 loggedGameFade = true;
@@ -328,6 +337,15 @@ namespace ShipbreakerVR
             var screenSize = Vector2.zero;
             var atDesk = monitor == null && VrContractDesk.TryGetScreen(out screenAt, out screenTurn, out screenSize);
             if (monitor != null) VrHab.MonitorScreen(monitor, out screenAt, out screenTurn, out screenSize);
+            // Large screens (comfort option): as large as the menus, in front of the screen, at the desk too.
+            largeScreen = (monitor != null || atDesk) && VrHab.LargeScreens;
+            if (largeScreen)
+            {
+                onMonitor = true;
+                VrHab.LargeScreen(screenAt, screenTurn, vr.RestingHead, aspect, out var at, out var facing, out var large);
+                screenMatrix = Matrix4x4.TRS(at, facing, new Vector3(large.x, large.y, 1f));
+                return;
+            }
             if (monitor != null || atDesk)
             {
                 onMonitor = true;
@@ -384,6 +402,17 @@ namespace ShipbreakerVR
             }
             // menuPosition is in rig space and already scales with the rig; the width is in world units.
             var w = VrSettings.MenuWidth.Value * VrCamera.WorldScale;
+            // The flight video at a new career's start (VrContractDesk.FlightShown; Raik 2026-11-26: "a few degrees
+            // lower and 15 percent larger, the same distance"): turned down by VideoLower about the eyes, VideoSize as wide.
+            if (VrContractDesk.FlightShown)
+            {
+                var forward = menuRotation * Vector3.forward * VrSettings.MenuDistance.Value;
+                var lowered = menuRotation * Quaternion.Euler(VideoLower, 0f, 0f);
+                var at = menuPosition - forward + lowered * Vector3.forward * VrSettings.MenuDistance.Value;
+                w *= VideoSize;
+                screenMatrix = Matrix4x4.TRS(rig.TransformPoint(at), rig.rotation * lowered, new Vector3(w, w / aspect, 1f));
+                return;
+            }
             screenMatrix = Matrix4x4.TRS(rig.TransformPoint(menuPosition), rig.rotation * menuRotation, new Vector3(w, w / aspect, 1f));
         }
 
@@ -447,7 +476,7 @@ namespace ShipbreakerVR
                 cmd.DrawMesh(quad, Matrix4x4.Scale(new Vector3(2f, 2f, 1f)), gameFadeMaterial, 0, 0);
             }
             cmd.SetViewProjectionMatrices(view, proj);
-            var look = onMonitor && VrSettings.MonitorLook.Value && shadeMaterial != null;
+            var look = onMonitor && !largeScreen && VrSettings.MonitorLook.Value && shadeMaterial != null;
             // A test script (hud off) or a take (VrTrailerMark) hides the HUD for trailer recordings; menus stay.
             // The take counter (VrTrailerCounter) is drawn in one eye below.
             var hud = menuMode || !(VrTestScript.HideHud || VrTrailerMark.HideHud);
