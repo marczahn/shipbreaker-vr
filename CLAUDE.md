@@ -110,7 +110,7 @@ whoever asks.
     view; its housing and platform collide as drawn, with `VrShapeField` for shapes that are not convex),
     `VrTouchSound` (what the hands touch is heard through the suit), `VrFire` (fire on the suit shaken off),
     `VrPickupLayer` (collectables the cutter and the grapple can reach).
-  - Tools: `VrLooseTools` (tools let go stay afloat on a line to the hip; `VrToolLine` shows the line, `LineWrap` lays it around the things in its way, `ToolLine` is its
+  - Tools: `VrLooseTools` (tools let go stay afloat on a line to the hip; `VrToolLine` shows the line, `LineWrap` lays it around the things in its way, `VrLineSound` is heard while it runs through a hand, `ToolLine` is its
     chain of points; `VrToolShape` / `ToolPieces` are the tool's collision shape from its model), `VrToolCollide` /
     `VrToolWeight` / `VrToolSteady` / `VrToolSupport` (extended tool physics: bumping into things, weight, steadying,
     the second hand on a tool), `VrToolMirror` (the cutter's right side), `VrCutterIdle` (the cutter does not sway),

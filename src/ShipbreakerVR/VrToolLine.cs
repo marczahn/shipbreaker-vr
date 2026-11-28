@@ -113,6 +113,9 @@ namespace ShipbreakerVR
             public readonly float[] HandSpeed = new float[2];
             public bool Draws;
             public float Draw;
+            // How fast the line runs through a hand now, either way, and through which (VrLineSound).
+            public float Run;
+            public int RunHand = -1;
             // Where the line lies around things, from the hip or from the fist nearest to the tool (FromFist: which
             // hand, -1 the hip) to the tool; BendPoint is the chain's point held at each bend (Drawn of them: the
             // chain may have too few points for all), Relay that the points are to be laid anew.
@@ -162,7 +165,8 @@ namespace ShipbreakerVR
                 line.Held[0] = line.Held[1] = -1;
                 line.HandKnown[0] = line.HandKnown[1] = false;
                 line.Draws = false;
-                line.Draw = 0f;
+                line.Draw = line.Run = 0f;
+                line.RunHand = -1;
                 Unwrap(line);
                 return;
             }
@@ -260,7 +264,8 @@ namespace ShipbreakerVR
                 line.HandBefore[hand] = against;
                 line.HandKnown[hand] = true;
             }
-            line.Draw = 0f;
+            line.Draw = line.Run = 0f;
+            line.RunHand = -1;
             if (inner == outer) return;
             var draws = line.Draws;
             if (line.HandSpeed[inner] > Clearly * line.HandSpeed[outer] + Still * scale) draws = true;
@@ -274,10 +279,24 @@ namespace ShipbreakerVR
             var more = apart - line.Mid;
             line.Mid = apart;
             // With the tool in the other hand there is nothing to draw in: the line follows the tool there.
-            if (!draws || reels) return;
+            if (!draws || reels)
+            {
+                line.Run = more / dt;
+                line.RunHand = inner;
+                return;
+            }
             var taken = Mathf.Min(more, Mathf.Max(0f, line.Rest - LeastRest * scale));
             line.Rest -= taken;
-            line.Draw = taken / dt;
+            line.Draw = line.Run = taken / dt;
+            line.RunHand = outer;
+        }
+
+        // How fast a tool's line runs through a hand that holds it, either way (per second), and through which hand.
+        public static float Running(int index, out int hand)
+        {
+            var line = Lines[index];
+            hand = line.Out ? line.RunHand : -1;
+            return hand >= 0 ? line.Run : 0f;
         }
 
         // How fast a tool's line runs in through the hand nearest to the tool, drawn by the other hand (per second).

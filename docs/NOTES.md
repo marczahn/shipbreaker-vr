@@ -1932,3 +1932,10 @@ Ignore Raycast layer, where the small debris is).
   speed (`VrToolLine.Drawing` into `VrLooseTools.Tighten`). The outer hand pulls: more line comes out through the inner
   hand from the hip, as any pull apart did before. Letting the inner hand go gives its slack to the hip's reel, so the
   tool is hauled in hand over hand. Log "Tool line N: two hands, ...".
+- The line heard where it runs through a hand (Raik 2026-11-28, `VrLineSound`): while `VrToolLine.Through` moves line
+  through a hand (either way, from 5 cm/s), the game's looping Wwise event `sfx_mech_grapple_retract` (the grapple
+  reeling in) plays on an emitter of the mod at that hand, its output bus volume by the speed (35 % to 100 % of
+  `Experimente/LeineTonLautstaerke`, 0.6), stopped by its playing id with a 120 ms fade 0.15 s after the line last ran;
+  the hand's controller hums. `Experimente/LeineTon` takes another event's name (found in the game's
+  `SoundbanksInfo.xml`: `fol_suit_shake_medium_LP` is the suit's rustle, also a loop) or empty for none. Chosen by its
+  name and kind, not by ear. Log "Line sound: ...".

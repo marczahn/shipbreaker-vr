@@ -681,6 +681,10 @@ namespace ShipbreakerVR
                 tool.PullKnown[h] = true;
             }
             if (!VrToolLine.Outer(tool.Index, out tool.Outer, out tool.Rest)) tool.Outer = -1;
+            // The line heard and felt where it runs through a hand (VrLineSound).
+            var runs = VrToolLine.Running(tool.Index, out var through);
+            if (runs > 0f && through >= 0 && tool.PullKnown[through])
+                VrLineSound.Run(player.transform.position + tool.PullFromBody[through], runs / VrCamera.WorldScale, VrHand.Both[through].Input);
             // The line felt in the hand while it pulls at the tool.
             if (tool.Loose && tool.Pulled && tool.Outer >= 0) VrHand.Both[tool.Outer].Input.Buzz(0.12f, 0.02f);
         }
@@ -961,6 +965,7 @@ namespace ShipbreakerVR
             {
                 foreach (var tool in Tools) End(tool, "switched off");
                 VrToolLine.Hide();
+                VrLineSound.Stop();
                 return;
             }
             var usable = Usable();
@@ -1011,6 +1016,7 @@ namespace ShipbreakerVR
                 VrToolLine.Update(tool.Index, true, hip, end, !tool.Loose, carried);
             }
             VrToolLine.Build();
+            VrLineSound.Frame();
         }
 
         // Where the line ends on the tool, in the world: on its model under the hand, once that is known (Fit).
