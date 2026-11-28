@@ -28,6 +28,12 @@ namespace ShipbreakerVR
             public static readonly Hold None = new Hold { Point = -1 };
         }
 
+        // Whether something stands in a point's way from one place to the next, and where the point stays then (just
+        // off the thing). Null: nothing stops the line.
+        public delegate bool Stop(Vector3 from, Vector3 to, out Vector3 stays);
+
+        public Stop Stops;
+
         public readonly Vector3[] At;
         private readonly Vector3[] before;
         // Each link's length and whether a point is fixed, for the step in hand; and room to lay the points anew.
@@ -161,6 +167,10 @@ namespace ShipbreakerVR
                     }
                 }
             }
+            if (Stops == null) return;
+            // What stands in a point's way stops it there, and it rests: slack lies against a wall, not in it.
+            for (var i = 1; i < last; i++)
+                if (!pinned[i] && Stops(before[i], At[i], out var stays)) At[i] = before[i] = stays;
         }
 
         // The place on the line nearest to a point (a hand that takes hold of it): how far the line is from the point,

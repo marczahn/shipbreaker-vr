@@ -1894,3 +1894,30 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
 - Tutorial tips: the second pictures for choosing a tool with the tool menu open (the game's second binding, the
   mouse's; "equip ... (with the tool menu open)") go away altogether (Raik 2026-11-27). Every tutorial prompt is logged
   once ("Tutorial prompts: '<path>' <set> <action>, line '...'") to find any still left.
+
+## The tools' lines no longer go through ships and larger things (0.34.0, experiment)
+Raik (2026-11-28): "the line must not slip through ships and physical things; small things (screws, the radio,
+cassettes) do not matter, everything larger and the ships do". Switch `Experimente/LeineKollision` (on),
+`Experimente/LeineKollisionAb` (0.5 m: a loose thing counts from that size of its collider's bounds along the longest
+side; everything fixed or kinematic always counts; never the player, the tools afloat, the demo charges, triggers or the
+Ignore Raycast layer, where the small debris is).
+- `LineWrap` (engine-free, `LineWrapTests`) keeps the line's way as straight stretches with bends 2.5 cm off a thing's
+  edge. Each frame (`VrToolLine.Around`) every stretch is asked with a ray. A stretch that was free and no longer is gets
+  a bend: between how it last lay free and how it lies now the first touching place is found by halving six times, and
+  the bend goes off that place towards the side the line was free on. A bend is taken out when the straight way past
+  it is free and two more rays across the triangle it spans are (so a line around a thin post is not let through). A
+  stretch never seen free passes through until it is: a line laid through something (a respawn), and also **a thing
+  that drifts into a resting line** (known gap). At most 8 bends; a round thing uses them up in about 5 cm steps, after
+  that the line cuts through.
+- A bend remembers its place in its collider's own axes and goes along with it; a collider that is gone (cut up) takes
+  its bends with it.
+- The way starts at the hip, or at the fist nearest to the tool while a hand holds the line (the line between hip and
+  hand is not asked). A hand that takes the line beyond some bends drops those.
+- What is drawn: the bends are held points of the chain (`ToolLine.Step`'s holds, after the fists'), the chain's points
+  and the line shared out by each stretch's length; the points are laid anew (`Spread`) only when a bend's point moves
+  by more than one. Besides, every free point of the chain is stopped where a ray from its last place to its new one
+  meets something (`ToolLine.Stops`), 1 cm off it, so slack lies against a wall. That is up to 24 short rays a line a
+  frame.
+- What it does (`VrLooseTools.Tighten`): the line's length counts along the bends; the tool is pulled towards the last
+  bend, the body towards the first, and the things the line lies around take nothing (they are taken as standing
+  still). The reel and what is paid out go by the way around as well.

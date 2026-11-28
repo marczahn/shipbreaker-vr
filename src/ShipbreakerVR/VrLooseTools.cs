@@ -98,7 +98,8 @@ namespace ShipbreakerVR
         private const string GripName = "RHandTarget";
         private const string SuitName = "geo_suit";
 
-        private static ConfigEntry<bool> enabled, exact, lineInHand, shaded, pulling;
+        private static ConfigEntry<bool> enabled, exact, lineInHand, shaded, pulling, lineCollides;
+        private static ConfigEntry<float> lineCollidesFrom;
         private static int missLogs;
         private static bool bound, closing;
 
@@ -120,6 +121,10 @@ namespace ShipbreakerVR
                 "Where a tool's line lies in the fist that holds it: this many cm from the controller's place towards the finger tips (negative: towards the wrist).");
             pulling = VrSettings.Bind("Experimente", "LeineZiehen", true,
                 "Experiment: a free hand takes hold of the line of a tool afloat with the grip and pulls the tool in by it.");
+            lineCollides = VrSettings.Bind("Experimente", "LeineKollision", true,
+                "Experiment: a tool's line no longer goes through the ships and larger things. It lies around their edges, and it holds and pulls the tool around them.");
+            lineCollidesFrom = VrSettings.Bind("Experimente", "LeineKollisionAb", 0.5f,
+                "Experiment: a loose thing stops a tool's line when it is at least this large, in meters along its longest side. Smaller things (screws, the radio, cassettes) let the line through. Ships and everything fixed always stop it.");
             // Not GriffGreifhaken and GriffCutter, as in the third state: those were measured against the controller and
             // hold places up to 19 cm off (see Fit); under new names they are measured anew.
             // The defaults are the places measured with Raik's fit of the tools (VrToolFit's defaults), right hand.
@@ -161,6 +166,8 @@ namespace ShipbreakerVR
         public static float Length => VrSettings.ToolLineLength != null ? Mathf.Clamp(VrSettings.ToolLineLength.Value, 1f, 5f) : 5f;
         public static bool Shaded { get { Bind(); return shaded == null || shaded.Value; } }
         private static bool Pulling { get { Bind(); return pulling == null || pulling.Value; } }
+        public static bool LineCollides { get { Bind(); return lineCollides != null && lineCollides.Value; } }
+        public static float LineCollidesFrom { get { Bind(); return lineCollidesFrom != null ? Mathf.Clamp(lineCollidesFrom.Value, 0.05f, 10f) : 0.5f; } }
 
         private struct Piece
         {
@@ -1159,7 +1166,14 @@ namespace ShipbreakerVR
                 tool.SpeedBefore = tool.Rigid.velocity - player.velocity;
                 var held = VrHand.Left.State == HandState.Holding || VrHand.Right.State == HandState.Holding;
                 var bodyShare = player.isKinematic || held ? 0f : 1f / VrClimb.BodyWeight;
-                var taut = Tighten(tool, player, player.position + tool.HipFromBody, player.velocity, most, bodyShare, out var far, out var apart, out var impulse);
+                // Around things (VrToolLine.Bent) the hip's line counts only while no hand holds the line: then the line
+                // goes around them from the hand.
+                var hipAt = player.position + tool.HipFromBody;
+                var first = hipAt;
+                var last = hipAt;
+                var used = 0f;
+                var bent = tool.Outer < 0 && VrToolLine.Bent(tool.Index, false, hipAt, out first, out last, out used);
+                var taut = Tighten(tool, player, hipAt, player.velocity, most, bodyShare, bent, first, last, used, out var far, out var apart, out var impulse);
                 if (taut && !tool.Taut && logs++ < 120)
                     Plugin.Log.LogInfo($"Loose tools: {tool.Name}'s line taut at {far / scale:0.00} m, moving apart at {apart:0.00} m/s, impulse {impulse:0.0} kg m/s"
                         + $" (body {(bodyShare > 0f ? $"{1f / bodyShare:0} kg" : "held")})");
@@ -1167,7 +1181,9 @@ namespace ShipbreakerVR
                 var outer = tool.Outer;
                 if (outer < 0 || !tool.Hauls[outer] || !tool.PullKnown[outer]) continue;
                 // The line in a hand: the same between the tool and the hand nearest to it, over the line between them.
-                var pulled = Tighten(tool, player, player.position + tool.PullFromBody[outer], player.velocity + tool.PullSpeed[outer], tool.Rest, bodyShare, out far, out apart, out impulse);
+                var handAt = player.position + tool.PullFromBody[outer];
+                bent = VrToolLine.Bent(tool.Index, true, handAt, out first, out last, out used);
+                var pulled = Tighten(tool, player, handAt, player.velocity + tool.PullSpeed[outer], tool.Rest, bodyShare, bent, first, last, used, out far, out apart, out impulse);
                 if (pulled && !tool.Pulled && logs++ < 200)
                     Plugin.Log.LogInfo($"Loose tools: {tool.Name} pulled by its line, {far / scale:0.00} m from the {VrHand.Both[outer].Name} hand, hand at {tool.PullSpeed[outer].magnitude:0.00} m/s, moving apart at {apart:0.00} m/s, impulse {impulse:0.0} kg m/s");
                 tool.Pulled = pulled;
@@ -1177,24 +1193,32 @@ namespace ShipbreakerVR
 
         // One end of a line at the tool, the other at a place that moves with the player's body (from, going at speed),
         // most line between them: past that the two no longer move apart. True while the line is taut.
-        private static bool Tighten(Tool tool, Rigidbody player, Vector3 from, Vector3 speed, float most, float bodyShare, out float far, out float apart, out float impulse)
+        // With the line around things (bent): it comes to the tool from its last bend and leaves the body towards its
+        // first, used of it lies up to the last bend; the tool is pulled towards the last bend, the body towards the
+        // first, and the line gets longer by what the tool moves away from the one and the body from the other. The
+        // bends themselves are taken as standing still.
+        private static bool Tighten(Tool tool, Rigidbody player, Vector3 from, Vector3 speed, float most, float bodyShare, bool bent, Vector3 first, Vector3 last, float used,
+            out float far, out float apart, out float impulse)
         {
             var rigid = tool.Rigid;
             var end = rigid.position + rigid.rotation * tool.End;
-            var along = end - from;
-            far = along.magnitude;
+            var along = end - (bent ? last : from);
+            var stretch = along.magnitude;
+            far = stretch + (bent ? used : 0f);
             apart = impulse = 0f;
             var over = far - most;
-            if (over <= 0f || far < 1e-4f) return false;
-            var way = along / far;
+            if (over <= 0f || stretch < 1e-4f) return false;
+            var way = along / stretch;
+            var bodyWay = way;
+            if (bent && (first - from).sqrMagnitude > 1e-8f) bodyWay = (first - from).normalized;
             var lever = end - rigid.worldCenterOfMass;
-            apart = Vector3.Dot(rigid.GetPointVelocity(end) - speed, way);
+            apart = Vector3.Dot(rigid.GetPointVelocity(end), way) - Vector3.Dot(speed, bodyWay);
             var toolShare = 1f / rigid.mass + Vector3.Dot(Vector3.Cross(Turning(rigid, Vector3.Cross(lever, way)), lever), way);
             impulse = ToolLine.Taut(apart, over, Pull, MostPull * VrCamera.WorldScale, toolShare, bodyShare);
             if (impulse > 0f)
             {
                 rigid.AddForceAtPosition(-way * impulse, end, ForceMode.Impulse);
-                if (bodyShare > 0f) player.AddForce(way * (impulse * bodyShare), ForceMode.VelocityChange);
+                if (bodyShare > 0f) player.AddForce(bodyWay * (impulse * bodyShare), ForceMode.VelocityChange);
             }
             return true;
         }
