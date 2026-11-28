@@ -218,7 +218,8 @@ namespace ShipbreakerVR
             MockRuntime = Bind("Test", "MockRuntime", false,
                 "For development, with Testmodus: start VR with Unity's mock OpenXR runtime (BepInEx\\plugins\\ShipbreakerVR\\MockRuntime\\mock_runtime.dll) instead of the headset's, so VR runs without a headset. Needs a restart.");
             NewCutter = Bind("Bild", "NeuerCutter", true,
-                "Shows the cutter model from BepInEx\\ShipbreakerVR-Modelle (cutter.obj, cutter.png) instead of the game's, if those files are there.");
+                ("The new cutter: its grip leans forward as a pistol's and sits where your hand holds it, and both sides show the detail of the left one. Built from the game's own cutter as a shift loads. Off: the game's cutter.",
+                    "Der neue Cutter: Sein Griff ist nach vorne geneigt wie bei einer Pistole und liegt da, wo deine Hand ihn hält, und beide Seiten zeigen die Details der linken. Wird beim Laden einer Schicht aus dem Cutter des Spiels gebaut. Aus: der Cutter des Spiels."));
             MirrorCutter = Bind("Bild", "CutterSpiegeln", true,
                 "Copy the detailed left side of the cutter's model onto its plain right side, which the flat game never showed.");
             VrToolFit.Bind();
