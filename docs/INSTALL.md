@@ -37,7 +37,7 @@ By installing you accept the [disclaimer](../DISCLAIMER.md). Back up your save g
 ### Flying with the controllers
 ![Flying controls](images/flying.svg)
 
-Switch it in the options row "Controller flying" in the VR options. Hold the left trigger, then:
+Switch it in the options row "Thrust control type" in the VR options. Hold the left trigger, then:
 - move the controller away from where it was when you pressed it to fly that way,
 - tilt it sideways to roll; the further, the faster.
 
@@ -94,7 +94,7 @@ flat game.
 - The flat game never showed the cutter's right side, which is coarse and plain. The mod copies the detailed left side
   onto it, mirrored (small print there reads backwards). `CutterSpiegeln = false` under `[Bild]` in the config file
   switches this off.
-- If the cutter, the grapple or the detonator does not sit right in your hand, switch on "Fit tools in the hand" in the
+- If the cutter, the grapple or the detonator does not sit right in your hand, switch on "Adjust tool grip" in the
   VR options. While one hand holds the tool, squeeze the grip of the other hand at the tool to grab it, then move and
   turn it into place; letting go stores it, separately for each tool and hand (the detonator once, mirrored for the
   other hand). A demo charge placed by hand is passed from hand to hand until it lies right; when the other hand lets
