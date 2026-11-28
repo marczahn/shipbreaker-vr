@@ -1921,3 +1921,7 @@ Ignore Raycast layer, where the small debris is).
 - What it does (`VrLooseTools.Tighten`): the line's length counts along the bends; the tool is pulled towards the last
   bend, the body towards the first, and the things the line lies around take nothing (they are taken as standing
   still). The reel and what is paid out go by the way around as well.
+- After Raik's first test (2026-11-28: "goes the right way, but it sticks a little where it touches a wall; it should
+  move freely and only not go through"): a stopped point no longer rests at the place its way met the surface. It is
+  set onto the surface under where it would have gone and keeps its movement along the surface, losing only what went
+  into it (`ToolLine.Step`, `VrToolLine.Stop`). The chain has 36 points, were 26.

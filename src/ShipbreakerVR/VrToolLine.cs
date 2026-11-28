@@ -19,7 +19,8 @@ namespace ShipbreakerVR
     // holds the line instead: more of it can be drawn out, and the hip winds it in again once it is let go.
     internal static class VrToolLine
     {
-        private const int Points = 26;
+        // Raik, 2026-11-28: 36, were 26, for a finer line around things.
+        private const int Points = 36;
         // Half the length of the tube a fist is for the line, in meters at world scale 1: the hand's width.
         private const float FistHalf = 0.05f;
         // The least line left free beside a fist, in meters at world scale 1.
@@ -379,7 +380,12 @@ namespace ShipbreakerVR
         {
             stays = to;
             if (!Cast(from, to, out var at, out var normal, out _)) return false;
-            stays = at + normal * (PointOff * VrCamera.WorldScale);
+            // Onto the surface where the point would have come to lie, not back to where its way met it: it slides.
+            var off = PointOff * VrCamera.WorldScale;
+            var met = at + normal * off;
+            stays = to + normal * (off - Vector3.Dot(to - at, normal));
+            // Unless something else stands in the way there (an inner corner).
+            if (Cast(met, stays, out _, out _, out _)) stays = met;
             return true;
         }
 

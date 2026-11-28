@@ -168,9 +168,22 @@ namespace ShipbreakerVR
                 }
             }
             if (Stops == null) return;
-            // What stands in a point's way stops it there, and it rests: slack lies against a wall, not in it.
+            // What stands in a point's way only keeps it out: the point is set back onto the thing's surface (stays) and
+            // loses what it moved into the thing, and keeps what it moved along it, so the line slides on a wall
+            // freely instead of sticking to it (Raik, 2026-11-28).
             for (var i = 1; i < last; i++)
-                if (!pinned[i] && Stops(before[i], At[i], out var stays)) At[i] = before[i] = stays;
+            {
+                if (pinned[i] || !Stops(before[i], At[i], out var stays)) continue;
+                var move = At[i] - before[i];
+                var back = stays - At[i];
+                if (back.sqrMagnitude > 1e-12f)
+                {
+                    var normal = back.normalized;
+                    move -= normal * Mathf.Min(0f, Vector3.Dot(move, normal));
+                }
+                At[i] = stays;
+                before[i] = stays - move;
+            }
         }
 
         // The place on the line nearest to a point (a hand that takes hold of it): how far the line is from the point,
