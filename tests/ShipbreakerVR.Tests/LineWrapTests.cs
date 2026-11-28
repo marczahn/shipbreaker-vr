@@ -149,20 +149,30 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
-        public void PointOfTheChainStopsAtWhatStandsInItsWay()
+        public void LineIsPushedOutOfWhatItIsInAndSlidesOnIt()
         {
             var line = new ToolLine(11);
             line.Lay(new Vector3(0f, 0f, 0f), new Vector3(1f, 0f, 0f), Vector3.zero);
             // A floor at y = -0.05: the slack would bow below it.
-            line.Stops = (Vector3 from, Vector3 to, out Vector3 stays) =>
+            line.Pushes = (Vector3 a, Vector3 b, out Vector3 way) =>
             {
-                stays = to;
-                if (to.y >= -0.05f) return false;
-                stays = new Vector3(to.x, -0.04f, to.z);
-                return true;
+                var deep = -0.05f - Mathf.Min(a.y, b.y);
+                way = new Vector3(0f, Mathf.Max(0f, deep), 0f);
+                return deep > 0f;
             };
-            for (var i = 0; i < 200; i++) line.Step(new Vector3(0f, 0f, 0f), new Vector3(0.6f, 0f, 0f), 1f, Vector3.zero, new Vector3(0f, -0.002f, 0f), 0.98f, 0.1f, 14);
-            foreach (var point in line.At) Assert.True(point.y >= -0.05f - 1e-5f);
+            var end = new Vector3(0.6f, 0f, 0f);
+            for (var i = 0; i < 200; i++) line.Step(Vector3.zero, end, 1f, Vector3.zero, new Vector3(0f, -0.002f, 0f), 0.98f, 0.1f, 14);
+            foreach (var point in line.At) Assert.True(point.y >= -0.05f - 1e-4f);
+            // Lying on the floor it still goes along with its end, sideways: nothing holds it there.
+            var middle = line.At[5];
+            Assert.True(middle.y < -0.03f);
+            for (var i = 0; i < 200; i++)
+            {
+                end += new Vector3(0f, 0f, 0.005f);
+                line.Step(new Vector3(0f, 0f, end.z), end, 1f, Vector3.zero, new Vector3(0f, -0.002f, 0f), 0.98f, 0.1f, 14);
+            }
+            // (Its slack trails behind a little.)
+            Assert.InRange(line.At[5].z - middle.z, 0.5f, 1.2f);
         }
     }
 }

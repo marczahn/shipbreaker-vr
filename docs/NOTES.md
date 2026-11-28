@@ -1957,3 +1957,14 @@ Ignore Raycast layer, where the small debris is).
   else the hip), and the part from the hand to the tool is wound in to the way there plus the reel's slack
   (`VrToolLine.Update`'s `winds`). Once the hand lets go the reel winds all of it in at its 1.2 m/s, and the line is
   hidden when no more is out than the reel leaves (`VrToolLine.Wound`), after 6 s at the latest (`WindUntil`).
+- The line that is seen is held by nothing any more (Raik 2026-11-28, with screenshots of knots and sharp folds at the
+  tool and of the line through a thin antenna: "it should slide over edges sideways and move along its own length; it
+  should not hang anywhere, only not get into a collision body"). The bends of `LineWrap` are no longer held points of
+  the chain and no point is stopped by a ray; they only give the way for what the line does to the tool
+  (`VrLooseTools.Tighten`) and the least line that is out. The chain itself (48 points) collides link by link
+  (`ToolLine.Collide`, twice a step: halfway through the rounds and after them): `VrToolLine.Push` asks
+  `Physics.OverlapCapsuleNonAlloc` for a capsule 1.2 cm around the link and moves both its points out by
+  `Physics.ComputePenetration` (a capsule of the mod against any collider, also a mesh that is not convex); a moved
+  point loses only what it moved into the thing. A link is as thick as it is long between its points, so thin things
+  (an antenna) are met as well, as long as the line does not cross them in one frame. With no hand on the line, a line
+  that lies around more than the kept way knows (2 % longer than what is out) gets that much paid out.

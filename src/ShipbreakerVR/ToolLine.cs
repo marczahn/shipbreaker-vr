@@ -28,11 +28,11 @@ namespace ShipbreakerVR
             public static readonly Hold None = new Hold { Point = -1 };
         }
 
-        // Whether something stands in a point's way from one place to the next, and where the point stays then (just
-        // off the thing). Null: nothing stops the line.
-        public delegate bool Stop(Vector3 from, Vector3 to, out Vector3 stays);
+        // Whether a link of the chain, from a to b, is in something, and the way out of it (how far, too). Null:
+        // nothing is in the line's way.
+        public delegate bool Push(Vector3 a, Vector3 b, out Vector3 way);
 
-        public Stop Stops;
+        public Push Pushes;
 
         public readonly Vector3[] At;
         private readonly Vector3[] before;
@@ -147,6 +147,7 @@ namespace ShipbreakerVR
                         At[i + 1] -= back * 0.5f;
                     }
                 }
+                if (Pushes != null && round == rounds / 2) Collide(last);
                 // Kept in the same passes as the links, or one undoes the other.
                 if (round % 2 == 1) continue;
                 for (var i = 0; i + 2 <= last; i++)
@@ -167,24 +168,27 @@ namespace ShipbreakerVR
                     }
                 }
             }
-            if (Stops == null) return;
-            // What stands in a point's way only keeps it out: the point is set back onto the thing's surface (stays) and
-            // loses what it moved into the thing, and keeps what it moved along it, so the line slides on a wall
-            // freely instead of sticking to it (Raik, 2026-11-28).
-            for (var i = 1; i < last; i++)
+            if (Pushes != null) Collide(last);
+        }
+
+        // The line is held nowhere by what it touches (Raik, 2026-11-28: "it should not hang anywhere, it should only
+        // not get into a collision body"): each link that is in something is moved out of it by the shortest way, both
+        // its points (a held one stays). A point so moved loses what it moved into the thing and keeps the rest, so
+        // the line slides over surfaces and edges, sideways and along its own length.
+        private void Collide(int last)
+        {
+            for (var i = 0; i < last; i++)
             {
-                // Not the points next to a held one (a bend, a fist, an end): that one keeps them off already, and the
-                // two together made folds.
-                if (pinned[i] || pinned[i - 1] || pinned[i + 1] || !Stops(before[i], At[i], out var stays)) continue;
-                var move = At[i] - before[i];
-                var back = stays - At[i];
-                if (back.sqrMagnitude > 1e-12f)
+                if ((pinned[i] && pinned[i + 1]) || !Pushes(At[i], At[i + 1], out var way) || way.sqrMagnitude < 1e-14f) continue;
+                var normal = way.normalized;
+                for (var p = i; p <= i + 1; p++)
                 {
-                    var normal = back.normalized;
+                    if (pinned[p]) continue;
+                    var move = At[p] - before[p];
                     move -= normal * Mathf.Min(0f, Vector3.Dot(move, normal));
+                    At[p] += way;
+                    before[p] = At[p] - move;
                 }
-                At[i] = stays;
-                before[i] = stays - move;
             }
         }
 

@@ -19,23 +19,28 @@ namespace ShipbreakerVR
     // holds the line instead: more of it can be drawn out, and the hip winds it in again once it is let go.
     internal static class VrToolLine
     {
-        // Raik, 2026-11-28: 36, were 26, for a finer line around things.
-        private const int Points = 36;
+        // 48 (were 26, then 36 on Raik's word, 2026-11-28): short links for a line that lies around things.
+        private const int Points = 48;
         // Half the length of the tube a fist is for the line, in meters at world scale 1: the hand's width.
         private const float FistHalf = 0.05f;
         // The least line left free beside a fist, in meters at world scale 1.
         private const float Beside = 0.01f;
-        private static readonly ToolLine.Hold[] FistHolds = new ToolLine.Hold[4 + LineWrap.Most];
-        private static readonly int[] SpreadPoints = new int[4 + LineWrap.Most];
-        private static readonly float[] SpreadAlongs = new float[4 + LineWrap.Most];
-        // Around things (LineWrap): a bend lies BendOff off a thing's edge, a point of the chain rests PointOff off a
-        // surface, in meters at world scale 1.
+        private static readonly ToolLine.Hold[] FistHolds = new ToolLine.Hold[4];
+        private static readonly int[] SpreadPoints = new int[4];
+        private static readonly float[] SpreadAlongs = new float[4];
+        // Around things. For what the line does to the tool, its way is kept as stretches with bends (LineWrap), a bend
+        // BendOff off a thing's edge; that way is not seen. The line that is seen is held by nothing: each of its
+        // links is a capsule Thick around, moved out of what it is in (Push). In meters at world scale 1.
         private const float BendOff = 0.025f;
-        private const float PointOff = 0.01f;
+        private const float Thick = 0.012f;
+        // A line lying around more than the way kept for it knows of is that much longer than what is out: more is
+        // paid out then, from this share on.
+        private const float Stretched = 1.02f;
         private static readonly RaycastHit[] WrapHits = new RaycastHit[32];
+        private static readonly Collider[] PushNear = new Collider[16];
         private static readonly LineWrap.Cast WrapCast = Cast;
-        private static readonly ToolLine.Stop PointStop = Stop;
-        private static readonly int[] BendWanted = new int[LineWrap.Most];
+        private static readonly ToolLine.Push LinePush = Push;
+        private static CapsuleCollider probe;
         // Two hands on one line (Through): which of them moves is taken from their speeds against the body, smoothed
         // over MoverTime seconds; one moves when it is Clearly times as fast as the other and faster than Still (meters
         // per second at world scale 1). LeastRest of line always stays between the last hand and the tool (Raik,
@@ -124,14 +129,10 @@ namespace ShipbreakerVR
             // On the reel and no hand on it: no more of it is out than the reel leaves.
             public bool Wound;
             public int AtHandOf = -1;
-            // Where the line lies around things, from the hip or from the fist nearest to the tool (FromFist: which
-            // hand, -1 the hip) to the tool; BendPoint is the chain's point held at each bend (Drawn of them: the
-            // chain may have too few points for all), Relay that the points are to be laid anew.
+            // Where the line lies around things, for what it does to the tool: from the hip or from the fist nearest to
+            // the tool (FromFist: which hand, -1 the hip) to the tool.
             public readonly LineWrap Wrap = new LineWrap();
-            public readonly int[] BendPoint = new int[LineWrap.Most];
-            public int Drawn;
             public int FromFist = -1;
-            public bool Relay;
 
             public Vector3 HipSide(int hand) => HeldAt[hand] - Axis[hand] * (FistHalf * VrCamera.WorldScale);
             public Vector3 ToolSide(int hand) => HeldAt[hand] + Axis[hand] * (FistHalf * VrCamera.WorldScale);
@@ -213,7 +214,7 @@ namespace ShipbreakerVR
                 if (rig != null) moved -= rig.up * (Settle * scale * dt);
             }
             Order(line, out var inner, out var outer);
-            var around = Around(line, inner >= 0 ? outer : -1, inner >= 0 ? line.ToolSide(outer) : hip, end, out var bent);
+            var around = Around(line, inner >= 0 ? outer : -1, inner >= 0 ? line.ToolSide(outer) : hip, end);
             if (inner >= 0)
             {
                 // Held in a hand: the hip reels what lies up to the hand, as it does up to a tool in the hand; the rest
@@ -238,20 +239,19 @@ namespace ShipbreakerVR
                     FistHolds[3] = new ToolLine.Hold { Point = line.Held[outer] + 1, At = line.ToolSide(outer), Length = fist };
                     count = 4;
                 }
-                var fists = count;
-                var last = far;
-                count = Bends(line, line.Held[outer] + 1, line.ToolSide(outer), end, far, bent ? around : 0f, count, out last);
-                Spread(line, fists, count);
-                line.Line.Step(hip, end, last, FistHolds, count, line.CarriedBefore, moved, keep, bend, Rounds);
+                line.Line.Step(hip, end, far, FistHolds, count, line.CarriedBefore, moved, keep, bend, Rounds);
             }
             else
             {
                 line.PaidOut = ToolLine.PaidOut(line.PaidOut, around, most, reels, Slack, Spare * scale, Reel * scale, dt);
                 line.Wound = reels && line.PaidOut <= Mathf.Min(around * (1f + Slack) + Spare * scale, most) + WoundWithin * scale;
-                var last = line.PaidOut;
-                var count = Bends(line, 0, hip, end, line.PaidOut, bent ? around : 0f, 0, out last);
-                Spread(line, 0, count);
-                line.Line.Step(hip, end, last, FistHolds, count, line.CarriedBefore, moved, keep, bend, Rounds);
+                line.Line.Step(hip, end, line.PaidOut, line.CarriedBefore, moved, keep, bend, Rounds);
+                // Lying around more than the kept way knows of (a thing drifted into it): more line is out then.
+                if (line.Line.Pushes != null)
+                {
+                    var lies = line.Line.Length();
+                    if (lies > line.PaidOut * Stretched) line.PaidOut = Mathf.Min(most, lies);
+                }
             }
             line.CarriedBefore = moved;
         }
@@ -343,36 +343,28 @@ namespace ShipbreakerVR
         private static void Unwrap(Shown line)
         {
             line.Wrap.Clear();
-            line.Drawn = 0;
             line.FromFist = -1;
-            line.Relay = false;
         }
 
         // Where the line lies around the things in its way, from start (the hip, or the fist nearest to the tool: fist,
-        // -1 for the hip) to the tool's end: how long that way is, and whether it has bends. Off: the straight way.
-        private static float Around(Shown line, int fist, Vector3 start, Vector3 end, out bool bent)
+        // -1 for the hip) to the tool's end: how long that way is. Off: the straight way.
+        private static float Around(Shown line, int fist, Vector3 start, Vector3 end)
         {
-            bent = false;
             var wrap = line.Wrap;
             if (!VrLooseTools.LineCollides)
             {
-                if (wrap.Count > 0 || line.Line.Stops != null)
-                {
-                    Unwrap(line);
-                    line.Relay = true;
-                }
-                line.Line.Stops = null;
+                if (wrap.Count > 0) Unwrap(line);
+                line.Line.Pushes = null;
                 return (end - start).magnitude;
             }
             castPlayer = VrToolCollide.Player();
             castLeast = VrLooseTools.LineCollidesFrom * VrCamera.WorldScale;
-            line.Line.Stops = PointStop;
+            line.Line.Pushes = LinePush;
             // Another start (a hand took the line or let it go): how the first stretch lay says nothing any more.
             if (fist != line.FromFist)
             {
                 line.FromFist = fist;
                 wrap.Forget(0);
-                line.Relay = true;
             }
             // The bends go along with what they lie on; one whose thing is gone (cut up, put away) is gone with it.
             for (var i = wrap.Count - 1; i >= 0; i--)
@@ -393,84 +385,7 @@ namespace ShipbreakerVR
                         + $"{wrap.Length(start, end) / VrCamera.WorldScale:0.00} m around, {(end - start).magnitude / VrCamera.WorldScale:0.00} m straight)");
             }
             if (wrap.Count == 0 && before > 0 && wrapLogs++ < 60) Plugin.Log.LogInfo("Tool line: free of what it lay around");
-            bent = wrap.Count > 0;
             return wrap.Length(start, end);
-        }
-
-        // The bends as held points of the chain, after the count holds of the fists: the chain's points from first on
-        // are shared out by how long each stretch is, and so is the line (length for the way around, which is that
-        // long). Leaves the line for the last stretch, up to the tool, in rest. Sets Relay when the points changed.
-        private static int Bends(Shown line, int first, Vector3 start, Vector3 end, float length, float around, int count, out float rest)
-        {
-            var wrap = line.Wrap;
-            var last = line.Line.At.Length - 1;
-            // Each stretch has two links at least.
-            var drawn = around < 1e-5f ? 0 : Mathf.Max(0, Mathf.Min(wrap.Count, (last - first) / 2 - 1));
-            rest = length;
-            if (drawn == 0)
-            {
-                if (line.Drawn != 0) line.Relay = true;
-                line.Drawn = 0;
-                return count;
-            }
-            var changed = drawn != line.Drawn;
-            var passed = 0f;
-            var before = start;
-            var point = first;
-            for (var k = 0; k < drawn; k++)
-            {
-                passed += (wrap.Bends[k].At - before).magnitude;
-                before = wrap.Bends[k].At;
-                var wanted = first + Mathf.RoundToInt(passed / around * (last - first));
-                wanted = Mathf.Clamp(wanted, point + 2, last - 2 * (drawn - k));
-                BendWanted[k] = wanted;
-                point = wanted;
-                if (!changed && Mathf.Abs(wanted - line.BendPoint[k]) > 1) changed = true;
-            }
-            if (changed || line.Relay)
-            {
-                for (var k = 0; k < drawn; k++) line.BendPoint[k] = BendWanted[k];
-                line.Relay = true;
-            }
-            line.Drawn = drawn;
-            before = start;
-            var given = 0f;
-            for (var k = 0; k < drawn; k++)
-            {
-                var stretch = length * ((wrap.Bends[k].At - before).magnitude / around);
-                before = wrap.Bends[k].At;
-                given += stretch;
-                FistHolds[count++] = new ToolLine.Hold { Point = line.BendPoint[k], At = before, Length = stretch };
-            }
-            rest = Mathf.Max(length - given, (end - before).magnitude);
-            return count;
-        }
-
-        // The chain's points laid anew along the line as it lies, when the bends' points changed (Relay): the fists'
-        // points stay where they are on the line, the bends' come to lie evenly by the line's length.
-        private static void Spread(Shown line, int fists, int count)
-        {
-            if (!line.Relay) return;
-            line.Relay = false;
-            var chain = line.Line;
-            var total = chain.Length();
-            var n = 0;
-            var along = 0f;
-            var point = 0;
-            for (; n < fists; n++)
-            {
-                point = FistHolds[n].Point;
-                along = chain.Along(point);
-                SpreadPoints[n] = point;
-                SpreadAlongs[n] = along;
-            }
-            var last = chain.At.Length - 1;
-            for (; n < count; n++)
-            {
-                SpreadPoints[n] = FistHolds[n].Point;
-                SpreadAlongs[n] = along + (total - along) * ((FistHolds[n].Point - point) / (float)(last - point));
-            }
-            chain.Spread(SpreadPoints, SpreadAlongs, count);
         }
 
         // What stands between two places, for the line: the nearest thing that stops it.
@@ -495,17 +410,42 @@ namespace ShipbreakerVR
             return thing != null;
         }
 
-        private static bool Stop(Vector3 from, Vector3 to, out Vector3 stays)
+        // A link of the line, from a to b, in something: the way out of it, by the physics engine (a capsule around the
+        // link against each thing it overlaps).
+        private static bool Push(Vector3 a, Vector3 b, out Vector3 way)
         {
-            stays = to;
-            if (!Cast(from, to, out var at, out var normal, out _)) return false;
-            // Onto the surface where the point would have come to lie, not back to where its way met it: it slides.
-            var off = PointOff * VrCamera.WorldScale;
-            var met = at + normal * off;
-            stays = to + normal * (off - Vector3.Dot(to - at, normal));
-            // Unless something else stands in the way there (an inner corner).
-            if (Cast(met, stays, out _, out _, out _)) stays = met;
-            return true;
+            way = Vector3.zero;
+            var radius = Thick * VrCamera.WorldScale;
+            var count = Physics.OverlapCapsuleNonAlloc(a, b, radius, PushNear, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (count == 0) return false;
+            var along = b - a;
+            var length = along.magnitude;
+            var turn = length > 1e-5f ? Quaternion.LookRotation(along / length) : Quaternion.identity;
+            var middle = (a + b) * 0.5f;
+            var set = false;
+            for (var h = 0; h < count; h++)
+            {
+                var thing = PushNear[h];
+                if (!Stops(thing)) continue;
+                if (!set)
+                {
+                    if (probe == null)
+                    {
+                        var holder = new GameObject("ShipbreakerVR line probe") { hideFlags = HideFlags.HideAndDontSave };
+                        Object.DontDestroyOnLoad(holder);
+                        probe = holder.AddComponent<CapsuleCollider>();
+                        probe.isTrigger = true;
+                        probe.direction = 2;
+                        probe.enabled = false;
+                    }
+                    probe.radius = radius;
+                    probe.height = length + 2f * radius;
+                    set = true;
+                }
+                if (Physics.ComputePenetration(probe, middle, turn, thing, thing.transform.position, thing.transform.rotation, out var direction, out var distance))
+                    way += direction * distance;
+            }
+            return way.sqrMagnitude > 1e-14f;
         }
 
         // Whether a thing stops the line: the ships and what is fixed, and loose things from a size on (Raik: crates
@@ -569,12 +509,14 @@ namespace ShipbreakerVR
             var fist = 2f * half;
             var beside = Beside * scale;
             var turned = Vector3.Dot(chain.Way(along), axis) >= 0f ? 1f : -1f;
-            // The bends the line has before this place: gone, should this fist become the one nearest to the tool, from
-            // which the line then goes around things. Bends the chain had no points for are taken as beyond the others.
+            // The bends the line's kept way has before this place (by where on the line each lies nearest): gone, should
+            // this fist become the one nearest to the tool, from which that way then starts.
             var bendsBefore = 0;
-            for (var k = 0; k < line.Drawn; k++)
-                if (chain.Along(line.BendPoint[k]) < along) bendsBefore = k + 1;
-            if (line.Drawn > 0 && bendsBefore == line.Drawn) bendsBefore = line.Wrap.Count;
+            for (var k = 0; k < line.Wrap.Count; k++)
+            {
+                chain.Nearest(line.Wrap.Bends[k].At, out var bendAlong);
+                if (bendAlong < along) bendsBefore = k + 1;
+            }
             if (line.Held[other] > 0)
             {
                 var otherIn = chain.Along(line.Held[other]);
@@ -641,8 +583,6 @@ namespace ShipbreakerVR
             line.Draws = false;
             Order(line, out _, out var nearestToTool);
             if (nearestToTool == hand) line.Wrap.RemoveFirst(bendsBefore);
-            line.Drawn = 0;
-            line.Relay = true;
             return true;
         }
 
@@ -681,8 +621,6 @@ namespace ShipbreakerVR
             var chain = line.Line;
             var last = chain.At.Length - 1;
             var other = 1 - hand;
-            line.Drawn = 0;
-            line.Relay = true;
             // The line that lay in the fist is free line again.
             var fist = 2f * FistHalf * VrCamera.WorldScale;
             if (line.Held[other] > 0)
@@ -881,6 +819,8 @@ namespace ShipbreakerVR
             }
             if (material != null) Object.Destroy(material);
             material = null;
+            if (probe != null) Object.Destroy(probe.gameObject);
+            probe = null;
         }
     }
 }
