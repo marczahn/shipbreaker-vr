@@ -2102,6 +2102,10 @@ backwards), with a warning in the log. The layer is made locally: `Cutter-Modell
 "over" into the layer; the step that copies game texels (the blue lines) is left out, and the islands' padding grows
 from the layer's own texels only. Checked: doubled game texture plus layer gives the full painted texture except the
 blue lines, the padding and texels outside any island. The file lies outside the repo (`Cutter-Modell\Für die Mod`)
-and goes into the ZIP through `CUTTER_DIR` of `tools/build-release.sh`. Check: `SHIPBREAKER_CUTTER_DIR=<Cutter-Modell>` makes `CutterBuildTests` compare the build with the
+and goes into the ZIP through `CUTTER_DIR` of `tools/build-release.sh`.
+The markings ("02", "KEEP CLEAR OF BEAM") are set in Inter (SIL Open Font License 1.1, Copyright 2020 The Inter Project
+Authors), the copy that ships with Blender; first they were in Windows' Bahnschrift, whose license is unclear for
+pictures handed on, so Raik chose the free font to be safe (2026-11-29). The "02" is drawn 14 % narrower so it keeps
+the height it had in the condensed Bahnschrift. Only rendered pixels are in the layer, no font file is shipped. Check: `SHIPBREAKER_CUTTER_DIR=<Cutter-Modell>` makes `CutterBuildTests` compare the build with the
 Blender `cutter.obj`: all 8344 corners at the same place with the same UVs, 11312 triangles. Log "Cutter model: built
 from ...".
