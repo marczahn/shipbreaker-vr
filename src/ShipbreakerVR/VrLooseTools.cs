@@ -98,6 +98,8 @@ namespace ShipbreakerVR
         // A tool drawn in with two hands knocks against the outer hand when its line's end is within this of where the
         // line can still reach.
         private const float KnockWithin = 0.03f;
+        // A tool back at its place has its line wound in within this long after the hand let the line go (seconds).
+        private const float WindTime = 6f;
         private const string GripName = "RHandTarget";
         private const string SuitName = "geo_suit";
 
@@ -245,6 +247,9 @@ namespace ShipbreakerVR
             public bool Pulled, Slipped;
             // Drawn in up to the outer hand, the tool has come to it and knocked against it.
             public bool Knocked;
+            // Back at its place on the body with its line still out: in a hand, or being wound in after the hand let
+            // go (until this time at the latest).
+            public float WindUntil;
             // Its speed before the physics step, for what a hit did to it (Hit).
             public Vector3 SpeedBefore;
             public float HitAt;
@@ -1022,13 +1027,25 @@ namespace ShipbreakerVR
                 Carry(tool, player, rig);
                 if (tool.Loose && (tool.Body.transform.TransformPoint(tool.End) - hip).magnitude > (Length + Lost) * scale)
                     End(tool, "too far off, back onto the body");
-                if (!tool.Loose && !(inHand && LineInHand))
+                // Put back at its place while a hand still holds its line (Raik, 2026-11-28): the line stays, from the hip
+                // over the hand to the tool at its place, and is wound in for good once the hand lets go.
+                var atPlace = !tool.Loose && !inHand;
+                if (atPlace)
+                {
+                    if (tool.Hauls[0] || tool.Hauls[1]) tool.WindUntil = Time.unscaledTime + WindTime;
+                    else if (tool.WindUntil > 0f && (Time.unscaledTime > tool.WindUntil || VrToolLine.Wound(tool.Index))) tool.WindUntil = 0f;
+                }
+                else tool.WindUntil = 0f;
+                if (atPlace ? tool.WindUntil <= 0f : !tool.Loose && !LineInHand)
                 {
                     VrToolLine.Update(tool.Index, false, default, default, false, default);
                     continue;
                 }
-                var end = tool.Loose ? tool.Body.transform.TransformPoint(tool.End) : EndAt(tool, model);
-                VrToolLine.Update(tool.Index, true, hip, end, !tool.Loose, carried);
+                Vector3 end;
+                if (tool.Loose) end = tool.Body.transform.TransformPoint(tool.End);
+                else if (!atPlace) end = EndAt(tool, model);
+                else if (!TryGetGripOnBody(tool, out end)) end = hip + Vector3.up * (0.01f * scale);
+                VrToolLine.Update(tool.Index, true, hip, end, !tool.Loose, carried, atPlace);
             }
             VrToolLine.Build();
             VrLineSound.Frame();

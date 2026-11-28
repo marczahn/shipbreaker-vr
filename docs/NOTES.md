@@ -1952,3 +1952,8 @@ Ignore Raycast layer, where the small debris is).
 - The knock of a tool drawn in with two hands comes when the tool itself has come to the outer hand (its line's end
   within 3 cm of what the line can still reach, `VrLooseTools.Carry`), not when the line's end is reached. Log "Loose
   tools: ... drawn in, it knocks against the ... hand".
+- A tool put back at its place while a hand still holds its line (Raik 2026-11-28: the line vanished from the hand):
+  the line stays shown, from the hip over the hand to where the tool's grip hangs on the body (`TryGetGripOnBody`,
+  else the hip), and the part from the hand to the tool is wound in to the way there plus the reel's slack
+  (`VrToolLine.Update`'s `winds`). Once the hand lets go the reel winds all of it in at its 1.2 m/s, and the line is
+  hidden when no more is out than the reel leaves (`VrToolLine.Wound`), after 6 s at the latest (`WindUntil`).

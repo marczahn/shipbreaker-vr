@@ -44,6 +44,8 @@ namespace ShipbreakerVR
         private const float Clearly = 1.5f;
         private const float Still = 0.08f;
         private const float LeastRest = 0.02f;
+        // The line counts as wound in within this of what the reel leaves out.
+        private const float WoundWithin = 0.03f;
         private static Rigidbody castPlayer;
         private static float castLeast;
         private static int wrapLogs;
@@ -119,6 +121,8 @@ namespace ShipbreakerVR
             public int RunHand = -1;
             // The line has been drawn in as far as it goes, up to the outer hand (AtHandOf: which).
             public bool AtHand;
+            // On the reel and no hand on it: no more of it is out than the reel leaves.
+            public bool Wound;
             public int AtHandOf = -1;
             // Where the line lies around things, from the hip or from the fist nearest to the tool (FromFist: which
             // hand, -1 the hip) to the tool; BendPoint is the chain's point held at each bend (Drawn of them: the
@@ -160,7 +164,9 @@ namespace ShipbreakerVR
 
         // From VrLooseTools.Place, each frame for each tool: its line's ends in the world, whether the hip reels it, and
         // how fast the player moves (which the line shares).
-        public static void Update(int index, bool show, Vector3 hip, Vector3 end, bool reels, Vector3 carried)
+        // winds: the tool is at its place on the body, and the line a hand still holds is wound in from there as well,
+        // up to the hand.
+        public static void Update(int index, bool show, Vector3 hip, Vector3 end, bool reels, Vector3 carried, bool winds = false)
         {
             var line = Lines[index];
             if (!show)
@@ -217,7 +223,9 @@ namespace ShipbreakerVR
                 var fist = 2f * FistHalf * scale;
                 line.Near = ToolLine.PaidOut(line.Near, (line.HipSide(inner) - hip).magnitude, most, true, Slack, Spare * scale, Reel * scale, dt);
                 Through(index, line, inner, outer, hip, reels, dt);
+                if (winds) line.Rest = ToolLine.PaidOut(line.Rest, around, most, true, Slack, Spare * scale, Reel * scale, dt);
                 var far = Mathf.Max(line.Rest, around);
+                line.Wound = false;
                 if (reels) line.Rest = far;
                 line.PaidOut = line.Near + fist + (two ? line.Mid + fist : 0f) + far;
                 // Each fist holds two points, one at either end of it: the line is straight through the hand.
@@ -239,6 +247,7 @@ namespace ShipbreakerVR
             else
             {
                 line.PaidOut = ToolLine.PaidOut(line.PaidOut, around, most, reels, Slack, Spare * scale, Reel * scale, dt);
+                line.Wound = reels && line.PaidOut <= Mathf.Min(around * (1f + Slack) + Spare * scale, most) + WoundWithin * scale;
                 var last = line.PaidOut;
                 var count = Bends(line, 0, hip, end, line.PaidOut, bent ? around : 0f, 0, out last);
                 Spread(line, 0, count);
@@ -316,6 +325,9 @@ namespace ShipbreakerVR
             leaves = line.ToolSide(hand);
             return true;
         }
+
+        // Whether a tool's line, on the reel with no hand on it, is wound in (or not out at all).
+        public static bool Wound(int index) => !Lines[index].Out || Lines[index].Wound;
 
         // How fast a tool's line runs through a hand that holds it, either way (per second), and through which hand.
         public static float Running(int index, out int hand)
