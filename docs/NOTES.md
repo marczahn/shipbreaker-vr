@@ -1894,3 +1894,14 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
 - Tutorial tips: the second pictures for choosing a tool with the tool menu open (the game's second binding, the
   mouse's; "equip ... (with the tool menu open)") go away altogether (Raik 2026-11-27). Every tutorial prompt is logged
   once ("Tutorial prompts: '<path>' <set> <action>, line '...'") to find any still left.
+
+## Stabilization: always level with the horizon (0.33.1)
+Raik (2026-11-28; on his list since 2026-11-27 as "never tipped, always at the horizon, rather like Shooter flying"):
+`Steuerung/Stabilisierung` (Comfort, off). The body's turning in VR all goes through `VrBody.MoveRotation` (the game's
+own turn, `VrClimb.TakeSpin`, `VrControls.TakeTurn`), so the playspace is brought back there each step
+(`VrFlightComfort.Level`: its up to the world's by the shortest turn, which keeps the heading, at most 180 degrees per
+second, so switched on while tipped over it comes upright within a second or two). `VrControls` leaves out what would
+only fight that: no roll (VTOL's hand tilt, Shooter's stick with the trigger; the input still counts for the tutorial's
+roll goals through `Rolling`), no pitch from the right stick, and its left and right turn around the world's up. Not
+while the suit is shut down by the campaign (`VrSuitPower`). Takes no fuel, also with the Realistic thrust mode.
+Log "Flight: stabilized, ...".

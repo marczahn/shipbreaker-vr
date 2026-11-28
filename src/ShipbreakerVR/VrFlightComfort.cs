@@ -16,6 +16,37 @@ namespace ShipbreakerVR
 
         private static bool aligning;
 
+        // Steuerung/Stabilisierung (Raik, 2026-11-28, for those who lose their bearings quickly): always level with the
+        // horizon, head up and feet down. Nothing rolls or tips the body: not the controllers (VrControls leaves roll
+        // and the stick's up and down out), not the game or climbing (Level takes back what they tipped, each step).
+        public static bool Stabilized => VrSettings.Stabilized != null && VrSettings.Stabilized.Value;
+
+        // Degrees per second back to level: a tip of a frame is gone in the same frame, and switched on while tipped
+        // over one is upright within a second or two.
+        private const float LevelSpeed = 180f;
+        private static bool leveled;
+
+        // From VrBody, each step: the playspace with its up brought back to the world's, keeping its heading. Not with
+        // the suit shut down by the campaign, where nothing turns the body (VrSuitPower).
+        public static Quaternion Level(Quaternion playspace, float dt)
+        {
+            if (!Stabilized || VrSuitPower.Off)
+            {
+                leveled = false;
+                return playspace;
+            }
+            var up = playspace * Vector3.up;
+            var angle = Vector3.Angle(up, Vector3.up);
+            if (!leveled)
+            {
+                leveled = true;
+                aligning = false;
+                Plugin.Log.LogInfo($"Flight: stabilized, level with the horizon from now on ({angle:0.0} degrees off)");
+            }
+            if (angle < 0.01f) return playspace;
+            return Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(up, Vector3.up), LevelSpeed * dt) * playspace;
+        }
+
         // Holding the left stick in: upright to the world's up, keeping the heading.
         public static void StartAligning()
         {
