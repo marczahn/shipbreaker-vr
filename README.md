@@ -266,8 +266,6 @@ The ones you are most likely to need:
 - **Controller flying:** switch it off if you fly with mouse and keyboard or a gamepad.
 - **Thrust deadzone** and **Full thrust at:** how far you move the left controller before thrust starts and for full
   thrust. Raise the deadzone if you drift without meaning to.
-- **Flight globe:** the small globe in the visor that shows your left hand while flying; always, only while flying,
-  or off.
 - **Aim with the hand:** switch it off to aim your tools at the center of your view again, as in the flat game.
 - **Two tools at once:** switch it off if you want a tool from one hand to replace the one in the other hand.
 - **Hold on and climb:** switch it off if the grip of an empty hand should do nothing.

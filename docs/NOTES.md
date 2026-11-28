@@ -2063,3 +2063,9 @@ only fight that: no roll (VTOL's hand tilt, Shooter's stick with the trigger; th
 roll goals through `Rolling`), no pitch from the right stick, and its left and right turn around the world's up. Not
 while the suit is shut down by the campaign (`VrSuitPower`). Takes no fuel, also with the Realistic thrust mode.
 Log "Flight: stabilized, ...".
+
+## VR options sorted anew (0.33.1)
+Raik (2026-11-28), first step towards presets: Glove brake, Arm force, Catch force from Comfort to the end of Physics;
+Fit tools in the hand and Place tools on the body from Comfort to Gameplay, after the tool line's length. The flight
+globe is always on while flying: `Anzeige/Flugkugel` and `VrFlightGlobe.Mode` are gone (an old cfg line is ignored);
+its size and place on the visor stay in the cfg.
