@@ -53,6 +53,10 @@ namespace ShipbreakerVR
         // the glass.
         // Raik's first test (2026-11-23): 60 cm was a little too near.
         private const float Distance = 0.72f;
+        // Raik (2026-11-26): "make the player's camera 15 cm higher, one seems a little too small and looks at the
+        // screen at an awkward angle"; after trying it: 10 cm more). The desk, the chair and the floor under them go down by as much (the head is
+        // where it is); the apartment's picture stays at the head's height.
+        private const float SitHigher = 0.25f;
         private const float BeforeGlass = 0.01f;
         // The contract's canvas lies this far before the terminal's face. Measured on the terminal's mesh
         // ('SM_Computer_Terminal_Hab'): its front is one flat face right in the plane of its screensaver canvas; the
@@ -73,7 +77,11 @@ namespace ShipbreakerVR
         // camera, its middle at the head's height, and is stretched until it is this wide as seen from the head, in
         // degrees. Raik's tests: first only stretched where it was (120 degrees), but the desk goes where the head
         // looks, so the picture stood askew behind it, and it was a little too large.
+        // Raik (2026-11-26): "10 percent smaller and a few centimeters lower": PictureSize of that width, and its middle
+        // PictureLower degrees below the head's height as seen from the head.
         private const float PictureWide = 100f;
+        private const float PictureSize = 0.9f;
+        private const float PictureLower = 2f;
         // The contract's canvas and what lies on it (the mail, the news, the contract's window, its pop-up) are layered
         // in depth, in meters whatever the canvas' scale: fine for the game's one camera, but in VR the contract's
         // window floated centimeters before the glass (Raik's picture of 2026-11-24). Their depth is pressed flat to
@@ -188,8 +196,10 @@ namespace ShipbreakerVR
             if (!wanted)
             {
                 Hide();
+                Away(!apartment && desk != null && contract != null && contract.gameObject.activeInHierarchy);
                 return;
             }
+            Away(false);
             if (desk == null && !Build()) return;
             if (!shown) Show(vr);
             else Follow(vr);
@@ -241,12 +251,17 @@ namespace ShipbreakerVR
 
         private static string Name(Transform found) => found != null ? "found" : "MISSING";
 
-        // While a new career starts in the front end: the apartment or the flight video is there. VrRadio waits with
-        // reading its model until then (2.7 MB of texture at once, a halt of most of a second when the account's name
-        // was confirmed, Raik 2026-11-24), for the loading screen that follows.
         // Whether the desk stands in the apartment now.
         internal static bool Shown => shown;
 
+        // For VrContractSubmit, which makes the new profile once the desk is left: whether the apartment is there,
+        // how dark the scene's fade is (0 to 1), whether the flight video shows.
+        internal static bool ApartmentShown => room3D != null && room3D.activeInHierarchy;
+        internal static float FadeDarkness => Darkness(fadeScreen);
+        internal static bool FlightShown => Visible(flight);
+
+        // While a new career starts in the front end: the apartment or the flight video is there. VrRadio waits with
+        // reading its model until then (2.7 MB of texture at once), for the black after the desk or the loading screen.
         internal static bool CareerStarting => scene != null && ((room3D != null && room3D.activeInHierarchy) || Visible(flight));
 
         // For VrCanvases.FadeAlpha: the scene's fade from black, not darkening the view while the desk has come.
@@ -476,7 +491,7 @@ namespace ShipbreakerVR
             root.rotation = Quaternion.LookRotation(-ahead, up) * Quaternion.Inverse(Quaternion.LookRotation(towards.normalized, Vector3.up));
             root.localScale = Vector3.one * scale;
             var floor = head.parent != null ? rig.TransformPoint(new Vector3(head.localPosition.x, 0f, head.localPosition.z)) : head.position - up * 1.6f * scale;
-            var target = floor + ahead * (Distance * scale) + up * ((screenCenter.y - FloorAt) * scale);
+            var target = floor + ahead * (Distance * scale) + up * ((screenCenter.y - FloorAt - SitHigher) * scale);
             root.position = target - root.rotation * (screenCenter * scale);
             placedFor = headBefore = head.localPosition;
             stillSince = Time.unscaledTime;
@@ -517,11 +532,11 @@ namespace ShipbreakerVR
                 picturePosition = picture.position;
                 pictureRotation = picture.rotation;
             }
-            var factor = 2f * pictureFar * Mathf.Tan(PictureWide * 0.5f * Mathf.Deg2Rad) / pictureWidth;
+            var factor = PictureSize * 2f * pictureFar * Mathf.Tan(PictureWide * 0.5f * Mathf.Deg2Rad) / pictureWidth;
             picture.localScale = new Vector3(pictureScale.x * factor, pictureScale.y * factor, pictureScale.z);
             picture.rotation = Quaternion.LookRotation(ahead, up);
             // The sprite's middle may lie off its transform.
-            picture.position += from + ahead * pictureFar - sprite.bounds.center;
+            picture.position += from + ahead * pictureFar - up * (pictureFar * Mathf.Tan(PictureLower * Mathf.Deg2Rad)) - sprite.bounds.center;
             if (logs++ < 60)
                 Plugin.Log.LogInfo($"Contract desk: the apartment's picture ({pictureWidth:0.0} m wide, {pictureFar:0.0} m from the game's camera) stands behind the desk, stretched {factor:0.0} times");
         }
@@ -554,6 +569,7 @@ namespace ShipbreakerVR
             // The middle of the canvas' rectangle, as it rests in its parent, onto the screen's middle.
             var resting = contract.localPosition + contract.localRotation * (Vector3)rect.center;
             ui.position = center - ui.rotation * Vector3.Scale(resting, ui.lossyScale);
+            VrContractPicture.Update(contract);
         }
 
         // Raik (2026-11-23): "whenever a tick is set or a button pressed, it should go on to the next row, the next
@@ -564,14 +580,6 @@ namespace ShipbreakerVR
         {
             var system = EventSystem.current;
             var selected = system != null ? system.currentSelectedGameObject : null;
-            // The name confirmed and the game's work waiting for the dark (VrContractSubmit): the next page comes
-            // with it, and the game selects on it itself.
-            if (VrContractSubmit.Busy)
-            {
-                stepFrom = null;
-                clicked = false;
-                return;
-            }
             if (stepFrom != null && Time.unscaledTime >= stepAt)
             {
                 var from = stepFrom;
@@ -654,6 +662,31 @@ namespace ShipbreakerVR
             Plugin.Log.LogInfo($"Contract desk: '{which.name}' lies {deepest * 100f:0.0} cm off the contract's canvas in depth (pressed flat to {Flat * 100f:0} % of that)");
         }
 
+        // The contract once the desk is left (Raik 2026-11-26: "with the intro video, on the left eye I still see the
+        // menu of the character creation in the background"): the game leaves it switched on through the flight video,
+        // until the onboarding comes. Flat, nothing draws it then (the apartment's camera is off, the video covers the
+        // screen); in VR its world-space canvas stood back at the game's camera, in the room around the video. While
+        // the apartment is off it is shrunk to nothing, by its parent ('UI') as on the desk.
+        private static bool away;
+        private static Vector3 awayFrom;
+
+        private static void Away(bool wanted)
+        {
+            if (wanted == away || ui == null) return;
+            away = wanted;
+            if (wanted)
+            {
+                awayFrom = ui.localScale;
+                ui.localScale = Vector3.zero;
+                Plugin.Log.LogInfo("Contract desk: the contract is put away while the apartment is off");
+            }
+            else
+            {
+                ui.localScale = awayFrom;
+                Plugin.Log.LogInfo("Contract desk: the contract back as the game has it");
+            }
+        }
+
         private static void Hide()
         {
             if (!shown) return;
@@ -667,6 +700,7 @@ namespace ShipbreakerVR
         // The game's scene as it was.
         private static void Restore()
         {
+            VrContractPicture.Hide();
             if (uiMoved && ui != null)
             {
                 ui.localPosition = uiPosition;
@@ -694,6 +728,9 @@ namespace ShipbreakerVR
         // On unload, and when the front end is left: the desk gone, the prefabs let go.
         public static void Release()
         {
+            VrContractPicture.Release();
+            Away(false);
+            away = false;
             shown = false;
             VrDeskKeyboard.Hide();
             nameField = null;
