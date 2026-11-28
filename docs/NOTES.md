@@ -1974,3 +1974,7 @@ Ignore Raycast layer, where the small debris is).
   (`ToolLine.Stops`, `VrToolLine.Stop`), which keeps it on the surface it would cross, 1.5 cm off, sliding on; the
   capsules stay for what lies between two points (thin things, edges). The knock of a tool drawn in was never logged
   though the line's end was reached twice: the tool's end does not come within 3 cm of what the line reaches; now 10 cm.
+- The knock's place (Raik 2026-11-28: "5 cm, and take the thumb's end as the reference"): the tool's line end within
+  5 cm of the thumb's end of the outer fist (`VrToolLine.DrawnIn`), or within 5 cm of what its line reaches from the
+  fist's other end, for a line that runs through the hand the other way round. The first frame the line is drawn in
+  and the knock log both distances ("Loose tools: ... drawn in, its line's end N cm from the thumb's end ...").

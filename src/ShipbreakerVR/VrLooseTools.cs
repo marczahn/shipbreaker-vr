@@ -97,7 +97,7 @@ namespace ShipbreakerVR
         private const float Slip = 0.6f;
         // A tool drawn in with two hands knocks against the outer hand when its line's end is within this of where the
         // line can still reach.
-        private const float KnockWithin = 0.1f;
+        private const float KnockWithin = 0.05f;
         // A tool back at its place has its line wound in within this long after the hand let the line go (seconds).
         private const float WindTime = 6f;
         private const string GripName = "RHandTarget";
@@ -246,7 +246,7 @@ namespace ShipbreakerVR
             public float Rest;
             public bool Pulled, Slipped;
             // Drawn in up to the outer hand, the tool has come to it and knocked against it.
-            public bool Knocked;
+            public bool Knocked, KnockSeen;
             // Back at its place on the body with its line still out: in a hand, or being wound in after the hand let
             // go (until this time at the latest).
             public float WindUntil;
@@ -692,14 +692,27 @@ namespace ShipbreakerVR
             }
             if (!VrToolLine.Outer(tool.Index, out tool.Outer, out tool.Rest)) tool.Outer = -1;
             // The tool drawn in up to the outer hand knocks against it, once, when it has come there itself (Raik,
-            // 2026-11-28: the knock goes with the tool's arrival, not with the line's end): within KnockWithin of
-            // where its line can still reach.
-            if (!tool.Loose || tool.Body == null || !VrToolLine.DrawnIn(tool.Index, out var knockHand, out var knockAt, out var left)) tool.Knocked = false;
-            else if (!tool.Knocked && (tool.Body.transform.TransformPoint(tool.End) - knockAt).magnitude <= left + KnockWithin * VrCamera.WorldScale)
+            // 2026-11-28: the knock goes with the tool's arrival, not with the line's end; "5 cm, and the thumb's end
+            // as the place"): its line's end within KnockWithin of the thumb's end of that fist, or of where its line
+            // can still reach from the other end of the fist, should the line run through the hand that way round.
+            if (!tool.Loose || tool.Body == null || !VrToolLine.DrawnIn(tool.Index, out var knockHand, out var leaves, out var thumb, out var left))
+                tool.Knocked = tool.KnockSeen = false;
+            else if (!tool.Knocked)
             {
-                tool.Knocked = true;
-                VrHand.Both[knockHand].Input.Buzz(0.9f, 0.1f);
-                if (logs++ < 200) Plugin.Log.LogInfo($"Loose tools: {tool.Name} drawn in, it knocks against the {VrHand.Both[knockHand].Name} hand");
+                var toolEnd = tool.Body.transform.TransformPoint(tool.End);
+                var scale = VrCamera.WorldScale;
+                var fromThumb = (toolEnd - thumb).magnitude;
+                var fromLine = (toolEnd - leaves).magnitude - left;
+                var knocks = fromThumb <= KnockWithin * scale || fromLine <= KnockWithin * scale;
+                if ((knocks || !tool.KnockSeen) && logs++ < 200)
+                    Plugin.Log.LogInfo($"Loose tools: {tool.Name} drawn in, its line's end {fromThumb / scale * 100f:0} cm from the thumb's end of the {VrHand.Both[knockHand].Name} fist, "
+                        + $"{fromLine / scale * 100f:0} cm beyond its line's reach{(knocks ? ": it knocks against the hand" : "")}");
+                tool.KnockSeen = true;
+                if (knocks)
+                {
+                    tool.Knocked = true;
+                    VrHand.Both[knockHand].Input.Buzz(0.9f, 0.1f);
+                }
             }
             // The line heard and felt where it runs through a hand (VrLineSound).
             var runs = VrToolLine.Running(tool.Index, out var through);

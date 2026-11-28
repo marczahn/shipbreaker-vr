@@ -317,15 +317,17 @@ namespace ShipbreakerVR
         }
 
         // Whether a tool's line is drawn in as far as it goes, up to the outer hand; which hand that is, where the line
-        // leaves it towards the tool, and how much line is left there.
-        public static bool DrawnIn(int index, out int hand, out Vector3 leaves, out float rest)
+        // leaves it towards the tool, where the thumb's end of that fist is (the fist's axis goes from the little
+        // finger's side to the thumb's; the line may run through it either way), and how much line is left there.
+        public static bool DrawnIn(int index, out int hand, out Vector3 leaves, out Vector3 thumb, out float rest)
         {
             var line = Lines[index];
             hand = line.AtHandOf;
-            leaves = Vector3.zero;
+            leaves = thumb = Vector3.zero;
             rest = line.Rest;
             if (!line.Out || !line.AtHand || hand < 0 || line.Held[hand] <= 0) return false;
             leaves = line.ToolSide(hand);
+            thumb = line.HeldAt[hand] + line.Axis[hand] * (line.Turned[hand] * FistHalf * VrCamera.WorldScale);
             return true;
         }
 
