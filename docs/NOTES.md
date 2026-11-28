@@ -1931,9 +1931,19 @@ from numbers. `VrCutterModel` builds it from the loaded `SM_CuttingTool_02` (rea
 (`Preload`, looking for the mesh at most once a second) or at the latest from the mesh being shown. Normals: the game's
 own on its parts (mirrored on the copy), smooth by 38 degrees on the own parts; the Blender result had carried the
 imported custom normals along half decoded, so its normals on the game's parts are neither. The maps: the game's own,
-drawn twice side by side into render textures (`Doubled`), so the right side shows the left side's paint mirrored
-(writing reads backwards) and the own parts show whatever lies there; the own paint layer is open. Locally,
-`BepInEx\ShipbreakerVR-Modelle\cutter-bc02.png` etc. (made from the game's textures, never shipped) are used instead
-where present. Check: `SHIPBREAKER_CUTTER_DIR=<Cutter-Modell>` makes `CutterBuildTests` compare the build with the
+drawn twice side by side into render textures (`Composed`), with the mod's own paint laid over the two color maps
+(fresh and worn): `BepInEx\plugins\ShipbreakerVR\Cutter\Cutter-Farbe.png`, 4096x2048 RGBA, straight alpha, only the
+own paint (the right side's paint and markings, the tube's right half, grip, heel and bridge, the spots the game left
+unpainted), clear elsewhere so the game's texels show through; Raik chose this "own picture layer" (2026-11-28) over
+shipping a full texture, which would hold the game's pixels. Glow and heat are drawn black over the own places
+(`CutterBuild.OwnPlaces`, 8 px margin), as the game's maps hold other things there. All maps are made under the
+loading screen right after the build (`Prepare`, from the material the game's cutter mesh is shown with), so the
+first grab only swaps them in. Without the file the right side shows the left side's paint mirrored (writing reads
+backwards), with a warning in the log. The layer is made locally: `Cutter-Modell\Neue Version\Skripte\paint_layer.py`
+(written from `paint.py` by `make_layer_script.py`) paints the full texture as before and records every own stroke
+"over" into the layer; the step that copies game texels (the blue lines) is left out, and the islands' padding grows
+from the layer's own texels only. Checked: doubled game texture plus layer gives the full painted texture except the
+blue lines, the padding and texels outside any island. The file lies outside the repo (`Cutter-Modell\Für die Mod`)
+and goes into the ZIP through `CUTTER_DIR` of `tools/build-release.sh`. Check: `SHIPBREAKER_CUTTER_DIR=<Cutter-Modell>` makes `CutterBuildTests` compare the build with the
 Blender `cutter.obj`: all 8344 corners at the same place with the same UVs, 11312 triangles. Log "Cutter model: built
 from ...".

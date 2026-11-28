@@ -42,6 +42,16 @@ namespace ShipbreakerVR
         private static readonly Vector4 RectBridgeStrip = RectUv(3382, 814, 3482, 1658);
         private static readonly Vector4 RectHeelStrip = RectUv(3494, 814, 3642, 1180);
 
+        // The same places as pixel rectangles of the 4096x2048 paint, y down: where the new parts and the tube's own
+        // half lie, which the game's maps use for nothing (VrCutterModel keeps glow and heat dark there).
+        public const float PaintWidth = 4096f, PaintHeight = 2048f;
+        public static readonly Rect[] OwnPlaces =
+        {
+            Rect.MinMaxRect(2720, 502, 3070, 802), Rect.MinMaxRect(3086, 502, 3306, 742), Rect.MinMaxRect(3322, 502, 3674, 582),
+            Rect.MinMaxRect(3322, 592, 3674, 672), Rect.MinMaxRect(3690, 502, 3830, 592), Rect.MinMaxRect(3690, 602, 3830, 692),
+            Rect.MinMaxRect(3382, 814, 3482, 1658), Rect.MinMaxRect(3494, 814, 3642, 1180),
+        };
+
         private sealed class Face
         {
             public List<int> V;
