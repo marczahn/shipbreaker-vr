@@ -18,7 +18,7 @@ namespace ShipbreakerVR
     // rendering), so the image in the headset and the one OBS records are the same, and the HUD, counter, horizon and
     // lasers stay with the smoothed camera. In the headset the world then floats a little behind a head movement:
     // uncomfortable at high values (the OBS mirror's own smoothing adds to it).
-    // Hands: VrInput's Steady takes these values instead of Experimente/HandGlaettung while the slider is above 0, so
+    // Hands: VrInput's Steady takes these values instead of Anzeige/HandGlaettung while the slider is above 0, so
     // the hands are never smoothed twice.
     internal static class VrTrailerSmooth
     {
