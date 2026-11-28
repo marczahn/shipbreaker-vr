@@ -279,6 +279,9 @@ The ones you are most likely to need:
 - **Demo charge placing:** *Automatic*: the trigger places a charge where you point, with the game's preview, or throws
   it. *Manual*: you bring the charge to the surface by hand and let go (see [Demo charges](#demo-charges)).
 - **Handedness:** *Right* or *Left*. *Left* mirrors the places of the tools and the backpack on your body.
+- **Stabilization:** for those who lose their bearings quickly. You always stay level with the horizon, head up and
+  feet down: nothing rolls or tips you, the right stick only turns you left and right, and you look up and down with
+  your head. Off by default.
 - **Upright body:** your suit's body stays upright and faces your hands while you look around, and leans with you, so
   your hands reach the controllers the same way wherever you look. Switch it off to let the body turn with every look,
   as before.

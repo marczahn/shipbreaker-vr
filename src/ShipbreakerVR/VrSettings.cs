@@ -75,6 +75,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> Climbing;
         public static ConfigEntry<bool> ShoulderStow;
         public static ConfigEntry<bool> UprightBody;
+        public static ConfigEntry<bool> Stabilized;
         public static ConfigEntry<VrToolBelt.Handed> Handedness;
         public static ConfigEntry<VrChargeByHand.Placing> ChargePlacing;
         public static ConfigEntry<bool> Diagnostics;
@@ -160,6 +161,9 @@ namespace ShipbreakerVR
                 ("What the right stick turns you left and right around when flying: your head's up, so you turn where you look, or your body's, so looking up or down does not tip the turn.",
                     "Worum der rechte Stick dich beim Fliegen nach links und rechts dreht: um die Hochachse des Kopfes, also dorthin, wohin du schaust, oder um die des Körpers, sodass Hoch- oder Runterschauen die Drehung nicht kippt."),
                 (new[] { "Head", "Body" }, new[] { "Kopf", "Körper" }));
+            Stabilized = Bind("Steuerung", "Stabilisierung", false,
+                ("For those who lose their bearings quickly: you always stay level with the horizon, head up and feet down. You cannot roll or tip over, neither yourself nor by what happens in the game; the right stick only turns you left and right, and you look up and down with your head. Thrust in every direction stays. Off: you turn freely.",
+                    "Für alle, die schnell die Orientierung verlieren: Du bleibst immer am Horizont ausgerichtet, Kopf oben, Beine unten. Du kannst dich nicht rollen oder kippen, weder selbst noch durch das Spielgeschehen; der rechte Stick dreht dich nur nach links und rechts, hoch und runter schaust du mit dem Kopf. Schub in alle Richtungen bleibt. Aus: Du drehst dich frei."));
             ThrustDeadzone = Bind("Steuerung", "SchubTotzone", 2f,
                 ("How far you move the left controller from where you pressed the trigger before thrust starts. Raise it if you drift without meaning to.",
                     "Wie weit du den linken Controller von dort, wo du den Trigger gedrückt hast, bewegen musst, bevor Schub einsetzt. Erhöhen, wenn du ungewollt driftest."),

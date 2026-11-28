@@ -114,6 +114,7 @@ namespace ShipbreakerVR
                 },
                 EnumRow(L("Turning", "Drehen"), VrSettings.TurnMode),
                 EnumRow(L("Turn around", "Drehen um"), VrSettings.TurnAround),
+                new BoolRow { Label = L("Stabilization", "Stabilisierung"), Entry = VrSettings.Stabilized },
                 new BoolRow { Label = L("Upright body", "Oberkörper aufrecht"), Entry = VrSettings.UprightBody },
                 EnumRow(L("Handedness", "Händigkeit"), VrSettings.Handedness),
                 EnumRow(L("Thrust mode", "Schubmodus"), VrSettings.ThrustMode),
