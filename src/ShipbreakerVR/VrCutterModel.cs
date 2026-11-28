@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using BBI.Unity.Game;
 using BepInEx;
 using UnityEngine;
 
@@ -45,6 +46,18 @@ namespace ShipbreakerVR
         private static string Folder => Path.Combine(Paths.BepInExRootPath, "ShipbreakerVR-Modelle");
 
         public static bool Wanted => VrSettings.NewCutter.Value && !failed;
+
+        // Loads the model and its maps once a shift loads, not as the cutter is first drawn: reading the OBJ and decoding
+        // the PNGs (two of them 4096x2048, with mipmaps) takes a few hundred ms in one frame, and the game stood still
+        // as the hand took the cutter (Raik 2026-11-28, 0,36 s in the take). Under the loading screen it is not seen.
+        // From VrCamera.Update while VR runs outside the Hab (the Hab's workbench loads it there).
+        public static void Preload()
+        {
+            if (mesh != null || failed || !VrSettings.NewCutter.Value) return;
+            var state = GameSession.CurrentGameState;
+            if (state != GameSession.GameState.LoadingInProgress && state != GameSession.GameState.Gameplay) return;
+            Load();
+        }
 
         public static void Apply(Transform point)
         {
@@ -131,6 +144,7 @@ namespace ShipbreakerVR
         private static bool Load()
         {
             if (mesh != null) return true;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 var model = Path.Combine(Folder, ModelFile);
@@ -153,6 +167,7 @@ namespace ShipbreakerVR
                 mesh.SetTriangles(data.Triangles, 0);
                 mesh.RecalculateBounds();
                 mesh.RecalculateTangents();
+                Plugin.Log.LogInfo($"Cutter model: loaded in {clock.ElapsedMilliseconds} ms, game state {GameSession.CurrentGameState}");
                 return true;
             }
             catch (Exception e)
