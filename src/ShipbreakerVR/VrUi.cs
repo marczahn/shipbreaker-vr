@@ -472,7 +472,7 @@ namespace ShipbreakerVR
                 cmd.DrawMesh(quad, screenMatrix, glareMaterial, 0, 0);
             }
             VrTrailerCounter.Draw(cmd, eye);
-            VrTrailerHorizon.Draw(cmd, eye);
+            VrTrailerHorizon.Draw(cmd, eye, view);
             VrTrailerFlyby.DrawCourse(cmd, eye);
             VrTrailerOverlay.Draw(cmd, eye, view, menuMode ? (Matrix4x4?)null : screenMatrix);
             VrTrailerHeadTrack.Draw(cmd, eye, view, proj);
