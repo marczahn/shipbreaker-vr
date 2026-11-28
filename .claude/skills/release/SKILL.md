@@ -27,7 +27,7 @@ The release is one ZIP laid out like the game folder; users extract it next to `
    Unity OpenXR 1.2.8 / XR Management 4.2.1 / Input System 1.0.2 (Unity Companion License),
    Khronos OpenXR loader (Apache-2.0, openxr_loader.dll), XR settings from Raicuparta's ShipbreakerVR (MIT).
    If a component is added or upgraded, fetch its license from the upstream repo at the matching tag.
-3. Build: `MANAGED_DIR=... BEPINEX_DIR=... DEPLOY_DIR=... SUIT_DIR=... tools/build-release.sh <version> <out dir>`.
+3. Build: `MANAGED_DIR=... BEPINEX_DIR=... DEPLOY_DIR=... SUIT_DIR=... CUTTER_DIR=... tools/build-release.sh <version> <out dir>`.
    The script builds the plugin, copies all inputs and licenses and prints the ZIP path.
 4. Verify: `unzip -l` the ZIP and compare its file list with the previous release's ZIP (from the GitHub release or
    wherever the user keeps it). Expect the plugin DLL, `BepInEx/plugins/ShipbreakerVR/licenses/` (the `licenses/`
