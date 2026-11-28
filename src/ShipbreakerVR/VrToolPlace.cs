@@ -5,7 +5,7 @@ using UnityEngine.XR;
 namespace ShipbreakerVR
 {
     // Raik (2026-11-26): where the grapple and the detonator hang on the body, and so where they are reached for, set in
-    // the headset. With Justierung/WerkzeugPositionAnpassen on (in the VR options right under "Werkzeuge justieren"),
+    // the headset. With Justierung/WerkzeugPositionAnpassen on (in the VR options right under "Werkzeuggriff justieren"),
     // squeezing the grip at a hanging tool's place (the zone it is drawn from, VrToolBelt) takes hold of the tool
     // itself instead of drawing it: it moves and turns rigidly with the controller, and where the grip lets go it stays,
     // stored in the config (GreifhakenPlatz, ZuenderPlatz). Its zone goes with it: the grapple's ball around its grip,

@@ -1916,3 +1916,7 @@ sub-headings (`Sub` in `VrOptions.CreateRows`): an `ActionRow` with `Silent` and
 bold. Keyboard and gamepad pass over headings (`VrOptions.IsHeading` in `VrOptionsNavigation`), the tab selects its
 first real row, and only that row is the list's top item (scroll reset). The mouse can still point at a heading; it
 does nothing there and shows no hint.
+Step 3 (Raik, same day): Helmet to "Body and head", Stow over the shoulder to "Tools" (so "Climbing and hands" is only
+about moving). Renamed, config keys unchanged: Werkzeuge justieren → Werkzeuggriff justieren (Adjust tool grip),
+Hangeln-Totzone → Dead Zone für Hangelrotation (Climbing turn dead zone; Raik's own words), Schubmodus →
+Schubkomplexität (Thrust complexity), Controllersteuerung → Art der Schubsteuerung (Thrust control type).
