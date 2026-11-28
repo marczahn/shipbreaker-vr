@@ -113,7 +113,7 @@ whoever asks.
   - Tools: `VrLooseTools` (tools let go stay afloat on a line to the hip; `VrToolLine` shows the line, `ToolLine` is its
     chain of points; `VrToolShape` / `ToolPieces` are the tool's collision shape from its model), `VrToolCollide` /
     `VrToolWeight` / `VrToolSteady` / `VrToolSupport` (extended tool physics: bumping into things, weight, steadying,
-    the second hand on a tool), `VrToolMirror` (the cutter's right side), `VrCutterIdle` (the cutter does not sway),
+    the second hand on a tool), `VrToolMirror` (the cutter's right side), `VrCutterModel` and `CutterBuild` (the new cutter, built from the game's at load), `VrCutterIdle` (the cutter does not sway),
     `VrGrappleSize` (the grapple's size in the hand), `VrBeltGrapple` (grapple and detonator hang at the hips),
     `VrStingerDots` (dots where the Stinger reaches).
   - Demo charges: `VrChargeByHand` (charges as things of their own, put on by hand or with preview and trigger; the
