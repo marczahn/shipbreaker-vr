@@ -64,7 +64,6 @@ namespace ShipbreakerVR
         public static ConfigEntry<float> HandSmoothing;
         public static ConfigEntry<float> ToolWeight;
         public static ConfigEntry<float> ToolLineLength;
-        public static ConfigEntry<VrFlightGlobe.Mode> FlightGlobe;
         public static ConfigEntry<float> FlightGlobeSize;
         public static ConfigEntry<float> FlightGlobeX;
         public static ConfigEntry<float> FlightGlobeY;
@@ -177,11 +176,7 @@ namespace ShipbreakerVR
             ThrustFull.SettingChanged += (_, __) => VrControls.KeepThrustRange(false);
             VrControls.KeepThrustRange(false);
 
-            FlightGlobe = Bind("Anzeige", "Flugkugel", VrFlightGlobe.Mode.Immer,
-                ("A small globe in the visor shows where your left controller is while you hold the trigger: the center is where you pressed it, the surface full thrust. Helps to find the zero point again.",
-                    "Eine kleine Kugel im Visier zeigt, wo dein linker Controller ist, während du den Trigger hältst: die Mitte ist, wo du gedrückt hast, die Oberfläche voller Schub. Hilft, den Nullpunkt wiederzufinden."),
-                (new[] { "Off", "Always", "While flying" }, new[] { "Aus", "Immer", "Beim Fliegen" }),
-                "The small inner globe is the deadzone.");
+            // The flight globe is always shown while flying (Raik, 2026-11-28: "the flight globe stays on, the option can go").
             FlightGlobeSize = Bind("Anzeige", "FlugkugelGroesse", 0.06f, "Radius of the flight globe relative to the visor height.", Between(0.02f, 0.2f));
             FlightGlobeX = Bind("Anzeige", "FlugkugelX", -0.159f, "Horizontal position of the flight globe on the visor, from -0.5 (left edge) to 0.5 (right edge).", Between(-0.5f, 0.5f));
             FlightGlobeY = Bind("Anzeige", "FlugkugelY", -0.38f, "Vertical position of the flight globe on the visor, from -0.5 (bottom edge) to 0.5 (top edge).", Between(-0.5f, 0.5f));
