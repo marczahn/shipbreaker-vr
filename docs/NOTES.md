@@ -2163,7 +2163,14 @@ unpainted), clear elsewhere so the game's texels show through; Raik chose this "
 shipping a full texture, which would hold the game's pixels. Glow and heat are drawn black over the own places
 (`CutterBuild.OwnPlaces`, 8 px margin), as the game's maps hold other things there. All maps are made under the
 loading screen right after the build (`Prepare`, from the material the game's cutter mesh is shown with), so the
-first grab only swaps them in. Without the file the right side shows the left side's paint mirrored (writing reads
+first grab only swaps them in; `Prepare` passes over filters whose material has none of the cutter's maps (the first
+one found had Unity's default material, so nothing was made ready and the first grab stalled for 121 ms; code review,
+2026-11-29). Video memory: the four maps are uncompressed 4096x2048 with mipmaps, about 45 MB each, 180 MB in all
+while the setting is on; the paint (another 45 MB) is let go of once the maps are drawn (`DropPaint`) and read without
+a copy in main memory, and with the setting off the maps are freed (`FreeMaps`). One dressed material per material of
+the game's, kept across shifts. A build whose parts are not all known, or that lacks strut, handle or tube
+(`Result.Unknown`: the game's cutter changed), is not used; the game's model stays, with a warning. The game's mesh is
+looked for once a second, after 20 looks in one game state only every 10 s. Without the file the right side shows the left side's paint mirrored (writing reads
 backwards), with a warning in the log. The layer is made locally: `Cutter-Modell\Neue Version\Skripte\paint_layer.py`
 (written from `paint.py` by `make_layer_script.py`) paints the full texture as before and records every own stroke
 "over" into the layer; the step that copies game texels (the blue lines) is left out, and the islands' padding grows
@@ -2189,12 +2196,15 @@ takes in each part). `ForceVolume.ApplyForce` pushes along `m_Velocity` (local -
 player out. A part beside the boxes gets nothing.
 `VrShaftPull` adds a pull of its own beside the game's, which stays unchanged: for each machine it measures the shaft
 once with eight rays from the axis in 2 m slices (from the Moderate box's inner face out past the Gentle box while six
-of eight rays meet a wall within 40 m; log "Shaft pull: ... slices"), then a few times a second takes the loose parts
+of eight rays meet a wall within 40 m; log "Shaft pull: ... slices"; a slice is as wide as its sixth nearest wall,
+the corners of a square shaft, not the farthest, which at the mouth was a wall of the bay up to 30 m away), then a few times a second takes the loose parts
 in it (the game's layers without Gameplay_Player, not kinematic, at most 17.5 t, nothing in the player's hierarchy or
-in a hand). Each physics step a part outside the game's boxes is pulled inwards (2.5 m/s² up to 0.8 m/s along the
+in a hand, no tool afloat on its line, `VrLooseTools.Owns`). Each physics step a part outside the game's boxes is pulled inwards (2.5 m/s² up to 0.8 m/s along the
 axis), and one farther than 7 m from the axis towards it (2 m/s² up to 0.6 m/s). With the setting
 `Steuerung/SogBisZurSchachtwand` off or VR stopped, nothing is added. The boxes register themselves through a prefix
-on `ForceVolume.FixedUpdate`, so the scene is not searched. Open: whether the player should be drawn in too (that
+on `ForceVolume.FixedUpdate`, so the scene is not searched. Should the game's field `m_AffectedLayers` be gone after an
+update, the mod's pull is off with a warning and the game's own goes on; should no box be found by its name, one line
+says so. Open: whether the player should be drawn in too (that
 would make the deadly trigger much easier to reach; Raik decides).
 
 ## The tools' lines no longer go through ships and larger things (0.34.0, experiment)
