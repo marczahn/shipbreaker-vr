@@ -109,7 +109,8 @@ whoever asks.
     `VrLeverPrompt` / `VrKeyHints` (prompts and key hints only where a button does it), `VrKiosk` (the kiosk used from the
     view; its housing and platform collide as drawn, with `VrShapeField` for shapes that are not convex),
     `VrTouchSound` (what the hands touch is heard through the suit), `VrFire` (fire on the suit shaken off),
-    `VrPickupLayer` (collectables the cutter and the grapple can reach).
+    `VrPickupLayer` (collectables the cutter and the grapple can reach), `VrShaftPull` (the processor's and the furnace's
+    pull up to the shaft walls).
   - Tools: `VrLooseTools` (tools let go stay afloat on a line to the hip; `VrToolLine` shows the line, `ToolLine` is its
     chain of points; `VrToolShape` / `ToolPieces` are the tool's collision shape from its model), `VrToolCollide` /
     `VrToolWeight` / `VrToolSteady` / `VrToolSupport` (extended tool physics: bumping into things, weight, steadying,

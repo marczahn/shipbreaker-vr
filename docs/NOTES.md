@@ -1915,3 +1915,23 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
 - Tutorial tips: the second pictures for choosing a tool with the tool menu open (the game's second binding, the
   mouse's; "equip ... (with the tool menu open)") go away altogether (Raik 2026-11-27). Every tutorial prompt is logged
   once ("Tutorial prompts: '<path>' <set> <action>, line '...'") to find any still left.
+
+## The machines' pull up to the shaft walls (0.33.1)
+Raik (2026-11-29): parts at the processor's and the furnace's shaft walls are not drawn in. The game's pull is three
+trigger boxes in a row per machine (`ForceVolume`, `Flow_Right_Gentle/Moderate/Heavy_<Furnace|Processor>` under
+`PRF_Bay_ScriptingandEffects (Left|Right)`, which is scaled 0.6): 18 by 18 m across in the world, Gentle 10.2 m deep
+(furnace 1 m/s², processor 3 m/s²), Moderate 4.2 m (6 m/s²), Heavy 45 m (100 m/s²) behind the deadly trigger
+(`Trigger_Processor`/`Trigger_Furnace`, 17.4 by 17.4 by 4.4 m, which sets the player's vitality to 0 absolutely and
+takes in each part). `ForceVolume.ApplyForce` pushes along `m_Velocity` (local -z, 0.6 m/s in the world after
+`TransformVector`) and stops per world axis once that axis' speed is reached, so nothing moves faster than about
+0.6 m/s inwards and nothing is drawn towards the axis. Its layers include Gameplay_Player; only free mode leaves the
+player out. A part beside the boxes gets nothing.
+`VrShaftPull` adds a pull of its own beside the game's, which stays unchanged: for each machine it measures the shaft
+once with eight rays from the axis in 2 m slices (from the Moderate box's inner face out past the Gentle box while six
+of eight rays meet a wall within 40 m; log "Shaft pull: ... slices"), then a few times a second takes the loose parts
+in it (the game's layers without Gameplay_Player, not kinematic, at most 17.5 t, nothing in the player's hierarchy or
+in a hand). Each physics step a part outside the game's boxes is pulled inwards (2.5 m/s² up to 0.8 m/s along the
+axis), and one farther than 7 m from the axis towards it (2 m/s² up to 0.6 m/s). With the setting
+`Steuerung/SogBisZurSchachtwand` off or VR stopped, nothing is added. The boxes register themselves through a prefix
+on `ForceVolume.FixedUpdate`, so the scene is not searched. Open: whether the player should be drawn in too (that
+would make the deadly trigger much easier to reach; Raik decides).
