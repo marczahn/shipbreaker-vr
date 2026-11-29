@@ -43,6 +43,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> BracedPush;
         public static ConfigEntry<bool> ToolPhysics;
         public static ConfigEntry<bool> BodyPhysics;
+        public static ConfigEntry<bool> ShaftPull;
         public static ConfigEntry<bool> FreeWalking;
         public static ConfigEntry<VrHelmet.Mode> Helmet;
         public static ConfigEntry<VrResolution.AntiAliasing> AntiAliasing;
@@ -296,6 +297,9 @@ namespace ShipbreakerVR
             BracedPush = Bind("Steuerung", "SchwereTeileSchieben", false,
                 ("Extended world physics. On: holding on to something fixed, the other hand moves heavy parts up to 5 t with a limited force of 250 N, with each hand on a heavy part they push each other apart, and your body weighs 100 kg in these pulls and pushes with extended body physics, otherwise 50 kg. Off: the game's own physics, where such parts do not move.",
                     "Erweiterte Weltphysik. An: Hältst du dich an etwas Festem, bewegt die andere Hand schwere Teile bis 5 t mit begrenzter Kraft von 250 N, mit je einer Hand an zwei schweren Teilen drückst du sie auseinander, und dein Körper wiegt dabei mit erweiterter Körperphysik 100 kg, sonst 50 kg. Aus: die Physik des Spiels, in der solche Teile sich nicht bewegen."));
+            ShaftPull = Bind("Steuerung", "SogBisZurSchachtwand", true,
+                ("The processor's and the furnace's pull reaches the whole shaft, up to its walls: parts beside the game's flow are drawn in and off the walls. Only parts, never you. Off: the game's pull, only in the middle of the shaft.",
+                    "Der Sog von Processor und Furnace reicht durch den ganzen Schacht bis an die Wände: Teile neben dem Sog des Spiels werden mit eingezogen und von den Wänden gelöst. Nur Teile, nie du selbst. Aus: der Sog des Spiels, nur in der Mitte des Schachts."));
             ToolPhysics = Bind("Steuerung", "ErweiterteWerkzeugphysik", false,
                 ("Extended tool physics. On: the cutter and the grapple bump into things instead of going through them and have weight (Tool weight); let go away from their place on the body they float on a line to the hip, and a demo charge let go floats where it is, until you put them back by hand. Off: as in the game, and a tool or a demo charge let go is back at its place on the body.",
                     "Erweiterte Werkzeugphysik. An: Cutter und Grappler stoßen an, statt durch Dinge hindurchzugehen, und haben Gewicht (Werkzeuggewicht); abseits ihres Platzes am Körper losgelassen schweben sie an einer Leine zur Hüfte, und ein losgelassener Sprengsatz schwebt, wo er ist, bis du sie von Hand zurücksteckst. Aus: wie im Spiel, und ein losgelassenes Werkzeug oder ein losgelassener Sprengsatz ist wieder an seinem Platz am Körper."));
