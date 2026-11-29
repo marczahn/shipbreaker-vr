@@ -49,8 +49,8 @@ benötigt.
 Der Quellcode dieses Projekts steht unter der MIT-Lizenz (siehe `LICENSE`); dieser Haftungsausschluss gilt
 ergänzend und geht dem Gewährleistungs- und Haftungsausschluss der MIT-Lizenz vor, soweit dieser nach
 deutschem Recht unwirksam wäre.
-Mitgelieferte Drittkomponenten (BepInEx, Unity OpenXR/XR Management/Input System, Teile von ShipbreakerVR von
-Raicuparta) unterliegen ihren eigenen Lizenzen und den dort enthaltenen Haftungsregelungen.
+Mitgelieferte Drittkomponenten (BepInEx, Unity OpenXR/XR Management/Input System) unterliegen ihren eigenen
+Lizenzen und den dort enthaltenen Haftungsregelungen.
 
 ### 7. Anwendbares Recht
 Es gilt das Recht der Bundesrepublik Deutschland. Zwingende Verbraucherschutzvorschriften des Staates, in dem
@@ -106,8 +106,8 @@ legitimately purchased copy of Hardspace: Shipbreaker is required.
 The project's source code is licensed under the MIT License (see `LICENSE`); this disclaimer applies in
 addition and takes precedence over the MIT License's warranty and liability exclusion where that would be
 invalid under German law.
-Included third-party components (BepInEx, Unity OpenXR/XR Management/Input System, parts of ShipbreakerVR by
-Raicuparta) are subject to their own licenses and the liability terms contained therein.
+Included third-party components (BepInEx, Unity OpenXR/XR Management/Input System) are subject to their own
+licenses and the liability terms contained therein.
 
 ### 7. Governing law
 The laws of the Federal Republic of Germany apply. Mandatory consumer protection laws of the country of your

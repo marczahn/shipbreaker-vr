@@ -25,7 +25,7 @@ The release is one ZIP laid out like the game folder; users extract it next to `
    and `docs/INSTALL.md`:
    BepInEx 5 (MIT), UnityDoorstop 4.4.0 (LGPL-2.1, winhttp.dll, shipped unmodified), HarmonyX / MonoMod / Mono.Cecil (MIT),
    Unity OpenXR 1.2.8 / XR Management 4.2.1 / Input System 1.0.2 (Unity Companion License),
-   Khronos OpenXR loader (Apache-2.0, openxr_loader.dll), XR settings from Raicuparta's ShipbreakerVR (MIT).
+   Khronos OpenXR loader (Apache-2.0, openxr_loader.dll).
    If a component is added or upgraded, fetch its license from the upstream repo at the matching tag.
 3. Build: `MANAGED_DIR=... BEPINEX_DIR=... DEPLOY_DIR=... SUIT_DIR=... tools/build-release.sh <version> <out dir>`.
    The script builds the plugin, copies all inputs and licenses and prints the ZIP path.

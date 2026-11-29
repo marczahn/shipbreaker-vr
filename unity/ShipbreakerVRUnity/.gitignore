@@ -71,3 +71,14 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 /Output/
+
+# Created by the build script (menu ShipbreakerVR > Build for the game) and by Unity itself; not kept in the repo.
+/[Aa]ssets/XR/
+/[Aa]ssets/XR.meta
+/[Aa]ssets/Scene.unity
+/[Aa]ssets/Scene.unity.meta
+/[Aa]ssets/Editor.meta
+/[Aa]ssets/Editor/*.meta
+/ProjectSettings/*
+!/ProjectSettings/ProjectVersion.txt
+/Packages/packages-lock.json

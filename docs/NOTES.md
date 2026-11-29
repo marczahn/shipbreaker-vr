@@ -11,8 +11,9 @@ Findings about the game and decisions made while building the mod. Newest sectio
 
 ## XR bootstrapping
 - The game ships without XR. OpenXR 1.2.8 + XR Management 4.2.1 are loaded at runtime: the XR settings come from an
-  AssetBundle (`xrmanager`) built by the Unity helper project, the managed DLLs sit next to the plugin, and the native
-  `UnityOpenXR.dll`/`openxr_loader.dll` plus `UnitySubsystemsManifest.json` go into `Shipbreaker_Data`.
+  AssetBundle (`xrmanager`) that the Unity helper project's build script creates and builds, the managed DLLs sit
+  next to the plugin, and the native `UnityOpenXR.dll`/`openxr_loader.dll` plus `UnitySubsystemsManifest.json` go into
+  `Shipbreaker_Data`.
 - Single Pass Instanced shows only a distorted left eye (the game's shaders lack the stereo variants), so
   `OpenXRSettings.renderMode` is forced to MultiPass before the loader initializes.
 - Patching an HDRP type by name with `[HarmonyPatch("Type", "Method")]` threw a `TypeLoadException` that aborted
