@@ -201,7 +201,8 @@ namespace ShipbreakerVR
             FitContent(list as RectTransform);
             list.gameObject.AddComponent<VrOptionsNavigation>();
 
-            var first = list.GetComponentInChildren<OptionEntry>(true);
+            // The first row to select, under a heading if the tab starts with one.
+            var first = list.GetComponentsInChildren<OptionEntry>(true).FirstOrDefault(e => !VrOptions.IsHeading(e)) ?? list.GetComponentInChildren<OptionEntry>(true);
             var button = Traverse.Create(first).Field("m_BackgroundButton").GetValue<Component>();
             if (button != null) view.SelectedButton = button.gameObject;
 

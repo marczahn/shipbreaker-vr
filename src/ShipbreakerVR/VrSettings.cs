@@ -65,7 +65,6 @@ namespace ShipbreakerVR
         public static ConfigEntry<float> HandSmoothing;
         public static ConfigEntry<float> ToolWeight;
         public static ConfigEntry<float> ToolLineLength;
-        public static ConfigEntry<VrFlightGlobe.Mode> FlightGlobe;
         public static ConfigEntry<float> FlightGlobeSize;
         public static ConfigEntry<float> FlightGlobeX;
         public static ConfigEntry<float> FlightGlobeY;
@@ -76,6 +75,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> Climbing;
         public static ConfigEntry<bool> ShoulderStow;
         public static ConfigEntry<bool> UprightBody;
+        public static ConfigEntry<bool> Stabilized;
         public static ConfigEntry<VrToolBelt.Handed> Handedness;
         public static ConfigEntry<VrChargeByHand.Placing> ChargePlacing;
         public static ConfigEntry<bool> Diagnostics;
@@ -187,6 +187,9 @@ namespace ShipbreakerVR
                 ("What the right stick turns you left and right around when flying: your head's up, so you turn where you look, or your body's, so looking up or down does not tip the turn.",
                     "Worum der rechte Stick dich beim Fliegen nach links und rechts dreht: um die Hochachse des Kopfes, also dorthin, wohin du schaust, oder um die des Körpers, sodass Hoch- oder Runterschauen die Drehung nicht kippt."),
                 (new[] { "Head", "Body" }, new[] { "Kopf", "Körper" }));
+            Stabilized = Bind("Steuerung", "Stabilisierung", false,
+                ("For those who lose their bearings quickly: you always stay level with the horizon, head up and feet down. You cannot roll or tip over, neither yourself nor by what happens in the game; the right stick only turns you left and right, and you look up and down with your head. Thrust in every direction stays. Off: you turn freely.",
+                    "Für alle, die schnell die Orientierung verlieren: Du bleibst immer am Horizont ausgerichtet, Kopf oben, Beine unten. Du kannst dich nicht rollen oder kippen, weder selbst noch durch das Spielgeschehen; der rechte Stick dreht dich nur nach links und rechts, hoch und runter schaust du mit dem Kopf. Schub in alle Richtungen bleibt. Aus: Du drehst dich frei."));
             ThrustDeadzone = Bind("Steuerung", "SchubTotzone", 2f,
                 ("How far you move the left controller from where you pressed the trigger before thrust starts. Raise it if you drift without meaning to.",
                     "Wie weit du den linken Controller von dort, wo du den Trigger gedrückt hast, bewegen musst, bevor Schub einsetzt. Erhöhen, wenn du ungewollt driftest."),
@@ -203,11 +206,7 @@ namespace ShipbreakerVR
             ThrustFull.SettingChanged += (_, __) => VrControls.KeepThrustRange(false);
             VrControls.KeepThrustRange(false);
 
-            FlightGlobe = Bind("Anzeige", "Flugkugel", VrFlightGlobe.Mode.Immer,
-                ("A small globe in the visor shows where your left controller is while you hold the trigger: the center is where you pressed it, the surface full thrust. Helps to find the zero point again.",
-                    "Eine kleine Kugel im Visier zeigt, wo dein linker Controller ist, während du den Trigger hältst: die Mitte ist, wo du gedrückt hast, die Oberfläche voller Schub. Hilft, den Nullpunkt wiederzufinden."),
-                (new[] { "Off", "Always", "While flying" }, new[] { "Aus", "Immer", "Beim Fliegen" }),
-                "The small inner globe is the deadzone.");
+            // The flight globe is always shown while flying (Raik, 2026-11-28: "the flight globe stays on, the option can go").
             FlightGlobeSize = Bind("Anzeige", "FlugkugelGroesse", 0.06f, "Radius of the flight globe relative to the visor height.", Between(0.02f, 0.2f));
             FlightGlobeX = Bind("Anzeige", "FlugkugelX", -0.159f, "Horizontal position of the flight globe on the visor, from -0.5 (left edge) to 0.5 (right edge).", Between(-0.5f, 0.5f));
             FlightGlobeY = Bind("Anzeige", "FlugkugelY", -0.38f, "Vertical position of the flight globe on the visor, from -0.5 (bottom edge) to 0.5 (top edge).", Between(-0.5f, 0.5f));
@@ -252,7 +251,8 @@ namespace ShipbreakerVR
             MockRuntime = Bind("Test", "MockRuntime", false,
                 "For development, with Testmodus: start VR with Unity's mock OpenXR runtime (BepInEx\\plugins\\ShipbreakerVR\\MockRuntime\\mock_runtime.dll) instead of the headset's, so VR runs without a headset. Needs a restart.");
             NewCutter = Bind("Bild", "NeuerCutter", true,
-                "Shows the cutter model from BepInEx\\ShipbreakerVR-Modelle (cutter.obj, cutter.png) instead of the game's, if those files are there.");
+                ("The new cutter: its grip leans forward as a pistol's and sits where your hand holds it, and both sides show the detail of the left one. Built from the game's own cutter as a shift loads. Off: the game's cutter.",
+                    "Der neue Cutter: Sein Griff ist nach vorne geneigt wie bei einer Pistole und liegt da, wo deine Hand ihn hält, und beide Seiten zeigen die Details der linken. Wird beim Laden einer Schicht aus dem Cutter des Spiels gebaut. Aus: der Cutter des Spiels."));
             MirrorCutter = Bind("Bild", "CutterSpiegeln", true,
                 "Copy the detailed left side of the cutter's model onto its plain right side, which the flat game never showed.");
             VrToolFit.Bind();
@@ -301,8 +301,8 @@ namespace ShipbreakerVR
                 (new[] { "Simple", "Standard", "Realistic" }, new[] { "Einfach", "Standard", "Realistisch" }));
             // Test (Raik, 2026-11-14): whether twisting the arms at a large part turns the body, and from how far.
             ClimbTurning = Bind("Steuerung", "Hangeln", VrClimb.Turning.Einfach,
-                ("How the body moves when both hands hold the same large part that moves. Simple: you move along it but never turn or swing round; you stay level as you are. Realistic: twisting your arms against each other turns you round the part as far as its weight lets you, past a dead zone (Climbing dead zone); and your body has inertia: your arms move it only with their force (Arm force), and taking hold it glides on a little (Catch force).",
-                    "Wie sich der Körper bewegt, wenn beide Hände dasselbe große Teil halten, das sich bewegen kann. Einfach: Du bewegst dich daran entlang, drehst und schwenkst dich aber nie; du bleibst in deiner Ebene. Realistisch: Verdrehst du die Arme gegeneinander, drehst du dich um das Teil, so weit sein Gewicht es zulässt, erst nach einer Totzone (Hangeln-Totzone); außerdem hat dein Körper Trägheit: Deine Arme bewegen ihn nur mit ihrer Kraft (Armkraft), und beim Zugreifen gleitet er kurz nach (Abfangkraft)."),
+                ("How the body moves when both hands hold the same large part that moves. Simple: you move along it but never turn or swing round; you stay level as you are. Realistic: twisting your arms against each other turns you round the part as far as its weight lets you, past a dead zone (Climbing turn dead zone); and your body has inertia: your arms move it only with their force (Arm force), and taking hold it glides on a little (Catch force).",
+                    "Wie sich der Körper bewegt, wenn beide Hände dasselbe große Teil halten, das sich bewegen kann. Einfach: Du bewegst dich daran entlang, drehst und schwenkst dich aber nie; du bleibst in deiner Ebene. Realistisch: Verdrehst du die Arme gegeneinander, drehst du dich um das Teil, so weit sein Gewicht es zulässt, erst nach einer Totzone (Dead Zone für Hangelrotation); außerdem hat dein Körper Trägheit: Deine Arme bewegen ihn nur mit ihrer Kraft (Armkraft), und beim Zugreifen gleitet er kurz nach (Abfangkraft)."),
                 (new[] { "Simple", "Realistic" }, new[] { "Einfach", "Realistisch" }));
             ClimbTurnDeadzone = Bind("Steuerung", "HangelnTotzone", 3f,
                 ("With realistic climbing: how far the hands have to be twisted against each other, crosswise, before the body starts to turn. Within it you hold on and move to and fro as before.",

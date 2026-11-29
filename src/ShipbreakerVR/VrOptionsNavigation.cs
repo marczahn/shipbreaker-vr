@@ -74,7 +74,8 @@ namespace ShipbreakerVR
             var firstOurs = rows.FindIndex(r => r.Ours);
             if (firstOurs < 0) return;
 
-            var ours = rows.Skip(firstOurs).Where(r => r.Ours && r.Selectable.IsInteractable()).Select(r => r.Selectable).ToList();
+            // Headings are passed over (VrOptions.IsHeading).
+            var ours = rows.Skip(firstOurs).Where(r => r.Ours && r.Selectable.IsInteractable() && !VrOptions.IsHeading(r.Entry)).Select(r => r.Selectable).ToList();
             var gameAbove = rows.Take(firstOurs).Where(r => r.Selectable.IsInteractable()).Select(r => r.Selectable).ToList();
             var last = gameAbove.Count > 0 ? gameAbove[gameAbove.Count - 1] : null;
 

@@ -8,6 +8,8 @@
 #   DEPLOY_DIR   output of the Unity helper project: plugin/, native/, subsys/, bundles/
 #   SUIT_DIR     the new body's files (Anzug-Koerper.suit, Anzug-Helm.suit, Anzug-Visier.suit, Anzug-Farbe.png,
 #                Anzug-Normal.png, Anzug-Maske.png); made for the mod, kept outside the repo for their size
+#   CUTTER_DIR   the new cutter's own paint (Cutter-Farbe.png, only the mod's own paint, clear where the game's
+#                texture shows); made locally with Cutter-Modell's paint_layer.py, kept outside the repo like the suit
 set -euo pipefail
 
 VERSION="${1:?version, e.g. 0.7.0}"
@@ -21,6 +23,8 @@ SUIT_FILES=(Anzug-Koerper.suit Anzug-Helm.suit Anzug-Visier.suit Anzug-Farbe.png
 for f in "${SUIT_FILES[@]}"; do
   [ -f "$SUIT_DIR/$f" ] || { echo "SUIT_DIR lacks $f" >&2; exit 1; }
 done
+CUTTER_DIR="${CUTTER_DIR:?path to the folder holding Cutter-Farbe.png}"
+[ -f "$CUTTER_DIR/Cutter-Farbe.png" ] || { echo "CUTTER_DIR lacks Cutter-Farbe.png" >&2; exit 1; }
 
 grep -q "Version = \"$VERSION\"" "$ROOT/src/ShipbreakerVR/Plugin.cs" \
   || { echo "Plugin.cs does not declare version $VERSION" >&2; exit 1; }
@@ -43,6 +47,7 @@ cp "$DEPLOY_DIR/bundles/xrmanager" "$DEPLOY_DIR/bundles/xrmanager.manifest" "$PL
 cp "$BUILD/ShipbreakerVR.dll" "$PLUGIN/"
 mkdir -p "$PLUGIN/Anzug"  # read by VrSuitLocal
 for f in "${SUIT_FILES[@]}"; do cp "$SUIT_DIR/$f" "$PLUGIN/Anzug/"; done
+mkdir -p "$PLUGIN/Cutter" && cp "$CUTTER_DIR/Cutter-Farbe.png" "$PLUGIN/Cutter/"  # read by VrCutterModel
 cp "$ROOT"/licenses/* "$PLUGIN/licenses/"
 cp "$ROOT/LICENSE" "$ROOT/DISCLAIMER.md" "$PLUGIN/licenses/"
 cp "$ROOT/docs/INSTALL.md" "$ROOT/THIRD-PARTY-NOTICES.md" "$ROOT/DISCLAIMER.md" "$STAGE/"

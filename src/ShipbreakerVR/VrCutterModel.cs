@@ -8,20 +8,20 @@ using UnityEngine;
 
 namespace ShipbreakerVR
 {
-    // Bild/NeuerCutter: a model of one's own for the cutter, from cutter.obj and cutter.png in BepInEx\ShipbreakerVR-Modelle,
-    // in the axes and size of SM_CuttingTool_02 (muzzle at +z). Without those files the game's model stays. The rail,
-    // the barrel and the beam stay where the game has them; the file's model is placed to meet them. The game's maps
-    // follow its own model's UVs: cutter-bc02.png, cutter-bc03.png, cutter-em.png and cutter-heat.png are those maps
-    // for the new UVs. Without them both base colors use cutter.png, and glow and heat go black.
+    // Bild/NeuerCutter: the new cutter (grip leaning forward as a pistol's, both sides with the left side's detail),
+    // built as a shift loads from the game's own SM_CuttingTool_02 (CutterBuild) with the mod's own parts; nothing of
+    // the game's is in the mod's files (Raik, 2026-11-28). The rail, the barrel and the beam stay where the game has
+    // them. The new UVs lie on a texture twice as wide as the game's: the game's layout left, the right side's own copy
+    // right. Each map is the game's own drawn twice side by side on the GPU, with the mod's own paint laid over the
+    // color maps (Cutter\Cutter-Farbe.png in the plugin's folder: the right side's fresh paint and markings, the tube's
+    // right half, grip, heel and bridge, and the game's unpainted spots, all in colors of its own, clear elsewhere; made
+    // locally with Cutter-Modell\Neue Version\Skripte\paint_layer.py) and the new parts kept dark in glow and heat.
+    // All of it while the shift loads (Preload).
     internal static class VrCutterModel
     {
         private const string MeshPrefix = "SM_CuttingTool_";
-        private const string ModelFile = "cutter.obj";
-        private const string TextureFile = "cutter.png";
-        private const string ColorFile = "cutter-bc02.png";
-        private const string WornFile = "cutter-bc03.png";
-        private const string GlowFile = "cutter-em.png";
-        private const string HeatFile = "cutter-heat.png";
+        private const string SourceMesh = "SM_CuttingTool_02";
+        private const string PaintFile = "Cutter-Farbe.png";
         private const string BenchCutter = "PRF_HAB_CuttingTool";
 
         // Of the material's shader graph (Shader Graphs/LynxBlendDamage 1), holding T_CuttingTool_BC_02, _BC_03, _EM_02 and _HeatMap.
@@ -34,29 +34,29 @@ namespace ShipbreakerVR
             new Dictionary<MeshFilter, (Mesh, Renderer, Material)>();
         private static readonly List<Material> materials = new List<Material>();
         private static Mesh mesh;
-        private static readonly List<Texture2D> textures = new List<Texture2D>();
-        private static Texture2D color;
-        private static Texture2D worn;
-        private static Texture2D glow;
-        private static Texture2D heat;
+        private static readonly List<Texture> textures = new List<Texture>();
+        private static Texture2D paint;
+        private static Texture2D ink;
+        private static bool paintRead;
         private static bool failed;
+        // The game's mesh is looked for at most once a second until it is loaded.
+        private static float nextLook;
         private static Renderer bench;
         private static GameObject benchModel;
 
-        private static string Folder => Path.Combine(Paths.BepInExRootPath, "ShipbreakerVR-Modelle");
+        private static string PaintPath => Path.Combine(Paths.PluginPath, "ShipbreakerVR", "Cutter", PaintFile);
 
         public static bool Wanted => VrSettings.NewCutter.Value && !failed;
 
-        // Loads the model and its maps once a shift loads, not as the cutter is first drawn: reading the OBJ and decoding
-        // the PNGs (two of them 4096x2048, with mipmaps) takes a few hundred ms in one frame, and the game stood still
-        // as the hand took the cutter (Raik 2026-11-28, 0,36 s in the take). Under the loading screen it is not seen.
-        // From VrCamera.Update while VR runs outside the Hab (the Hab's workbench loads it there).
+        // Builds the model once a shift loads, not as the cutter is first drawn, where the game stood still as the hand
+        // took the cutter (Raik 2026-11-28, 0,36 s in the take, then from reading files). Under the loading screen it is
+        // not seen. From VrCamera.Update while VR runs outside the Hab (the Hab's workbench builds it there).
         public static void Preload()
         {
             if (mesh != null || failed || !VrSettings.NewCutter.Value) return;
             var state = GameSession.CurrentGameState;
             if (state != GameSession.GameState.LoadingInProgress && state != GameSession.GameState.Gameplay) return;
-            Load();
+            Load(null);
         }
 
         public static void Apply(Transform point)
@@ -66,7 +66,7 @@ namespace ShipbreakerVR
                 var shown = filter.sharedMesh;
                 if (shown == null || replaced.ContainsKey(filter) || !shown.name.StartsWith(MeshPrefix)) continue;
                 var renderer = filter.GetComponent<Renderer>();
-                if (renderer == null || !Load()) return;
+                if (renderer == null || !Load(shown)) return;
                 replaced[filter] = (shown, renderer, renderer.sharedMaterial);
                 filter.sharedMesh = mesh;
                 renderer.sharedMaterial = Dressed(renderer.sharedMaterial);
@@ -88,7 +88,7 @@ namespace ShipbreakerVR
             var room = VrHab.Room;
             var cutter = room != null ? room.Find(BenchCutter) : null;
             var renderer = cutter != null ? cutter.GetComponent<MeshRenderer>() : null;
-            if (renderer == null || !Load()) return;
+            if (renderer == null || !Load(null)) return;
             var filter = renderer.GetComponent<MeshFilter>();
             benchModel = new GameObject("Cutter model");
             benchModel.layer = cutter.gameObject.layer;
@@ -115,65 +115,179 @@ namespace ShipbreakerVR
         private static Material Dressed(Material original)
         {
             var material = new Material(original);
+            var color = Composed(First(original, Colors), Kind.Color);
             foreach (var name in Colors) Set(material, name, color);
-            Set(material, Worn, worn);
+            Set(material, Worn, Composed(Map(original, Worn), Kind.Color));
+            var glow = Composed(First(original, Glows), Kind.Dark);
             foreach (var name in Glows) Set(material, name, glow);
-            Set(material, Heat, heat);
+            Set(material, Heat, Composed(Map(original, Heat), Kind.DarkLinear));
             if (material.HasProperty("_NormalMap")) material.SetTexture("_NormalMap", Texture2D.normalTexture);
             if (material.HasProperty("_MaskMap")) material.SetTexture("_MaskMap", Texture2D.linearGrayTexture);
             materials.Add(material);
             return material;
         }
 
-        private static void Set(Material material, string name, Texture2D map)
+        // The maps of the material the game's cutter mesh is shown with, made ready while the shift loads.
+        private static void Prepare(Mesh source)
         {
-            if (material.HasProperty(name)) material.SetTexture(name, map);
+            foreach (var filter in Resources.FindObjectsOfTypeAll<MeshFilter>())
+            {
+                if (filter.sharedMesh != source) continue;
+                var renderer = filter.GetComponent<Renderer>();
+                if (renderer == null || renderer.sharedMaterial == null) continue;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var material = renderer.sharedMaterial;
+                Composed(First(material, Colors), Kind.Color);
+                Composed(Map(material, Worn), Kind.Color);
+                Composed(First(material, Glows), Kind.Dark);
+                Composed(Map(material, Heat), Kind.DarkLinear);
+                Plugin.Log.LogInfo($"Cutter model: maps of '{material.name}' made in {clock.ElapsedMilliseconds} ms");
+                return;
+            }
         }
 
-        private static Texture2D Picture(string file, bool linear = false)
+        private static void Set(Material material, string name, Texture map)
         {
-            var path = Path.Combine(Folder, file);
-            if (!File.Exists(path)) return null;
-            var image = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
-            if (!image.LoadImage(File.ReadAllBytes(path))) throw new InvalidDataException($"cannot read {path}");
-            image.hideFlags = HideFlags.HideAndDontSave;
-            textures.Add(image);
-            return image;
+            if (map != null && material.HasProperty(name)) material.SetTexture(name, map);
         }
 
-        private static bool Load()
+        private static Texture Map(Material material, string name) => material.HasProperty(name) ? material.GetTexture(name) : null;
+
+        private static Texture First(Material material, string[] names)
+        {
+            foreach (var name in names)
+            {
+                var map = Map(material, name);
+                if (map != null) return map;
+            }
+            return null;
+        }
+
+        // Color maps get the own paint laid over; glow and heat are kept dark on the new parts.
+        private enum Kind { Color, Dark, DarkLinear }
+
+        // The game's map drawn twice side by side, for the new UVs (u 0..0.5 the game's layout, 0.5..1 the right side's
+        // copy), and the own paint or the dark places over it. The game's textures cannot be read from the CPU, so this
+        // is drawn on the GPU into a render texture with mipmaps; done once per map.
+        private static readonly Dictionary<(int, Kind), RenderTexture> composed = new Dictionary<(int, Kind), RenderTexture>();
+
+        private static Texture Composed(Texture source, Kind kind)
+        {
+            if (source == null) return null;
+            if (composed.TryGetValue((source.GetInstanceID(), kind), out var known) && known != null) return known;
+            var linear = kind == Kind.DarkLinear;
+            var target = new RenderTexture(source.width * 2, source.height, 0, RenderTextureFormat.ARGB32,
+                linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB)
+            {
+                name = $"{source.name} for the new cutter",
+                useMipMap = true,
+                autoGenerateMips = true,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = Math.Max(source.anisoLevel, 4),
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            target.Create();
+            var layer = kind == Kind.Color ? Paint() : null;
+            var before = RenderTexture.active;
+            RenderTexture.active = target;
+            GL.PushMatrix();
+            GL.LoadPixelMatrix(0, target.width, target.height, 0);
+            GL.Clear(true, true, Color.black);
+            Graphics.DrawTexture(new Rect(0, 0, source.width, source.height), source);
+            Graphics.DrawTexture(new Rect(source.width, 0, source.width, source.height), source);
+            if (layer != null) Graphics.DrawTexture(new Rect(0, 0, target.width, target.height), layer);
+            if (kind != Kind.Color)
+            {
+                // The new parts and the tube's repainted half lie where the game's maps hold something else.
+                float sx = target.width / CutterBuild.PaintWidth, sy = target.height / CutterBuild.PaintHeight;
+                foreach (var r in CutterBuild.OwnPlaces)
+                    Graphics.DrawTexture(new Rect((r.x - 8f) * sx, (r.y - 8f) * sy, (r.width + 16f) * sx, (r.height + 16f) * sy), Ink());
+            }
+            GL.PopMatrix();
+            RenderTexture.active = before;
+            composed[(source.GetInstanceID(), kind)] = target;
+            textures.Add(target);
+            Plugin.Log.LogInfo($"Cutter model: '{source.name}' {source.width}x{source.height} drawn twice side by side{(layer != null ? ", own paint over it" : kind == Kind.Color ? ", without own paint" : ", new parts dark")}");
+            return target;
+        }
+
+        // The own paint (see above), read once.
+        private static Texture2D Paint()
+        {
+            if (paintRead) return paint;
+            paintRead = true;
+            try
+            {
+                var path = PaintPath;
+                if (!File.Exists(path))
+                {
+                    Plugin.Log.LogWarning($"Cutter model: {path} is missing, the right side shows the left side's paint mirrored");
+                    return null;
+                }
+                var image = new Texture2D(2, 2, TextureFormat.RGBA32, true, false) { hideFlags = HideFlags.HideAndDontSave, name = "Cutter paint" };
+                if (!image.LoadImage(File.ReadAllBytes(path))) throw new InvalidDataException($"cannot read {path}");
+                textures.Add(image);
+                paint = image;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Cutter model: own paint not read: {e.Message}");
+            }
+            return paint;
+        }
+
+        private static Texture2D Ink()
+        {
+            if (ink != null) return ink;
+            ink = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
+            ink.SetPixel(0, 0, Color.black);
+            ink.Apply();
+            textures.Add(ink);
+            return ink;
+        }
+
+        // Builds the model from the game's mesh: the one being shown, or the loaded one of that name.
+        private static bool Load(Mesh source)
         {
             if (mesh != null) return true;
+            if (failed) return false;
+            if (source == null || source.name != SourceMesh || !source.isReadable)
+            {
+                if (Time.unscaledTime < nextLook) return false;
+                nextLook = Time.unscaledTime + 1f;
+                source = null;
+                foreach (var candidate in Resources.FindObjectsOfTypeAll<Mesh>())
+                    if (candidate.name == SourceMesh)
+                    {
+                        source = candidate;
+                        break;
+                    }
+                if (source == null) return false;
+            }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                var model = Path.Combine(Folder, ModelFile);
-                color = File.Exists(model) ? Picture(ColorFile) ?? Picture(TextureFile) : null;
-                if (color == null)
-                {
-                    failed = true;
-                    Plugin.Log.LogInfo($"Cutter model: nothing in {Folder}, the game's model stays");
-                    return false;
-                }
-                worn = Picture(WornFile) ?? color;
-                glow = Picture(GlowFile) ?? Texture2D.blackTexture;
-                heat = Picture(HeatFile, true) ?? Texture2D.blackTexture;
-                var data = ObjModel.Parse(File.ReadAllLines(model));
+                if (!source.isReadable) throw new InvalidOperationException($"'{source.name}' cannot be read");
+                var built = CutterBuild.Build(source.vertices, source.uv, source.triangles, source.normals);
                 mesh = new Mesh { name = "Cutter model", hideFlags = HideFlags.HideAndDontSave };
                 mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                mesh.SetVertices(data.Vertices);
-                mesh.SetNormals(data.Normals);
-                mesh.SetUVs(0, data.Uvs);
-                mesh.SetTriangles(data.Triangles, 0);
+                mesh.SetVertices(built.Vertices);
+                mesh.SetNormals(built.Normals);
+                mesh.SetUVs(0, built.Uvs);
+                mesh.SetTriangles(built.Triangles, 0);
                 mesh.RecalculateBounds();
                 mesh.RecalculateTangents();
-                Plugin.Log.LogInfo($"Cutter model: loaded in {clock.ElapsedMilliseconds} ms, game state {GameSession.CurrentGameState}");
+                Plugin.Log.LogInfo($"Cutter model: built from '{source.name}' ({source.vertexCount} vertices) in {clock.ElapsedMilliseconds} ms, "
+                    + $"{built.Vertices.Count} vertices, {built.Triangles.Count / 3} triangles, game state {GameSession.CurrentGameState}; {built.Parts}");
+                Prepare(source);
                 return true;
             }
             catch (Exception e)
             {
                 failed = true;
-                Plugin.Log.LogWarning($"Cutter model: {e.Message}");
+                mesh = null;
+                Plugin.Log.LogWarning($"Cutter model: not built, the game's model stays: {e}");
                 return false;
             }
         }
@@ -200,6 +314,9 @@ namespace ShipbreakerVR
             foreach (var image in textures)
                 if (image != null) UnityEngine.Object.Destroy(image);
             textures.Clear();
+            composed.Clear();
+            paint = ink = null;
+            paintRead = false;
             mesh = null;
         }
     }

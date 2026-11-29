@@ -93,9 +93,9 @@ describes how it works right now, so look there if something here does not match
 
 The settings that change the controls the most:
 
-- **Controller flying:** fly with the motion controllers (VTOL, the default) or switch it off and fly with mouse and
+- **Thrust control type:** fly with the motion controllers (VTOL, the default) or switch it off and fly with mouse and
   keyboard or a gamepad, as in the flat game.
-- **Thrust mode:** what happens when you stop giving thrust. *Simple*: you slow down to a stop by yourself.
+- **Thrust complexity:** what happens when you stop giving thrust. *Simple*: you slow down to a stop by yourself.
   *Standard*: the game's own automatic brake slows you down after a few seconds. *Realistic*: no automatic brake, you
   keep your speed until you brake or thrust the other way.
 - **Turning** and **Turn around:** smooth turning or turning in steps, around your head or your body.
@@ -103,7 +103,7 @@ The settings that change the controls the most:
   work closer to the flat game.
 - **Walk in the station:** walk freely between shifts instead of hopping between the station's spots.
 
-### Flying (with Controller flying on)
+### Flying (with a Thrust control type other than Off)
 
 ![Flying controls](docs/images/flying.svg)
 
@@ -116,14 +116,14 @@ instead, and flying pauses until you let go. With a demo charge or the detonator
 | Roll | Keep the left trigger held and tilt the controller sideways. |
 | Turn left or right | Push the right stick left or right, smoothly or in steps (setting **Turning**). |
 | Look up or down | Push the right stick up or down. |
-| Slow down | Depends on **Thrust mode**: in *Simple* you stop by yourself when you let go of the trigger, in *Standard* the game's automatic brake slows you after a few seconds, in *Realistic* nothing slows you. With a free left hand you can also use the game's brake with a button on the left controller; the picture above and the explanation of **Controller flying** in the VR options name it. |
+| Slow down | Depends on **Thrust complexity**: in *Simple* you stop by yourself when you let go of the trigger, in *Standard* the game's automatic brake slows you after a few seconds, in *Realistic* nothing slows you. With a free left hand you can also use the game's brake with a button on the left controller; the picture above and the explanation of **Thrust control type** in the VR options name it. |
 | Open the pause menu | Press the right stick (also in the station). |
 | Put the view back in front of me | Hold the left stick in for 1.2 seconds (or press F4 on the keyboard). |
 | Get upright again | Press the left stick briefly while flying. You turn back to level, keeping your heading. |
 | Find the point where thrust starts | Watch the small **flight globe** in the visor while you hold the trigger: its center is where you pressed it, its surface is full thrust. |
 | Fly while the grapple holds something big | Fly and brake as usual. If you fly farther away than the grapple reaches, the rope snaps. |
 
-With **Controller flying** off, you fly with mouse and keyboard or a gamepad as in the flat game; the hands, tools and
+With **Thrust control type** set to *Off*, you fly with mouse and keyboard or a gamepad as in the flat game; the hands, tools and
 menus still work with the controllers.
 
 ### Your hands
@@ -147,7 +147,7 @@ menus still work with the controllers.
 | Take an AI node or the radio home | Hold an AI node on a ghost ship with the grapple for about four seconds until it comes loose (it does not come off by hand); a radio floats inside a ship now and then. Put it in your backpack like a thing to collect. With **Stow over the shoulder** off, press A (right hand) or X (left hand) while you hold it. It is yours once the shift is over and you are back in the station, where it gets its place; leave the shift for the main menu and it is back in the ship. Each save has its own collection. |
 | Strip a device for a spare part | The devices you strip for the truck's parts (computer terminal, data bank, comms array and the like) are stripped by hand. Hold the device with one hand, then either hold on to the ship with the other and pull the device hand away, or close the other hand right beside the first (within about 20 cm) and pull the two apart; keep pulling for a second or two. Or make a fist (grip held, nothing in the hand) and hit the device three times. |
 | Push heavy parts | Switch on **Extended physics** in the VR options. Hold on to something fixed with one hand and move a heavy part with the other, or hold two heavy parts and push them apart. The heavier a part, the slower it gets going. |
-| Turn myself on a big part | Set **Climbing** to *Realistic*, hold the same big part with both hands and twist your arms against each other: past the **Climbing dead zone** you turn round the part, the more the heavier it is. With *Simple* you never turn. With *Realistic* your body also has inertia: your arms speed it up only with their force (**Arm force**, 500 N each). Taking hold, the hand stops at once; hold it still and the body glides on a little before it stops (**Catch force**, 900 N), or move it back with your body, hand over hand, to keep your speed and push on. |
+| Turn myself on a big part | Set **Climbing** to *Realistic*, hold the same big part with both hands and twist your arms against each other: past the **Climbing turn dead zone** you turn round the part, the more the heavier it is. With *Simple* you never turn. With *Realistic* your body also has inertia: your arms speed it up only with their force (**Arm force**, 500 N each). Taking hold, the hand stops at once; hold it still and the body glides on a little before it stops (**Catch force**, 900 N), or move it back with your body, hand over hand, to keep your speed and push on. |
 | Put out a fire on my suit | Shake each hand hard back and forth, about seven quick strokes, until its flames go out. Left alone, the fire keeps burning. |
 | Work an airlock console or a switch | Look at it and press A or X. The grip only holds on, also there: your hand lies on it as on a wall, and closes as a fist only round a lever's grip. |
 | End the shift or use the kiosk | Look at the exit door or the kiosk on the MasterJack and press A or X, with its prompt, as in the flat game. |
@@ -249,9 +249,9 @@ The ones you are most likely to need:
   smoother on most processors. Switch it off (or press F11) if fast movements flicker too much for you.
 - **Station resolution:** the same for the station between shifts, which is harder on the graphics card.
 - **Turning:** smooth turning, or turning in steps of 30, 45 or 90 degrees, which is easier on the stomach.
-- **Thrust mode:** *Simple*, *Standard* or *Realistic*, see [Playing](#playing). *Simple* is the easiest to start
+- **Thrust complexity:** *Simple*, *Standard* or *Realistic*, see [Playing](#playing). *Simple* is the easiest to start
   with if you get lost in free flight.
-- **Climbing** and **Climbing dead zone:** with both hands on the same big part, *Simple* keeps you level, *Realistic*
+- **Climbing** and **Climbing turn dead zone:** with both hands on the same big part, *Simple* keeps you level, *Realistic*
   turns you round the part when you twist your arms past the dead zone (3 cm by default). *Realistic* also gives your
   body inertia, see **Arm force** and **Catch force**.
 - **Glove brake:** how hard a hand gliding along a hull brakes you when you take hold faster than 2 m/s (215 N).
@@ -263,11 +263,9 @@ The ones you are most likely to need:
 - **Hand tilt:** tips the hands and tools forward or back against the controllers, if aiming feels bent.
 - **Helmet:** the helmet frame follows your head, is hidden, or stays as in the game.
 - **Visor size**, **Visor distance** and **Visor height:** where and how large the display in your visor appears.
-- **Controller flying:** switch it off if you fly with mouse and keyboard or a gamepad.
+- **Thrust control type:** set it to *Off* if you fly with mouse and keyboard or a gamepad.
 - **Thrust deadzone** and **Full thrust at:** how far you move the left controller before thrust starts and for full
   thrust. Raise the deadzone if you drift without meaning to.
-- **Flight globe:** the small globe in the visor that shows your left hand while flying; always, only while flying,
-  or off.
 - **Aim with the hand:** switch it off to aim your tools at the center of your view again, as in the flat game.
 - **Two tools at once:** switch it off if you want a tool from one hand to replace the one in the other hand.
 - **Hold on and climb:** switch it off if the grip of an empty hand should do nothing.
@@ -279,13 +277,16 @@ The ones you are most likely to need:
 - **Demo charge placing:** *Automatic*: the trigger places a charge where you point, with the game's preview, or throws
   it. *Manual*: you bring the charge to the surface by hand and let go (see [Demo charges](#demo-charges)).
 - **Handedness:** *Right* or *Left*. *Left* mirrors the places of the tools and the backpack on your body.
+- **Stabilization:** for those who lose their bearings quickly. You always stay level with the horizon, head up and
+  feet down: nothing rolls or tips you, the right stick only turns you left and right, and you look up and down with
+  your head. Off by default.
 - **Upright body:** your suit's body stays upright and faces your hands while you look around, and leans with you, so
   your hands reach the controllers the same way wherever you look. Switch it off to let the body turn with every look,
   as before.
 - **Walk in the station:** walk freely between shifts instead of hopping between spots (see
   [Free walking in the station](#free-walking-in-the-station)).
 - **Performance display:** shows the frame rate in the visor, to see what a setting changes.
-- **Fit tools in the hand:** if the cutter, the grapple or the detonator does not sit right in your hand, switch this
+- **Adjust tool grip:** if the cutter, the grapple or the detonator does not sit right in your hand, switch this
   on, grab the tool with your other hand and move it into place. Letting go stores it. A demo charge placed by hand
   (*Manual*) is passed from hand to hand until it lies right; when the other hand lets go, that hold is stored and
   charges come into your hand like that. Switch it off again when you are done.
@@ -313,7 +314,7 @@ Hold the **left stick** in for 1.2 seconds, press **F4**, or choose **Center vie
 you again.
 
 ### I keep drifting or cannot stop
-Set **Thrust mode** to *Simple* in the VR options: you then slow down to a stop by yourself when you let go of thrust.
+Set **Thrust complexity** to *Simple* in the VR options: you then slow down to a stop by yourself when you let go of thrust.
 If you drift without touching anything, raise **Thrust deadzone**.
 
 ### The game starts, but not in the headset
@@ -333,7 +334,7 @@ The mod does not touch your save games. It is still a test version, though, so a
 Yes, press F3 in the game.
 
 **Can I play with mouse and keyboard or a gamepad?**
-Yes. They keep working while you look around with the headset. Switch off **Controller flying** in the VR options if
+Yes. They keep working while you look around with the headset. Set **Thrust control type** to *Off* in the VR options if
 you don't fly with the motion controllers.
 
 **Is this the same as the ShipbreakerVr mod by Raicuparta?**
