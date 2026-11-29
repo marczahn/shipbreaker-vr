@@ -19,7 +19,21 @@ namespace ShipbreakerVR
     // forces and its deadly triggers stay as they are; with the setting off or VR not running, nothing is added.
     internal static class VrShaftPull
     {
-        static VrShaftPull() => VrSession.OnUnload("shaft pull", Forget);
+        // The game's field is looked up here, guarded: should an update of the game rename it, the pull of the mod is
+        // off with one line in the log, and the patch on the game's own pull keeps doing nothing but passing on.
+        static VrShaftPull()
+        {
+            VrSession.OnUnload("shaft pull", Forget);
+            try
+            {
+                Layers = AccessTools.FieldRefAccess<ForceVolume, LayerMask>("m_AffectedLayers");
+            }
+            catch (System.Exception e)
+            {
+                broken = true;
+                Plugin.Log.LogWarning($"Shaft pull: off, the game's pull boxes are not as expected: {e.Message}");
+            }
+        }
 
         private const float Axial = 2.5f;
         private const float MaxAxial = 0.8f;
@@ -38,10 +52,11 @@ namespace ShipbreakerVR
         // The game's m_AffectedMassRange on all of these boxes.
         private const float MaxMass = 17500f;
 
-        private static readonly AccessTools.FieldRef<ForceVolume, float> Strength =
-            AccessTools.FieldRefAccess<ForceVolume, float>("m_Strength");
-        private static readonly AccessTools.FieldRef<ForceVolume, LayerMask> Layers =
-            AccessTools.FieldRefAccess<ForceVolume, LayerMask>("m_AffectedLayers");
+        private static readonly AccessTools.FieldRef<ForceVolume, LayerMask> Layers;
+        private static readonly bool broken;
+        private static bool noneLogged;
+        private static readonly List<string> Gone = new List<string>();
+        private static readonly float[] Walls = new float[8];
 
         private sealed class Machine
         {
@@ -74,13 +89,14 @@ namespace ShipbreakerVR
         // From the patch on ForceVolume.FixedUpdate, which runs only while the volume is active and enabled.
         public static void Saw(ForceVolume volume)
         {
+            if (broken) return;
             if (Seen.Add(volume)) dirty = true;
         }
 
         // From VrFrame, each physics step.
         public static void FixedUpdate()
         {
-            if (!VrXr.IsRunning || !VrSettings.ShaftPull.Value) return;
+            if (broken || !VrXr.IsRunning || !VrSettings.ShaftPull.Value) return;
             if (dirty) Sort();
             if (Machines.Count == 0) return;
             if (playerLayer == -2) playerLayer = LayerMask.NameToLayer("Gameplay_Player");
@@ -123,6 +139,17 @@ namespace ShipbreakerVR
                 machine.Measured = false;
             }
             Seen.RemoveWhere(v => v == null);
+            // Machines of a bay that is gone (an earlier shift).
+            Gone.Clear();
+            foreach (var pair in Machines)
+                if (pair.Value.Gentle == null && pair.Value.Moderate == null) Gone.Add(pair.Key);
+            foreach (var key in Gone) Machines.Remove(key);
+            // The game's boxes are found by their names: said once should none of the volumes seen be one of them.
+            if (Machines.Count == 0 && Seen.Count > 0 && !noneLogged)
+            {
+                noneLogged = true;
+                Plugin.Log.LogInfo($"Shaft pull: none of the {Seen.Count} force volume(s) seen so far is a machine's pull box (Flow_Right_<strength>_<machine>), nothing is added");
+            }
         }
 
         // The shaft's axis from the game's boxes, then its width slice by slice.
@@ -157,20 +184,28 @@ namespace ShipbreakerVR
                     var dir = machine.Across * Mathf.Cos(angle) + machine.Up * Mathf.Sin(angle);
                     var d = Wall(centre, dir);
                     if (d >= Reach) continue;
-                    hit++;
+                    Walls[hit++] = d;
                     widest = Mathf.Max(widest, d);
                 }
                 if (s > inGame && hit < Enclosed) break;
-                var radius = Mathf.Clamp(hit > 0 ? widest : halfGame, halfGame, MaxRadius);
+                // The slice is as wide as the sixth nearest wall, which in a square shaft is its corners. Not the
+                // farthest: at the mouth a ray or two pass the shaft's rim and meet a wall of the bay 20 to 30 m away,
+                // and parts floating beside the mouth were drawn in from there (code review, 2026-11-29).
+                var radius = halfGame;
+                if (hit >= Enclosed)
+                {
+                    System.Array.Sort(Walls, 0, hit);
+                    radius = Mathf.Clamp(Walls[Enclosed - 1], halfGame, MaxRadius);
+                }
                 slices.Add(radius);
-                walls.Add($"{s:0}m:{hit}/8,{widest:0.0}");
+                walls.Add($"{s:0}m:{hit}/8,{radius:0.0},{widest:0.0}");
             }
             machine.Radius = slices.ToArray();
             machine.Length = slices.Count * Slice;
             machine.MaxR = 0f;
             foreach (var r in slices) machine.MaxR = Mathf.Max(machine.MaxR, r);
             Plugin.Log.LogInfo($"Shaft pull: {machine.Name}: game's boxes {inGame:0.0} m deep, {halfGame * 2f:0.0} m across; shaft {machine.Length:0} m from the end, "
-                + $"up to {machine.MaxR:0.0} m from the axis; slices (depth: rays on a wall, farthest wall) {string.Join(" ", walls)}");
+                + $"up to {machine.MaxR:0.0} m from the axis; slices (depth: rays on a wall, width taken, farthest wall){string.Join(" ", walls)}");
         }
 
         // How far the nearest fixed thing is from the shaft's axis that way; loose parts in the shaft do not count.
@@ -202,6 +237,8 @@ namespace ShipbreakerVR
                 var body = Found[i].attachedRigidbody;
                 if (body == null || body.isKinematic || body.mass > MaxMass || !Unique.Add(body)) continue;
                 if (body.gameObject.layer == playerLayer || (player != null && body.transform.root == player)) continue;
+                // Nor the player's own tools afloat on their lines, which would draw the player in by the line.
+                if (VrLooseTools.Owns(body)) continue;
                 machine.Bodies.Add(body);
             }
         }

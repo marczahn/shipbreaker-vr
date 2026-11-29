@@ -26,7 +26,13 @@ namespace ShipbreakerVR
             // Per vertex: whether it belongs to the mod's own parts (grip, heel, bridge).
             public readonly List<bool> Own = new List<bool>();
             public string Parts;
+            // What is wrong with the game's mesh for this build (a part not known, or one of those the build works on
+            // missing), or null. The game's cutter may change with an update: the caller keeps the game's model then.
+            public string Unknown;
         }
+
+        // The game's parts the build takes away, cuts or leaves whole on purpose.
+        private static readonly string[] Needed = { "strut", "handle", "tube" };
 
         private const float SharpAngle = 38f;
 
@@ -207,6 +213,11 @@ namespace ShipbreakerVR
             Outward(w, 5, MiddleOf(Bridge));
 
             var result = Output(w);
+            var lacking = new List<string>();
+            foreach (var needed in Needed)
+                if (!parts.Contains(needed)) lacking.Add(needed);
+            if (parts.Contains("other")) result.Unknown = "a part that is not known";
+            if (lacking.Count > 0) result.Unknown = (result.Unknown != null ? result.Unknown + ", " : "") + $"no {string.Join(", no ", lacking)}";
             result.Parts = $"parts {string.Join(", ", parts)}; tube axis z {tubeAxis:0.0000}; {w.Faces.Count} faces";
             return result;
         }

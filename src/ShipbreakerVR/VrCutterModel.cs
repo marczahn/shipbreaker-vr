@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using BBI.Unity.Game;
 using BepInEx;
@@ -33,6 +32,10 @@ namespace ShipbreakerVR
         private static readonly Dictionary<MeshFilter, (Mesh Mesh, Renderer Renderer, Material Material)> replaced =
             new Dictionary<MeshFilter, (Mesh, Renderer, Material)>();
         private static readonly List<Material> materials = new List<Material>();
+        // The dressed copy of each of the game's materials, made once: a new shift's cutter gets the same one.
+        private static readonly Dictionary<Material, Material> dressed = new Dictionary<Material, Material>();
+        private static readonly List<MeshFilter> goneFilters = new List<MeshFilter>();
+        private static readonly List<Material> goneMaterials = new List<Material>();
         private static Mesh mesh;
         private static readonly List<Texture> textures = new List<Texture>();
         private static Texture2D paint;
@@ -41,6 +44,12 @@ namespace ShipbreakerVR
         private static bool failed;
         // The game's mesh is looked for at most once a second until it is loaded.
         private static float nextLook;
+        // After this many looks in one game state without finding it, it is looked for only every SlowLook seconds:
+        // each look goes through every loaded mesh.
+        private const int QuickLooks = 20;
+        private const float SlowLook = 10f;
+        private static int looks;
+        private static GameSession.GameState lookedIn;
         private static Renderer bench;
         private static GameObject benchModel;
 
@@ -67,6 +76,7 @@ namespace ShipbreakerVR
                 if (shown == null || replaced.ContainsKey(filter) || !shown.name.StartsWith(MeshPrefix)) continue;
                 var renderer = filter.GetComponent<Renderer>();
                 if (renderer == null || !Load(shown)) return;
+                Forget();
                 replaced[filter] = (shown, renderer, renderer.sharedMaterial);
                 filter.sharedMesh = mesh;
                 renderer.sharedMaterial = Dressed(renderer.sharedMaterial);
@@ -82,7 +92,7 @@ namespace ShipbreakerVR
             if (shown == (benchModel != null)) return;
             if (!shown)
             {
-                ClearBench();
+                Restore();
                 return;
             }
             var room = VrHab.Room;
@@ -112,8 +122,29 @@ namespace ShipbreakerVR
             benchModel = null;
         }
 
+        // What went with an earlier shift or the Hab is let go of: filters no longer there, and the dressed copies of
+        // materials no longer there.
+        private static void Forget()
+        {
+            goneFilters.Clear();
+            foreach (var filter in replaced.Keys)
+                if (filter == null) goneFilters.Add(filter);
+            foreach (var filter in goneFilters) replaced.Remove(filter);
+            goneMaterials.Clear();
+            foreach (var original in dressed.Keys)
+                if (original == null) goneMaterials.Add(original);
+            foreach (var original in goneMaterials)
+            {
+                var copy = dressed[original];
+                dressed.Remove(original);
+                materials.Remove(copy);
+                if (copy != null) UnityEngine.Object.Destroy(copy);
+            }
+        }
+
         private static Material Dressed(Material original)
         {
+            if (dressed.TryGetValue(original, out var known) && known != null) return known;
             var material = new Material(original);
             var color = Composed(First(original, Colors), Kind.Color);
             foreach (var name in Colors) Set(material, name, color);
@@ -124,6 +155,8 @@ namespace ShipbreakerVR
             if (material.HasProperty("_NormalMap")) material.SetTexture("_NormalMap", Texture2D.normalTexture);
             if (material.HasProperty("_MaskMap")) material.SetTexture("_MaskMap", Texture2D.linearGrayTexture);
             materials.Add(material);
+            dressed[original] = material;
+            DropPaint();
             return material;
         }
 
@@ -135,15 +168,20 @@ namespace ShipbreakerVR
                 if (filter.sharedMesh != source) continue;
                 var renderer = filter.GetComponent<Renderer>();
                 if (renderer == null || renderer.sharedMaterial == null) continue;
-                var clock = System.Diagnostics.Stopwatch.StartNew();
                 var material = renderer.sharedMaterial;
+                // Not a filter shown with a material without the cutter's maps (one had Unity's default material, so
+                // nothing was made ready and the first grab stalled, 2026-11-29).
+                if (First(material, Colors) == null) continue;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 Composed(First(material, Colors), Kind.Color);
                 Composed(Map(material, Worn), Kind.Color);
                 Composed(First(material, Glows), Kind.Dark);
                 Composed(Map(material, Heat), Kind.DarkLinear);
+                DropPaint();
                 Plugin.Log.LogInfo($"Cutter model: maps of '{material.name}' made in {clock.ElapsedMilliseconds} ms");
                 return;
             }
+            Plugin.Log.LogInfo("Cutter model: no material with the cutter's maps loaded yet, they are made as the cutter is first shown");
         }
 
         private static void Set(Material material, string name, Texture map)
@@ -226,7 +264,8 @@ namespace ShipbreakerVR
                     return null;
                 }
                 var image = new Texture2D(2, 2, TextureFormat.RGBA32, true, false) { hideFlags = HideFlags.HideAndDontSave, name = "Cutter paint" };
-                if (!image.LoadImage(File.ReadAllBytes(path))) throw new InvalidDataException($"cannot read {path}");
+                // No copy kept in main memory: it is only drawn from.
+                if (!image.LoadImage(File.ReadAllBytes(path), true)) throw new InvalidDataException($"cannot read {path}");
                 textures.Add(image);
                 paint = image;
             }
@@ -235,6 +274,30 @@ namespace ShipbreakerVR
                 Plugin.Log.LogWarning($"Cutter model: own paint not read: {e.Message}");
             }
             return paint;
+        }
+
+        // The own paint is only needed while maps are drawn (4096x2048 with mipmaps, about 45 MB of video memory): let
+        // go of afterwards, and read again should a map ever have to be drawn anew.
+        private static void DropPaint()
+        {
+            if (paint == null) return;
+            textures.Remove(paint);
+            UnityEngine.Object.Destroy(paint);
+            paint = null;
+            paintRead = false;
+        }
+
+        // The maps drawn for the new cutter, about 45 MB of video memory each (four of them): let go of with the
+        // setting off, drawn again when it is switched on.
+        private static void FreeMaps()
+        {
+            if (textures.Count == 0 && composed.Count == 0) return;
+            foreach (var image in textures)
+                if (image != null) UnityEngine.Object.Destroy(image);
+            textures.Clear();
+            composed.Clear();
+            paint = ink = null;
+            paintRead = false;
         }
 
         private static Texture2D Ink()
@@ -255,7 +318,16 @@ namespace ShipbreakerVR
             if (source == null || source.name != SourceMesh || !source.isReadable)
             {
                 if (Time.unscaledTime < nextLook) return false;
-                nextLook = Time.unscaledTime + 1f;
+                var state = GameSession.CurrentGameState;
+                if (state != lookedIn)
+                {
+                    lookedIn = state;
+                    looks = 0;
+                }
+                looks++;
+                if (looks == QuickLooks + 1)
+                    Plugin.Log.LogWarning($"Cutter model: '{SourceMesh}' not loaded after {QuickLooks} looks in {state}, looking only every {SlowLook:0} s now; the game's model stays until then");
+                nextLook = Time.unscaledTime + (looks > QuickLooks ? SlowLook : 1f);
                 source = null;
                 foreach (var candidate in Resources.FindObjectsOfTypeAll<Mesh>())
                     if (candidate.name == SourceMesh)
@@ -270,6 +342,7 @@ namespace ShipbreakerVR
             {
                 if (!source.isReadable) throw new InvalidOperationException($"'{source.name}' cannot be read");
                 var built = CutterBuild.Build(source.vertices, source.uv, source.triangles, source.normals);
+                if (built.Unknown != null) throw new InvalidOperationException($"the game's cutter is not the one this was made for: {built.Unknown} ({built.Parts})");
                 mesh = new Mesh { name = "Cutter model", hideFlags = HideFlags.HideAndDontSave };
                 mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 mesh.SetVertices(built.Vertices);
@@ -305,70 +378,16 @@ namespace ShipbreakerVR
             foreach (var material in materials)
                 if (material != null) UnityEngine.Object.Destroy(material);
             materials.Clear();
+            dressed.Clear();
+            if (!VrSettings.NewCutter.Value) FreeMaps();
         }
 
         public static void Release()
         {
             Restore();
             if (mesh != null) UnityEngine.Object.Destroy(mesh);
-            foreach (var image in textures)
-                if (image != null) UnityEngine.Object.Destroy(image);
-            textures.Clear();
-            composed.Clear();
-            paint = ink = null;
-            paintRead = false;
+            FreeMaps();
             mesh = null;
         }
-    }
-
-    // A triangulated OBJ file with UVs and normals, turned into Unity's left-handed axes as the game's own export does.
-    internal sealed class ObjModel
-    {
-        public readonly List<Vector3> Vertices = new List<Vector3>();
-        public readonly List<Vector3> Normals = new List<Vector3>();
-        public readonly List<Vector2> Uvs = new List<Vector2>();
-        public readonly List<int> Triangles = new List<int>();
-
-        public static ObjModel Parse(IEnumerable<string> lines)
-        {
-            var positions = new List<Vector3>();
-            var normals = new List<Vector3>();
-            var uvs = new List<Vector2>();
-            var model = new ObjModel();
-            var seen = new Dictionary<string, int>();
-            foreach (var line in lines)
-            {
-                var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length == 0) continue;
-                switch (parts[0])
-                {
-                    case "v": positions.Add(new Vector3(-Number(parts[1]), Number(parts[2]), Number(parts[3]))); break;
-                    case "vn": normals.Add(new Vector3(-Number(parts[1]), Number(parts[2]), Number(parts[3]))); break;
-                    case "vt": uvs.Add(new Vector2(Number(parts[1]), Number(parts[2]))); break;
-                    case "f":
-                        if (parts.Length != 4) throw new InvalidDataException("the model has faces that are not triangles");
-                        // Mirroring x turned the faces around.
-                        foreach (var corner in new[] { parts[1], parts[3], parts[2] })
-                            model.Triangles.Add(model.Corner(corner, seen, positions, uvs, normals));
-                        break;
-                }
-            }
-            return model;
-        }
-
-        private int Corner(string corner, Dictionary<string, int> seen, List<Vector3> positions, List<Vector2> uvs, List<Vector3> normals)
-        {
-            if (seen.TryGetValue(corner, out var index)) return index;
-            var parts = corner.Split('/');
-            if (parts.Length != 3) throw new InvalidDataException("the model needs UVs and normals");
-            index = Vertices.Count;
-            Vertices.Add(positions[int.Parse(parts[0]) - 1]);
-            Uvs.Add(uvs[int.Parse(parts[1]) - 1]);
-            Normals.Add(normals[int.Parse(parts[2]) - 1]);
-            seen[corner] = index;
-            return index;
-        }
-
-        private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
     }
 }
