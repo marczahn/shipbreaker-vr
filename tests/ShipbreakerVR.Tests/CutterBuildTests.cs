@@ -27,6 +27,7 @@ namespace ShipbreakerVR.Tests
             var wanted = ObjModel.Parse(File.ReadAllLines(Path.Combine(folder, "Neue Version", "cutter.obj")));
             var built = CutterBuild.Build(game.Vertices, game.Uvs, game.Triangles, game.Normals);
             output.WriteLine(built.Parts);
+            Assert.Null(built.Unknown);
             Assert.Equal(wanted.Triangles.Count, built.Triangles.Count);
 
             var grid = new Dictionary<(int, int, int), List<int>>();
@@ -73,6 +74,16 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
+        public void AnObjFileTurnsIntoUnityAxes()
+        {
+            var model = ObjModel.Parse(new[] { "v 1 0 0", "v 0 1 0", "v 0 0 1", "vt 0.5 0.25", "vn 1 0 0", "f 1/1/1 2/1/1 3/1/1" });
+            Assert.Equal(-1f, model.Vertices[0].x, 3);
+            Assert.Equal(0.25f, model.Uvs[0].y, 3);
+            Assert.Equal(new[] { 0, 1, 2 }, model.Triangles);
+            Assert.Equal(1f, model.Vertices[1].z, 3);
+        }
+
+        [Fact]
         public void ATriangleCutInTheMiddleIsMirrored()
         {
             // A triangle across the middle (Unity's x = 0), part of no known piece: its left half (x < 0, the game's
@@ -83,6 +94,9 @@ namespace ShipbreakerVR.Tests
                 new[] { 0, 2, 1 },
                 new[] { Vector3.back, Vector3.back, Vector3.back });
             Assert.Contains("other", built.Parts);
+            // Not the game's cutter: said so, and the mod keeps the game's model then.
+            Assert.Contains("not known", built.Unknown);
+            Assert.Contains("no strut", built.Unknown);
             var maxX = float.MinValue;
             for (var i = 0; i < built.Vertices.Count; i++)
             {
