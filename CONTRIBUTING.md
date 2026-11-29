@@ -15,7 +15,8 @@ OpenXR at runtime. Tested with Meta Quest via Virtual Desktop (VDXR runtime). Fo
   it does.
 - `unity/ShipbreakerVRUnity/` – helper project (Unity 2020.3.35f1). Builds the `xrmanager` AssetBundle with the
   XR/OpenXR settings and collects the OpenXR DLLs (menu *ShipbreakerVR → Build for the game*).
-  The XR settings are derived from [ShipbreakerVR by Raicuparta](licenses/ShipbreakerVr-Raicuparta-MIT.txt) (MIT).
+  The project holds only the build script: the XR settings, the scene and the project settings are created by the
+  build script through Unity's XR Plug-in Management and OpenXR APIs each time it runs.
 - `tools/build-release.sh` – builds the release ZIP
 - `tools/control-images.py` – draws the control overviews in `docs/images`; run it after changing a control
 
