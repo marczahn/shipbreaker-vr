@@ -336,5 +336,58 @@ namespace ShipbreakerVR.Tests
             Assert.InRange(way.z, 0.999f, 1.001f);
             Assert.InRange(line.Way(5f).z, 0.999f, 1.001f);
         }
+        // The line in the hand while the body thrusts (Raik, 2026-11-29: a loop came out of it): stepped twice a frame,
+        // as VrLooseTools.Place runs, and carried by the way the body moved since the step before, it lies as it does
+        // at rest. Physics at 50 Hz with the body interpolated, frames at 80 Hz, 10 m/s² for 2 s.
+        [Theory]
+        [InlineData(0f)]
+        [InlineData(10f)]
+        public void LineInTheHandKeepsItsShapeUnderThrust(float accel)
+        {
+            Assert.InRange(Bulge(accel) - Bulge(0f), -0.005f, 0.005f);
+        }
+
+        // How far the line lies off the straight way from the hip to the hand at the end of the run.
+        private static float Bulge(float accel)
+        {
+            const float fixedDt = 0.02f, frameDt = 1f / 80f;
+            var hipOff = new Vector3(0.15f, -0.45f, 0.05f);
+            var endOff = new Vector3(0.3f, -0.1f, 0.45f);
+            Vector3 before = Vector3.zero, body = Vector3.zero, speed = Vector3.zero, shownBefore = Vector3.zero, carriedBefore = Vector3.zero;
+            float fixedTime = 0f, t = 0f;
+            var line = new ToolLine(48);
+            var paid = (endOff - hipOff).magnitude * 1.15f + 0.1f;
+            line.Lay(hipOff, endOff, Vector3.down * 0.02f);
+            var keep = Mathf.Exp(-7f * frameDt);
+            var bend = 1f - Mathf.Exp(-9f * frameDt);
+            for (var frame = 0; frame < 80 * 4; frame++)
+            {
+                t += frameDt;
+                while (fixedTime + fixedDt <= t)
+                {
+                    before = body;
+                    if (t > 1f && t < 3f) speed += Vector3.forward * (accel * fixedDt);
+                    body += speed * fixedDt;
+                    fixedTime += fixedDt;
+                }
+                var shown = Vector3.Lerp(before, body, (t - fixedTime) / fixedDt);
+                for (var pass = 0; pass < 2; pass++)
+                {
+                    var moved = shown - shownBefore - Vector3.up * (0.05f * frameDt);
+                    shownBefore = shown;
+                    line.Step(shown + hipOff, shown + endOff, paid, carriedBefore, moved, keep, bend, 14);
+                    carriedBefore = moved;
+                }
+            }
+            var hip = line.At[0];
+            var axis = (line.At[line.At.Length - 1] - hip).normalized;
+            var off = 0f;
+            foreach (var p in line.At)
+            {
+                var d = p - hip;
+                off = Mathf.Max(off, (d - axis * Vector3.Dot(d, axis)).magnitude);
+            }
+            return off;
+        }
     }
 }

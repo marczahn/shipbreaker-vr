@@ -166,8 +166,8 @@ namespace ShipbreakerVR
         // How much of a tool's line is out, in meters (0 while it is not shown).
         public static float PaidOut(int index) => Lines[index].Out ? Lines[index].PaidOut : 0f;
 
-        // From VrLooseTools.Place, each frame for each tool: its line's ends in the world, whether the hip reels it, and
-        // how fast the player moves (which the line shares).
+        // From VrLooseTools.Place, twice a frame for each tool: its line's ends in the world, whether the hip reels it, and
+        // how far the player's body moved since the call before (carried, which the line shares).
         // winds: the tool is at its place on the body, and the line a hand still holds is wound in from there as well,
         // up to the hand.
         public static void Update(int index, bool show, Vector3 hip, Vector3 end, bool reels, Vector3 carried, bool winds = false)
@@ -196,6 +196,7 @@ namespace ShipbreakerVR
                 line.PaidOut = Mathf.Min(straight, most);
                 line.StepBefore = dt;
                 line.CarriedBefore = Vector3.zero;
+                carried = Vector3.zero;
                 for (var i = 0; i < line.Lit.Length; i++) line.Lit[i] = line.LitGoal[i] = 1f;
                 if (!line.Out && logs++ < 40) Plugin.Log.LogInfo($"Tool line {index}: out, {straight / scale:0.00} m to the tool");
                 line.Out = true;
@@ -210,7 +211,7 @@ namespace ShipbreakerVR
             line.StepBefore = dt;
             var keep = Mathf.Exp(-(reels ? LossReeled : Loss) * dt) * ratio;
             var bend = 1f - Mathf.Exp(-Stiff * dt);
-            var moved = carried * dt;
+            var moved = carried;
             if (reels)
             {
                 var rig = VrCamera.Instance != null ? VrCamera.Instance.transform.parent : null;

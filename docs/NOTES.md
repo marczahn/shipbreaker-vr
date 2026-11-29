@@ -2290,3 +2290,17 @@ Ignore Raycast layer, where the small debris is).
   5 cm of the thumb's end of the outer fist (`VrToolLine.DrawnIn`), or within 5 cm of what its line reaches from the
   fist's other end, for a line that runs through the hand the other way round. The first frame the line is drawn in
   and the knock log both distances ("Loose tools: ... drawn in, its line's end N cm from the thumb's end ...").
+
+## The tool line carried by the body's way, not its speed (0.34.0)
+Raik (2026-11-29): with a tool in the hand, thrust in one direction drew a loop out of the line, as if something
+sped it up. `VrToolLine` carries the line's points along with the player (`ToolLine.Step`'s carried), and
+`VrLooseTools.Place` passed the player body's speed for it, which `Update` turned into a way by `Time.deltaTime`. But
+`Place` is one of VrFrame's placed steps and runs twice a frame (see "The placed steps run twice a frame"), so the
+points went twice as far as the body and its hip and hand, the line's ends; the links pulled them back and the line
+kept the difference as its own movement, ahead of the player and the more the faster the player flew. The speed was also a
+physics step (20 ms) ahead of the body as drawn (interpolated), which bowed it further while thrusting. A simulation
+(50 Hz physics, 80 Hz frames, two steps a frame, 10 m/s² for 2 s) gave a bow of 39 cm against 19 cm at rest. Now the
+line is carried by the way the body (its interpolated transform) moved since the call before: the whole frame's way
+in the first pass, none in the second. The line lies as at rest then (test `LineInTheHandKeepsItsShapeUnderThrust`).
+The rest of the line's step still runs twice a frame, as tuned in the headset (reel, loss of its own movement,
+stiffness).

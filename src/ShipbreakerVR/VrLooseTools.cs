@@ -273,6 +273,9 @@ namespace ShipbreakerVR
         private static readonly List<Collider> PlayerColliders = new List<Collider>();
         private static Transform rightHip, leftHip, pelvis, spine;
         private static float nextBones;
+        // Where the player's body was at the last placing, for the lines' own carry.
+        private static Vector3 bodyBefore;
+        private static bool bodyKnown;
         private static int logs;
 
         private static Tool Of(EquipmentController.Equipment kind) =>
@@ -1004,7 +1007,19 @@ namespace ShipbreakerVR
             var usable = Usable();
             var player = VrToolCollide.Player();
             var scale = VrCamera.WorldScale;
-            var carried = player != null ? player.velocity : Vector3.zero;
+            // The lines go with the body by the way it moved since the last call, not by its speed: this runs twice a
+            // frame (VrFrame's placed steps), and the speed carried them along in both, twice as far as the body went,
+            // so thrust drew a loop out of the line ahead (Raik, 2026-11-29). The speed was also a physics step ahead of
+            // the body as drawn, which an acceleration bowed out further.
+            var moved = Vector3.zero;
+            if (player != null)
+            {
+                var at = player.transform.position;
+                if (bodyKnown) moved = at - bodyBefore;
+                bodyBefore = at;
+                bodyKnown = true;
+            }
+            else bodyKnown = false;
             var rig = VrCamera.Instance != null ? VrCamera.Instance.transform.parent : null;
             foreach (var tool in Tools)
             {
@@ -1058,7 +1073,7 @@ namespace ShipbreakerVR
                 if (tool.Loose) end = tool.Body.transform.TransformPoint(tool.End);
                 else if (!atPlace) end = EndAt(tool, model);
                 else if (!TryGetGripOnBody(tool, out end)) end = hip + Vector3.up * (0.01f * scale);
-                VrToolLine.Update(tool.Index, true, hip, end, !tool.Loose, carried, atPlace);
+                VrToolLine.Update(tool.Index, true, hip, end, !tool.Loose, moved, atPlace);
             }
             VrToolLine.Build();
             VrLineSound.Frame();
