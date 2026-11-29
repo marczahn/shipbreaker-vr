@@ -92,6 +92,9 @@ namespace ShipbreakerVR
                     playspace = Quaternion.Slerp(playspace, Quaternion.LookRotation(forward.normalized, Vector3.up), ReorientSpeed * Time.deltaTime);
             }
 
+            // Stabilized: whatever tipped it, it comes back level with the horizon.
+            playspace = VrFlightComfort.Level(playspace, Time.deltaTime);
+
             vr.Playspace = playspace;
             var target = playspace * headAsBody;
             Remember(target);

@@ -20,7 +20,7 @@ namespace ShipbreakerVR
     // The rest of the frame hangs on the VR camera's callbacks (VrCamera), which run the phases below, each step on its
     // own as here, so the whole order is in this file:
     //   Update        frame statistics, load trace, F8 (diagnostics only)
-    //   FixedUpdate   VrClimb: holding on, each physics step; the physics step count (frame statistics)
+    //   FixedUpdate   VrClimb: holding on, each physics step; VrShaftPull: the machines' pull up to the shaft walls; the physics step count (frame statistics)
     //   LateUpdate    after the game's animation: VrToolModels puts stretched arms back to their length, VrTorso turns the model upright, VrBackpack puts the backpack on its chest, VrToolModels bends the arm for the demo charge, VrToolRecoil measures the tool's recoil, VrHands poses the
     //                 suit's hands, VrCrosshair hides the crosshair; then the rig itself (VrCamera)
     //   before render the rig is placed on the game camera (VrCamera.FollowGameCamera, also in LateUpdate); then VrClimb
@@ -82,6 +82,7 @@ namespace ShipbreakerVR
             ("hitbox", VrHitbox.FixedUpdate),
             ("climbing", VrClimb.FixedUpdate),
             ("loose tools", VrLooseTools.FixedUpdate),
+            ("shaft pull", VrShaftPull.FixedUpdate),
             ("frame statistics", VrPerformance.FixedStep),
         };
 

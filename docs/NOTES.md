@@ -1894,3 +1894,164 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
 - Tutorial tips: the second pictures for choosing a tool with the tool menu open (the game's second binding, the
   mouse's; "equip ... (with the tool menu open)") go away altogether (Raik 2026-11-27). Every tutorial prompt is logged
   once ("Tutorial prompts: '<path>' <set> <action>, line '...'") to find any still left.
+
+## Stabilization: always level with the horizon (0.33.1)
+Raik (2026-11-28; on his list since 2026-11-27 as "never tipped, always at the horizon, rather like Shooter flying"):
+`Steuerung/Stabilisierung` (Comfort, off). The body's turning in VR all goes through `VrBody.MoveRotation` (the game's
+own turn, `VrClimb.TakeSpin`, `VrControls.TakeTurn`), so the playspace is brought back there each step
+(`VrFlightComfort.Level`: its up to the world's by the shortest turn, which keeps the heading, at most 180 degrees per
+second, so switched on while tipped over it comes upright within a second or two). `VrControls` leaves out what would
+only fight that: no roll (VTOL's hand tilt, Shooter's stick with the trigger; the input still counts for the tutorial's
+roll goals through `Rolling`), no pitch from the right stick, and its left and right turn around the world's up. Not
+while the suit is shut down by the campaign (`VrSuitPower`). Takes no fuel, also with the Realistic thrust mode.
+Log "Flight: stabilized, ...".
+
+## VR options sorted anew (0.33.1)
+Raik (2026-11-28), first step towards presets: Glove brake, Arm force, Catch force from Comfort to the end of Physics;
+Fit tools in the hand and Place tools on the body from Comfort to Gameplay, after the tool line's length. The flight
+globe is always on while flying: `Anzeige/Flugkugel` and `VrFlightGlobe.Mode` are gone (an old cfg line is ignored);
+its size and place on the visor stay in the cfg.
+Step 2 (Raik, same day): Thrust mode and Climbing (with its dead zone) to Gameplay, and every tab in groups under
+sub-headings (`Sub` in `VrOptions.CreateRows`): an `ActionRow` with `Silent` and no `Group`, its label in capitals and
+bold. Keyboard and gamepad pass over headings (`VrOptions.IsHeading` in `VrOptionsNavigation`), the tab selects its
+first real row, and only that row is the list's top item (scroll reset). The mouse can still point at a heading; it
+does nothing there and shows no hint.
+Step 3 (Raik, same day): Helmet to "Body and head", Stow over the shoulder to "Tools" (so "Climbing and hands" is only
+about moving). Renamed, config keys unchanged: Werkzeuge justieren → Werkzeuggriff justieren (Adjust tool grip),
+Hangeln-Totzone → Dead Zone für Hangelrotation (Climbing turn dead zone; Raik's own words), Schubmodus →
+Schubkomplexität (Thrust complexity), Controllersteuerung → Art der Schubsteuerung (Thrust control type).
+
+## The new cutter, built at load (0.33.1)
+Raik (2026-11-28): the new cutter comes into the release, but no game files: "a build command that builds the cutter
+at the start from the game's original with our additional information", and loaded as the shift begins, not as the
+hand takes it. `CutterBuild` does in C# what the local Blender script did (`Cutter-Modell\Neue Version\Skripte\build.py`):
+parts found by their bounds, strut and the handle's rear piece removed, cut at the middle, the left half mirrored onto
+the right with its UVs one tile over, the tube's right half with UVs of its own, then the own grip, heel and bridge
+from numbers. `VrCutterModel` builds it from the loaded `SM_CuttingTool_02` (readable) under the loading screen
+(`Preload`, looking for the mesh at most once a second) or at the latest from the mesh being shown. Normals: the game's
+own on its parts (mirrored on the copy), smooth by 38 degrees on the own parts; the Blender result had carried the
+imported custom normals along half decoded, so its normals on the game's parts are neither. The maps: the game's own,
+drawn twice side by side into render textures (`Composed`), with the mod's own paint laid over the two color maps
+(fresh and worn): `BepInEx\plugins\ShipbreakerVR\Cutter\Cutter-Farbe.png`, 4096x2048 RGBA, straight alpha, only the
+own paint (the right side's paint and markings, the tube's right half, grip, heel and bridge, the spots the game left
+unpainted), clear elsewhere so the game's texels show through; Raik chose this "own picture layer" (2026-11-28) over
+shipping a full texture, which would hold the game's pixels. Glow and heat are drawn black over the own places
+(`CutterBuild.OwnPlaces`, 8 px margin), as the game's maps hold other things there. All maps are made under the
+loading screen right after the build (`Prepare`, from the material the game's cutter mesh is shown with), so the
+first grab only swaps them in. Without the file the right side shows the left side's paint mirrored (writing reads
+backwards), with a warning in the log. The layer is made locally: `Cutter-Modell\Neue Version\Skripte\paint_layer.py`
+(written from `paint.py` by `make_layer_script.py`) paints the full texture as before and records every own stroke
+"over" into the layer; the step that copies game texels (the blue lines) is left out, and the islands' padding grows
+from the layer's own texels only. Checked: doubled game texture plus layer gives the full painted texture except the
+blue lines, the padding and texels outside any island. The file lies outside the repo (`Cutter-Modell\Für die Mod`)
+and goes into the ZIP through `CUTTER_DIR` of `tools/build-release.sh`.
+The markings ("02", "KEEP CLEAR OF BEAM") are set in Inter (SIL Open Font License 1.1, Copyright 2020 The Inter Project
+Authors), the copy that ships with Blender; first they were in Windows' Bahnschrift, whose license is unclear for
+pictures handed on, so Raik chose the free font to be safe (2026-11-29). The "02" is drawn 14 % narrower so it keeps
+the height it had in the condensed Bahnschrift. Only rendered pixels are in the layer, no font file is shipped. Check: `SHIPBREAKER_CUTTER_DIR=<Cutter-Modell>` makes `CutterBuildTests` compare the build with the
+Blender `cutter.obj`: all 8344 corners at the same place with the same UVs, 11312 triangles. Log "Cutter model: built
+from ...".
+
+## The machines' pull up to the shaft walls (0.33.1)
+Raik (2026-11-29): parts at the processor's and the furnace's shaft walls are not drawn in. The game's pull is three
+trigger boxes in a row per machine (`ForceVolume`, `Flow_Right_Gentle/Moderate/Heavy_<Furnace|Processor>` under
+`PRF_Bay_ScriptingandEffects (Left|Right)`, which is scaled 0.6): 18 by 18 m across in the world, Gentle 10.2 m deep
+(furnace 1 m/s², processor 3 m/s²), Moderate 4.2 m (6 m/s²), Heavy 45 m (100 m/s²) behind the deadly trigger
+(`Trigger_Processor`/`Trigger_Furnace`, 17.4 by 17.4 by 4.4 m, which sets the player's vitality to 0 absolutely and
+takes in each part). `ForceVolume.ApplyForce` pushes along `m_Velocity` (local -z, 0.6 m/s in the world after
+`TransformVector`) and stops per world axis once that axis' speed is reached, so nothing moves faster than about
+0.6 m/s inwards and nothing is drawn towards the axis. Its layers include Gameplay_Player; only free mode leaves the
+player out. A part beside the boxes gets nothing.
+`VrShaftPull` adds a pull of its own beside the game's, which stays unchanged: for each machine it measures the shaft
+once with eight rays from the axis in 2 m slices (from the Moderate box's inner face out past the Gentle box while six
+of eight rays meet a wall within 40 m; log "Shaft pull: ... slices"), then a few times a second takes the loose parts
+in it (the game's layers without Gameplay_Player, not kinematic, at most 17.5 t, nothing in the player's hierarchy or
+in a hand). Each physics step a part outside the game's boxes is pulled inwards (2.5 m/s² up to 0.8 m/s along the
+axis), and one farther than 7 m from the axis towards it (2 m/s² up to 0.6 m/s). With the setting
+`Steuerung/SogBisZurSchachtwand` off or VR stopped, nothing is added. The boxes register themselves through a prefix
+on `ForceVolume.FixedUpdate`, so the scene is not searched. Open: whether the player should be drawn in too (that
+would make the deadly trigger much easier to reach; Raik decides).
+
+## The tools' lines no longer go through ships and larger things (0.34.0, experiment)
+Raik (2026-11-28): "the line must not slip through ships and physical things; small things (screws, the radio,
+cassettes) do not matter, everything larger and the ships do". Switch `Experimente/LeineKollision` (on),
+`Experimente/LeineKollisionAb` (0.5 m: a loose thing counts from that size of its collider's bounds along the longest
+side; everything fixed or kinematic always counts; never the player, the tools afloat, the demo charges, triggers or the
+Ignore Raycast layer, where the small debris is).
+- `LineWrap` (engine-free, `LineWrapTests`) keeps the line's way as straight stretches with bends 2.5 cm off a thing's
+  edge. Each frame (`VrToolLine.Around`) every stretch is asked with a ray. A stretch that was free and no longer is gets
+  a bend: between how it last lay free and how it lies now the first touching place is found by halving six times, and
+  the bend goes off that place towards the side the line was free on. A bend is taken out when the straight way past
+  it is free and two more rays across the triangle it spans are (so a line around a thin post is not let through). A
+  stretch never seen free passes through until it is: a line laid through something (a respawn), and also **a thing
+  that drifts into a resting line** (known gap). At most 8 bends; a round thing uses them up in about 5 cm steps, after
+  that the line cuts through.
+- A bend remembers its place in its collider's own axes and goes along with it; a collider that is gone (cut up) takes
+  its bends with it.
+- The way starts at the hip, or at the fist nearest to the tool while a hand holds the line (the line between hip and
+  hand is not asked). A hand that takes the line beyond some bends drops those.
+- What is drawn: the bends are held points of the chain (`ToolLine.Step`'s holds, after the fists'), the chain's points
+  and the line shared out by each stretch's length; the points are laid anew (`Spread`) only when a bend's point moves
+  by more than one. Besides, every free point of the chain is stopped where a ray from its last place to its new one
+  meets something (`ToolLine.Stops`), 1 cm off it, so slack lies against a wall. That is up to 24 short rays a line a
+  frame.
+- What it does (`VrLooseTools.Tighten`): the line's length counts along the bends; the tool is pulled towards the last
+  bend, the body towards the first, and the things the line lies around take nothing (they are taken as standing
+  still). The reel and what is paid out go by the way around as well.
+- After Raik's first test (2026-11-28: "goes the right way, but it sticks a little where it touches a wall; it should
+  move freely and only not go through"): a stopped point no longer rests at the place its way met the surface. It is
+  set onto the surface under where it would have gone and keeps its movement along the surface, losing only what went
+  into it (`ToolLine.Step`, `VrToolLine.Stop`). The chain has 36 points, were 26.
+- Two hands on one line (Raik 2026-11-28, `VrToolLine.Through`): while the hands move apart with the line between them
+  taut, the hand that clearly moves more decides (speeds against the hip, smoothed over 0.12 s; 1.5 times the other's
+  and more than 8 cm/s; otherwise as before). The inner hand pulls: the line runs through the outer hand, what the hands
+  gain comes off `Rest` (the line from the outer hand to the tool, never below 10 cm), and the tool comes in at that
+  speed (`VrToolLine.Drawing` into `VrLooseTools.Tighten`). The outer hand pulls: more line comes out through the inner
+  hand from the hip, as any pull apart did before. Letting the inner hand go gives its slack to the hip's reel, so the
+  tool is hauled in hand over hand. Log "Tool line N: two hands, ...".
+- The line heard where it runs through a hand (Raik 2026-11-28, `VrLineSound`): while `VrToolLine.Through` moves line
+  through a hand (either way, from 5 cm/s), the game's looping Wwise event `sfx_mech_grapple_retract` (the grapple
+  reeling in) plays on an emitter of the mod at that hand, its output bus volume by the speed (35 % to 100 % of
+  `Experimente/LeineTonLautstaerke`, 0.6), stopped by its playing id with a 120 ms fade 0.15 s after the line last ran;
+  the hand's controller hums. `Experimente/LeineTon` takes another event's name (found in the game's
+  `SoundbanksInfo.xml`: `fol_suit_shake_medium_LP` is the suit's rustle, also a loop) or empty for none. Chosen by its
+  name and kind, not by ear. Log "Line sound: ...".
+- Drawn in with two hands the tool stops 2 cm before the outer hand (`LeastRest`, were 10 cm); what the hands gain
+  beyond that is paid out from the hip, so the hands can still move along the line. Reaching that end knocks once in the
+  outer hand's controller (`VrToolLine.Arrived`, buzz 0.9 for 0.1 s), again only after more than 4 cm were out. Log
+  "Tool line N: drawn in as far as it goes".
+- Bends as eyelets (Raik 2026-11-28: the line "sticks to one point and makes folds, as if something did not work"):
+  a bend no longer stays where the line first touched the thing. Each step it slides by the pull of its two stretches
+  (the sum of the unit ways to its neighbors, taken along the edge only: square to the way it was set off the edge by and to the way the line runs through it), up to 10 cm a
+  step, halved twice while the bend's own way or one of its stretches would be blocked (`LineWrap.Step`). So on an
+  edge it goes to where the line is shortest. The chain's points next to a held point (bend, fist, end) are no longer
+  stopped by surfaces (`ToolLine.Step`): held point and stop together folded the line.
+- The knock of a tool drawn in with two hands comes when the tool itself has come to the outer hand (its line's end
+  within 3 cm of what the line can still reach, `VrLooseTools.Carry`), not when the line's end is reached. Log "Loose
+  tools: ... drawn in, it knocks against the ... hand".
+- A tool put back at its place while a hand still holds its line (Raik 2026-11-28: the line vanished from the hand):
+  the line stays shown, from the hip over the hand to where the tool's grip hangs on the body (`TryGetGripOnBody`,
+  else the hip), and the part from the hand to the tool is wound in to the way there plus the reel's slack
+  (`VrToolLine.Update`'s `winds`). Once the hand lets go the reel winds all of it in at its 1.2 m/s, and the line is
+  hidden when no more is out than the reel leaves (`VrToolLine.Wound`), after 6 s at the latest (`WindUntil`).
+- The line that is seen is held by nothing any more (Raik 2026-11-28, with screenshots of knots and sharp folds at the
+  tool and of the line through a thin antenna: "it should slide over edges sideways and move along its own length; it
+  should not hang anywhere, only not get into a collision body"). The bends of `LineWrap` are no longer held points of
+  the chain and no point is stopped by a ray; they only give the way for what the line does to the tool
+  (`VrLooseTools.Tighten`) and the least line that is out. The chain itself (48 points) collides link by link
+  (`ToolLine.Collide`, twice a step: halfway through the rounds and after them): `VrToolLine.Push` asks
+  `Physics.OverlapCapsuleNonAlloc` for a capsule 1.2 cm around the link and moves both its points out by
+  `Physics.ComputePenetration` (a capsule of the mod against any collider, also a mesh that is not convex); a moved
+  point loses only what it moved into the thing. A link is as thick as it is long between its points, so thin things
+  (an antenna) are met as well, as long as the line does not cross them in one frame. With no hand on the line, a line
+  that lies around more than the kept way knows (2 % longer than what is out) gets that much paid out.
+- Raik's test of that (2026-11-28): the line ran through things again. Most collision shapes of a ship are meshes that
+  are not convex, hollow shells: the 1.2 cm capsule of a link overlaps one only while it crosses the shell, and slack
+  moves further than that in a frame. So each point's own way since the step before is asked with a ray again
+  (`ToolLine.Stops`, `VrToolLine.Stop`), which keeps it on the surface it would cross, 1.5 cm off, sliding on; the
+  capsules stay for what lies between two points (thin things, edges). The knock of a tool drawn in was never logged
+  though the line's end was reached twice: the tool's end does not come within 3 cm of what the line reaches; now 10 cm.
+- The knock's place (Raik 2026-11-28: "5 cm, and take the thumb's end as the reference"): the tool's line end within
+  5 cm of the thumb's end of the outer fist (`VrToolLine.DrawnIn`), or within 5 cm of what its line reaches from the
+  fist's other end, for a line that runs through the hand the other way round. The first frame the line is drawn in
+  and the knock log both distances ("Loose tools: ... drawn in, its line's end N cm from the thumb's end ...").

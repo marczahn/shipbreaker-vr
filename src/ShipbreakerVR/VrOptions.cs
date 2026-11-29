@@ -100,12 +100,15 @@ namespace ShipbreakerVR
                 };
             }
 
-            // A heading: a row that does nothing, in capitals.
+            // A heading: a row that does nothing, in capitals. A group's heading is a tab of the VR options; a sub-heading
+            // (Raik, 2026-11-28) is a line between the rows of one tab, in bold, skipped by keyboard and gamepad.
             ActionRow Header(string label) => new ActionRow { Label = $"— {label.ToUpperInvariant()} —", Group = label, Run = () => { }, Explained = () => "", Silent = true };
+            ActionRow Sub(string label) => new ActionRow { Label = label.ToUpperInvariant(), Run = () => { }, Explained = () => "", Silent = true };
 
             return new Row[]
             {
                 Header(L("Comfort", "Komfort")),
+                Sub(L("Turning and flying", "Rotation und Fliegen")),
                 new ActionRow
                 {
                     Label = L("Center view", "Ansicht zentrieren"), Run = VrCamera.RecenterView,
@@ -114,56 +117,71 @@ namespace ShipbreakerVR
                 },
                 EnumRow(L("Turning", "Drehen"), VrSettings.TurnMode),
                 EnumRow(L("Turn around", "Drehen um"), VrSettings.TurnAround),
+                new BoolRow { Label = L("Stabilization", "Stabilisierung"), Entry = VrSettings.Stabilized },
+                Sub(L("Body and head", "Körper und Kopf")),
                 new BoolRow { Label = L("Upright body", "Oberkörper aufrecht"), Entry = VrSettings.UprightBody },
                 EnumRow(L("Handedness", "Händigkeit"), VrSettings.Handedness),
-                EnumRow(L("Thrust mode", "Schubmodus"), VrSettings.ThrustMode),
-                EnumRow(L("Climbing", "Hangeln"), VrSettings.ClimbTurning),
-                new SliderRow { Label = L("Climbing dead zone (cm)", "Hangeln-Totzone (cm)"), Entry = VrSettings.ClimbTurnDeadzone, Format = "0", Step = 1f },
-                new SliderRow { Label = L("Glove brake (N)", "Handschuh-Bremse (N)"), Entry = VrSettings.GloveBrake, Format = "0", Step = 5f },
-                new SliderRow { Label = L("Arm force (N)", "Armkraft (N)"), Entry = VrSettings.ArmPull, Format = "0", Step = 10f },
-                new SliderRow { Label = L("Catch force (N)", "Abfangkraft (N)"), Entry = VrSettings.CatchForce, Format = "0", Step = 10f },
-                new SliderRow { Label = L("Hand tilt (°)", "Handneigung (°)"), Entry = VrSettings.HandTilt, Format = "0", Step = 1f },
-                new BoolRow { Label = L("Fit tools in the hand", "Werkzeuge justieren"), Entry = VrToolFit.Adjusting },
-                new BoolRow { Label = L("Place tools on the body", "Werkzeugposition anpassen"), Entry = VrToolPlace.Positioning },
                 new SliderRow { Label = L("Head height (cm)", "Kopfhöhe (cm)"), Entry = VrSettings.HeadHeight, Format = "0", Step = 1f },
                 new SliderRow { Label = L("Head sideways (cm)", "Kopf seitlich (cm)"), Entry = VrSettings.HeadSideways, Format = "0", Step = 1f },
                 new SliderRow { Label = L("World scale", "Weltmaßstab"), Entry = VrSettings.WorldScale, Format = "0.00" },
                 EnumRow(L("Helmet", "Helm"), VrSettings.Helmet),
-                EnumRow(L("Immersive computer screens", "Immersive Computerscreens"), VrSettings.ImmersiveScreens),
+                Sub(L("Hands", "Hände")),
+                new SliderRow { Label = L("Hand tilt (°)", "Handneigung (°)"), Entry = VrSettings.HandTilt, Format = "0", Step = 1f },
                 new SliderRow { Label = L("Hand smoothing", "Handglättung"), Entry = VrSettings.HandSmoothing, Format = "0.0", Step = 0.5f },
+                Sub(L("Visor and HUD", "Visier und HUD")),
                 new BoolRow { Label = L("HUD and menus in world", "HUD und Menüs im Raum"), Entry = VrSettings.UiInVr },
                 EnumRow(L("Visor steadying", "Visierberuhigung"), VrSettings.HudSteadying),
                 new SliderRow { Label = L("Visor size", "Visiergröße"), Entry = VrSettings.HudScale, Format = "0.00" },
                 new SliderRow { Label = L("Visor distance (m)", "Visierabstand (m)"), Entry = VrSettings.HudDistance, Format = "0.0" },
                 new SliderRow { Label = L("Visor height (cm)", "Visierhöhe (cm)"), Entry = VrSettings.HudHeight, Format = "0", Step = 1f },
+                Sub(L("Menus and screens", "Menüs und Bildschirme")),
                 new SliderRow { Label = L("Menu distance (m)", "Menüabstand (m)"), Entry = VrSettings.MenuDistance, Format = "0.0" },
                 new SliderRow { Label = L("Menu width (m)", "Menübreite (m)"), Entry = VrSettings.MenuWidth, Format = "0.0" },
+                EnumRow(L("Immersive computer screens", "Immersive Computerscreens"), VrSettings.ImmersiveScreens),
                 Header(L("Gameplay", "Gameplay")),
+                Sub(L("Tools", "Werkzeuge")),
                 new BoolRow { Label = L("Aim with the hand", "Zielen mit der Hand"), Entry = VrSettings.AimWithHand },
                 new BoolRow { Label = L("Two tools at once", "Zwei Werkzeuge gleichzeitig"), Entry = VrSettings.TwoTools },
-                new BoolRow { Label = L("Hold on and climb", "Festhalten und Hangeln"), Entry = VrSettings.Climbing },
-                new BoolRow { Label = L("Stow over the shoulder", "Über die Schulter einpacken"), Entry = VrSettings.ShoulderStow },
                 new SliderRow { Label = L("Tool line length (m)", "Leinenlänge (m)"), Entry = VrSettings.ToolLineLength, Format = "0.0", Step = 0.5f },
+                new BoolRow { Label = L("Stow over the shoulder", "Über die Schulter einpacken"), Entry = VrSettings.ShoulderStow },
+                new BoolRow { Label = L("Adjust tool grip", "Werkzeuggriff justieren"), Entry = VrToolFit.Adjusting },
+                new BoolRow { Label = L("Place tools on the body", "Werkzeugposition anpassen"), Entry = VrToolPlace.Positioning },
+                new BoolRow { Label = L("New cutter model", "Neues Cutter-Modell"), Entry = VrSettings.NewCutter },
                 EnumRow(L("Demo charge placing", "Sprengsatzplatzierung"), VrSettings.ChargePlacing),
-                new BoolRow { Label = L("Walk in the station", "Frei gehen in der Station"), Entry = VrSettings.FreeWalking },
-                EnumRow(L("Controller flying", "Controllersteuerung"), VrSettings.ControlScheme),
+                Sub(L("Climbing and hands", "Hangeln und Hände")),
+                new BoolRow { Label = L("Hold on and climb", "Festhalten und Hangeln"), Entry = VrSettings.Climbing },
+                EnumRow(L("Climbing", "Hangeln"), VrSettings.ClimbTurning),
+                new SliderRow { Label = L("Climbing turn dead zone (cm)", "Dead Zone für Hangelrotation (cm)"), Entry = VrSettings.ClimbTurnDeadzone, Format = "0", Step = 1f },
+                Sub(L("Flying", "Fliegen")),
+                EnumRow(L("Thrust complexity", "Schubkomplexität"), VrSettings.ThrustMode),
+                EnumRow(L("Thrust control type", "Art der Schubsteuerung"), VrSettings.ControlScheme),
                 new SliderRow { Label = L("Thrust deadzone (cm)", "Schub-Totzone (cm)"), Entry = VrSettings.ThrustDeadzone, Format = "0", Step = 1f },
                 new SliderRow { Label = L("Full thrust at (cm)", "Voller Schub ab (cm)"), Entry = VrSettings.ThrustFull, Format = "0", Step = 1f },
-                EnumRow(L("Flight globe", "Flugkugel"), VrSettings.FlightGlobe),
+                Sub(L("Station", "Station")),
+                new BoolRow { Label = L("Walk in the station", "Frei gehen in der Station"), Entry = VrSettings.FreeWalking },
                 Header(L("Physics", "Physik")),
+                Sub(L("Extended physics", "Erweiterte Physik")),
                 new BoolRow { Label = L("Extended world physics", "Erweiterte Weltphysik"), Entry = VrSettings.BracedPush },
                 new BoolRow { Label = L("Extended tool physics", "Erweiterte Werkzeugphysik"), Entry = VrSettings.ToolPhysics },
                 new BoolRow { Label = L("Extended body physics", "Erweiterte Körperphysik"), Entry = VrSettings.BodyPhysics },
+                new BoolRow { Label = L("Pull up to the shaft walls", "Sog bis zur Schachtwand"), Entry = VrSettings.ShaftPull },
+                Sub(L("Forces and weight", "Kräfte und Gewicht")),
                 new SliderRow { Label = L("Tool weight (kg)", "Werkzeuggewicht (kg)"), Entry = VrSettings.ToolWeight, Format = "0", Step = 1f },
+                new SliderRow { Label = L("Glove brake (N)", "Handschuh-Bremse (N)"), Entry = VrSettings.GloveBrake, Format = "0", Step = 5f },
+                new SliderRow { Label = L("Arm force (N)", "Armkraft (N)"), Entry = VrSettings.ArmPull, Format = "0", Step = 10f },
+                new SliderRow { Label = L("Catch force (N)", "Abfangkraft (N)"), Entry = VrSettings.CatchForce, Format = "0", Step = 10f },
                 Header(L("Graphics", "Grafik")),
+                Sub(L("Image", "Bild")),
                 new SliderRow { Label = L("Render resolution", "Renderauflösung"), Entry = VrSettings.ResolutionScale, Format = "0.00" },
                 new SliderRow { Label = L("Station resolution", "Auflösung Station"), Entry = VrSettings.StationResolution, Format = "0.00" },
                 new SliderRow { Label = L("Screen sharpness", "Monitor-Schärfe"), Entry = VrSettings.MonitorSharpness, Format = "0.0", Step = 0.1f },
                 EnumRow(L("Anti-aliasing", "Kantenglättung"), VrSettings.AntiAliasing),
+                Sub(L("Details", "Details")),
                 EnumRow(L("Ambient occlusion", "Umgebungsverdeckung"), VrSettings.AmbientOcclusion),
                 EnumRow(L("Body", "Körper"), VrSettings.SuitQuality),
                 new BoolRow { Label = L("Debris farther away", "Trümmer weiter sehen"), Entry = VrSettings.DebrisRange },
                 new BoolRow { Label = L("Lamp shadows only nearby", "Lampenschatten nur nah"), Entry = VrSettings.NearLampShadows },
+                Sub(L("Performance", "Leistung")),
                 new BoolRow { Label = L("Share work between eyes", "Augen teilen"), Entry = VrSettings.EyeSharing },
                 new BoolRow { Label = L("Alternate eyes", "Augen abwechselnd"), Entry = VrSettings.AlternateEyes },
                 new BoolRow { Label = L("Performance display", "Leistungsanzeige"), Entry = VrSettings.PerformanceOverlay },
@@ -304,6 +322,7 @@ namespace ShipbreakerVR
 
             var addedHeight = 0f;
             var added = 0;
+            var topGiven = false;
             foreach (var row in RowsOf(group))
             {
                 OptionEntry template = row switch
@@ -321,10 +340,14 @@ namespace ShipbreakerVR
                 template.gameObject.SetActive(wasActive);
                 clone.name = "ShipbreakerVR " + row.Label;
                 var entry = clone.GetComponent<OptionEntry>();
-                // Only the list's first row resets the scroll position when selected.
-                Traverse.Create(entry).Field("m_IsTopItem").SetValue(firstIsTop && added == 0);
+                // Only the list's first row that can be selected resets the scroll position when selected.
+                var heading = row is ActionRow { Silent: true };
+                Traverse.Create(entry).Field("m_IsTopItem").SetValue(firstIsTop && !heading && !topGiven);
+                if (!heading) topGiven = true;
                 Rows[entry] = row;
-                SetText(Traverse.Create(entry).Field("m_OptionNameText").GetValue<TextMeshProUGUI>(), row.Label);
+                var name = Traverse.Create(entry).Field("m_OptionNameText").GetValue<TextMeshProUGUI>();
+                SetText(name, row.Label);
+                if (heading && name != null) name.fontStyle |= FontStyles.Bold;
                 clone.SetActive(true);
                 addedHeight += ((RectTransform)template.transform).rect.height;
                 added++;
@@ -349,6 +372,9 @@ namespace ShipbreakerVR
         }
 
         public static bool IsOurs(OptionEntry entry) => entry != null && Rows.ContainsKey(entry);
+
+        // A heading between the rows (a group's in the single list, or a sub-heading): nothing to select there.
+        public static bool IsHeading(OptionEntry entry) => entry != null && Rows.TryGetValue(entry, out var row) && row is ActionRow { Silent: true };
 
         // Unloading: destroys the VR rows still left (those appended to the video options when the tab could not be
         // built; the tab's rows went with its view). Returns how many.

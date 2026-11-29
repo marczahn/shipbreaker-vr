@@ -17,8 +17,6 @@ namespace ShipbreakerVR
     {
         static VrFlightGlobe() => VrSession.OnUnload("flight globe", Release);
 
-        public enum Mode { Aus, Immer, BeimFliegen }
-
         private const float ReturnSpeed = 12f;
         private const float FadeSpeed = 6f;
 
@@ -50,12 +48,12 @@ namespace ShipbreakerVR
         // Draws the globe into the current eye; view and projection are already set. visor: the visor quad's matrix,
         public static void Draw(CommandBuffer cmd, Matrix4x4 visor)
         {
-            var mode = VrSettings.FlightGlobe.Value;
-            if (mode == Mode.Aus || !VrControls.Flying) { alpha = 0f; return; }
+            // Always while flying (0.33.1: no longer an option).
+            if (!VrControls.Flying) { alpha = 0f; return; }
             if (updatedFrame != Time.frameCount)
             {
                 updatedFrame = Time.frameCount;
-                Animate(mode);
+                Animate();
             }
             if (alpha <= 0.01f) return;
             if (globe == null) Create();
@@ -94,7 +92,7 @@ namespace ShipbreakerVR
             }
         }
 
-        private static void Animate(Mode mode)
+        private static void Animate()
         {
             var dt = Time.unscaledDeltaTime;
             if (VrControls.TryGetHand(out var offset, out var turn))
@@ -110,9 +108,7 @@ namespace ShipbreakerVR
                 shownOffset = Vector3.Lerp(shownOffset, Vector3.zero, ease);
                 shownTurn = Quaternion.Slerp(shownTurn, Quaternion.identity, ease);
             }
-            // BeimFliegen: only while the trigger is held, and until the cross is back in the center.
-            var visible = mode == Mode.Immer || VrControls.Holding || shownOffset.magnitude > 0.02f || Quaternion.Angle(shownTurn, Quaternion.identity) > 2f;
-            alpha = Mathf.MoveTowards(alpha, visible ? 1f : 0f, FadeSpeed * dt);
+            alpha = Mathf.MoveTowards(alpha, 1f, FadeSpeed * dt);
         }
 
         private static void Create()

@@ -230,9 +230,10 @@ namespace ShipbreakerVR
                 {
                     // Shown in the globe as the hand tilt that rolls as fast with VTOL.
                     var share = Ramp(Mathf.Abs(stick.x), StickDeadzone, 1f);
-                    if (share > 0f) shooterRoll = -Mathf.Sign(stick.x) * Mathf.Lerp(TurnDeadzone, RollFull, share);
+                    // Stabilized there is no roll; the input still counts as one for the tutorial's goals (rollWay).
+                    if (share > 0f && !VrFlightComfort.Stabilized) shooterRoll = -Mathf.Sign(stick.x) * Mathf.Lerp(TurnDeadzone, RollFull, share);
                     var roll = RollAllowed(ShooterRoll(stick.x) * Time.deltaTime);
-                    if (roll != 0f) turn = Quaternion.AngleAxis(roll, playspace * VrCamera.Instance.HeadRotation * Vector3.forward) * turn;
+                    if (roll != 0f && !VrFlightComfort.Stabilized) turn = Quaternion.AngleAxis(roll, playspace * VrCamera.Instance.HeadRotation * Vector3.forward) * turn;
                     rollWay = roll > 0f ? 1 : roll < 0f ? -1 : 0;
                     stick.x = 0f;
                 }
@@ -311,7 +312,7 @@ namespace ShipbreakerVR
             var hand = (Quaternion.Inverse(referenceRotation) * rotation).eulerAngles;
             var roll = RollAllowed(Rate(hand.z));
             rollWay = roll > 0f ? 1 : roll < 0f ? -1 : 0;
-            if (roll != 0f) turn = Quaternion.AngleAxis(roll, playspace * VrCamera.Instance.HeadRotation * Vector3.forward) * turn;
+            if (roll != 0f && !VrFlightComfort.Stabilized) turn = Quaternion.AngleAxis(roll, playspace * VrCamera.Instance.HeadRotation * Vector3.forward) * turn;
         }
 
         // Right stick left/right turns around the body's up axis (smoothly or in snap steps), up/down pitches around its
@@ -323,6 +324,12 @@ namespace ShipbreakerVR
             var yaw = snap > 0f ? SnapTurn(stick.x, snap) : StickRate(stick.x, LynxControlsUserOptions.SensitivityXAxis);
             var pitch = -StickRate(stick.y, LynxControlsUserOptions.SensitivityYAxis);
             var up = VrSettings.TurnAround.Value == TurnAxis.Koerper ? playspace * Vector3.up : body * Vector3.up;
+            // Stabilized (VrFlightComfort): left and right around the world's up only; up and down is the head's.
+            if (VrFlightComfort.Stabilized)
+            {
+                up = Vector3.up;
+                pitch = 0f;
+            }
             if (yaw != 0f) turn = Quaternion.AngleAxis(yaw, up) * turn;
             if (pitch != 0f) turn = Quaternion.AngleAxis(pitch, body * Vector3.right) * turn;
         }
