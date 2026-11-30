@@ -54,7 +54,7 @@ namespace ShipbreakerVR
         private const float WingGap = 1f;
         private const float WingLength = 5f;
 
-        private static Mesh legend, frame;
+        private static Mesh legend, frame, mark;
         // The legend's width with its padding, in its mesh's units.
         private static float legendWidth;
         private static Material material;
@@ -160,22 +160,46 @@ namespace ShipbreakerVR
 
             // The recorded picture's middle (Raik, 2026-11-28, to aim): a small square around it with a short level wing
             // to its left and right, to line up with the horizon. Fixed to the frame, so it rolls with the head.
-            var cx = (left + rightEdge) * 0.5f;
-            var cy = (down + upEdge) * 0.5f;
+            MiddleMark(P, (left + rightEdge) * 0.5f, (down + upEdge) * 0.5f, line, FrameColor);
+            frame = End(frame, "ShipbreakerVR Trailer Frame");
+            cmd.DrawMesh(frame, Matrix4x4.identity, material, 0, 0);
+        }
+
+        // The square and its wings round (cx, cy) in the recorded eye's tan units, lines 0.75 of the frame's.
+        private static void MiddleMark(Func<float, float, Vector3> P, float cx, float cy, float line, Color color)
+        {
             var half = Mathf.Tan(CentreHalf * Mathf.Deg2Rad);
             var wingFrom = Mathf.Tan((CentreHalf + WingGap) * Mathf.Deg2Rad);
             var wingTo = Mathf.Tan((CentreHalf + WingGap + WingLength) * Mathf.Deg2Rad);
             var thin = line * 0.75f;
             float sl = cx - half, sr = cx + half, sd = cy - half, su = cy + half;
-            Quad(P(sl - thin, su), P(sr + thin, su), P(sr + thin, su + thin), P(sl - thin, su + thin));
-            Quad(P(sl - thin, sd - thin), P(sr + thin, sd - thin), P(sr + thin, sd), P(sl - thin, sd));
-            Quad(P(sl - thin, sd), P(sl, sd), P(sl, su), P(sl - thin, su));
-            Quad(P(sr, sd), P(sr + thin, sd), P(sr + thin, su), P(sr, su));
+            Quad(P(sl - thin, su), P(sr + thin, su), P(sr + thin, su + thin), P(sl - thin, su + thin), color);
+            Quad(P(sl - thin, sd - thin), P(sr + thin, sd - thin), P(sr + thin, sd), P(sl - thin, sd), color);
+            Quad(P(sl - thin, sd), P(sl, sd), P(sl, su), P(sl - thin, su), color);
+            Quad(P(sr, sd), P(sr + thin, sd), P(sr + thin, su), P(sr, su), color);
             var half2 = thin * 0.5f;
-            Quad(P(cx - wingTo, cy - half2), P(cx - wingFrom, cy - half2), P(cx - wingFrom, cy + half2), P(cx - wingTo, cy + half2));
-            Quad(P(cx + wingFrom, cy - half2), P(cx + wingTo, cy - half2), P(cx + wingTo, cy + half2), P(cx + wingFrom, cy + half2));
-            frame = End(frame, "ShipbreakerVR Trailer Frame");
-            cmd.DrawMesh(frame, Matrix4x4.identity, material, 0, 0);
+            Quad(P(cx - wingTo, cy - half2), P(cx - wingFrom, cy - half2), P(cx - wingFrom, cy + half2), P(cx - wingTo, cy + half2), color);
+            Quad(P(cx + wingFrom, cy - half2), P(cx + wingTo, cy - half2), P(cx + wingTo, cy + half2), P(cx + wingFrom, cy + half2), color);
+        }
+
+        // The frame's middle mark as it would sit for the head turned by turn (a turn in the world, from the real head
+        // to another), in its own colour, from the drawing eye (VrTestGhost: where the middle should be for the head
+        // as it was in an earlier take). False without the recorded eye's matrices.
+        internal static bool DrawMiddleMark(CommandBuffer cmd, Vector3 eyeAt, Quaternion turn, Color color)
+        {
+            if (Time.unscaledTime >= nextRead) ReadObs();
+            if (!VrUi.TryEye(captureEye, out var recView, out var recProj)) return false;
+            if (!Recorded(recProj, out var left, out var right, out var down, out var up)) return false;
+            if (material == null) material = VrUtil.OverlayMaterial();
+            var line = 0.004f * Mathf.Max(right - left, up - down);
+            var toWorld = recView.inverse;
+            var far = 10f * VrCamera.WorldScale;
+            Vector3 P(float x, float y) => eyeAt + turn * toWorld.MultiplyVector(new Vector3(x, y, -1f)) * far;
+            Begin();
+            MiddleMark(P, (left + right) * 0.5f, (down + up) * 0.5f, line, color);
+            mark = End(mark, "ShipbreakerVR Trailer Middle Mark");
+            cmd.DrawMesh(mark, Matrix4x4.identity, material, 0, 0);
+            return true;
         }
 
         // The middle of what OBS records as a direction in the world, with the recorded eye's right and up square to it
@@ -367,8 +391,9 @@ namespace ShipbreakerVR
         {
             if (legend != null) UnityEngine.Object.Destroy(legend);
             if (frame != null) UnityEngine.Object.Destroy(frame);
+            if (mark != null) UnityEngine.Object.Destroy(mark);
             if (material != null) UnityEngine.Object.Destroy(material);
-            legend = frame = null;
+            legend = frame = mark = null;
             material = null;
         }
     }
