@@ -1940,8 +1940,9 @@ shipping a full texture, which would hold the game's pixels. Glow and heat are d
 loading screen right after the build (`Prepare`, from the material the game's cutter mesh is shown with), so the
 first grab only swaps them in; `Prepare` passes over filters whose material has none of the cutter's maps (the first
 one found had Unity's default material, so nothing was made ready and the first grab stalled for 121 ms; code review,
-2026-11-29). Video memory: the four maps are uncompressed 4096x2048 with mipmaps, about 45 MB each, 180 MB in all
-while the setting is on; the paint (another 45 MB) is let go of once the maps are drawn (`DropPaint`) and read without
+2026-11-29). Video memory: the maps are uncompressed with mipmaps, the two color maps 4096x2048 at about 45 MB each,
+glow and heat at half that size (2048x1024, 11 MB each; a trial since 2026-11-30, Raik decides after a look in the
+headset whether it stays; `SoftMapShrink`), about 112 MB in all while the setting is on; the paint (another 45 MB) is let go of once the maps are drawn (`DropPaint`) and read without
 a copy in main memory, and with the setting off the maps are freed (`FreeMaps`). One dressed material per material of
 the game's, kept across shifts. A build whose parts are not all known, or that lacks strut, handle or tube
 (`Result.Unknown`: the game's cutter changed), is not used; the game's model stays, with a warning. The game's mesh is
