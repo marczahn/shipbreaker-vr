@@ -40,6 +40,11 @@ namespace ShipbreakerVR
     // Dreh/VorbeiflugHoehe metres above the head; across that line (Dreh/VorbeiflugLinksNachRechts), turned by
     // Dreh/VorbeiflugWinkel degrees towards the player so the stern is not seen straight on; Dreh/VorbeiflugStrecke
     // metres long in Dreh/VorbeiflugDauer seconds.
+    // Its course set by the yard instead (Raik, 2026-11-30: not only where it starts, also which way it flies, e.g. along
+    // the yard the way the ship to be taken apart points): with Dreh/VorbeiflugKursWerft the path runs on the course
+    // Dreh/VorbeiflugKurs, degrees from the way the bay ship's root points (its nose, as the yard copy's +z), to the
+    // right seen from above, through the same middle; without a ship in the bay across the look as before. And
+    // Dreh/VorbeiflugSteigung degrees up (down with a minus), in both ways, about the same middle.
     // The course (Raik, 2026-11-26, so he need not look for the ship): a thin light yellow line along the path, only in
     // the counter's eye (VrTrailerCounter.Eye, the one OBS does not record), with a small mark where the ship is; while
     // waiting for it the path from where the head looks now (it is laid out for good when the sound starts).
@@ -249,6 +254,7 @@ namespace ShipbreakerVR
             flights++;
             Plugin.Log.LogInfo($"Trailer flyby {flights}: {what}, {drawn} renderers; "
                 + $"nearest {Vector3.Distance(head.position, nearest):0} m away at {bearing:0}° from the look, {Setting(VrSettings.TrailerFlybyHeight, 40f):0} m up, "
+                + $"{(VrSettings.TrailerFlybyCourseYard != null && VrSettings.TrailerFlybyCourseYard.Value ? $"course {Setting(VrSettings.TrailerFlybyCourse, 0f):0}° by the yard ({yardSaid}), " : "")}climb {Setting(VrSettings.TrailerFlybyClimb, 0f):0}°, "
                 + $"{half * 2f:0} m in {Setting(VrSettings.TrailerFlybyDuration, 14f):0.0} s, sound {lead:0.0} s before; from {from} to {to}");
         }
 
@@ -267,10 +273,40 @@ namespace ShipbreakerVR
             // Turned towards the player: it comes a little nearer, the nose and the side show, not the stern.
             direction = Quaternion.AngleAxis(Setting(VrSettings.TrailerFlybyAngle, 20f), up) * across;
             if (Vector3.Dot(direction, towards) > 0f) direction = Quaternion.AngleAxis(-2f * Setting(VrSettings.TrailerFlybyAngle, 20f), up) * across;
+            if (VrSettings.TrailerFlybyCourseYard != null && VrSettings.TrailerFlybyCourseYard.Value)
+            {
+                var yardAhead = YardAhead(up);
+                if (yardAhead.HasValue) direction = Quaternion.AngleAxis(Setting(VrSettings.TrailerFlybyCourse, 0f), up) * yardAhead.Value;
+            }
+            var climb = Mathf.Clamp(Setting(VrSettings.TrailerFlybyClimb, 0f), -89f, 89f) * Mathf.Deg2Rad;
+            direction = (Mathf.Cos(climb) * direction + Mathf.Sin(climb) * up).normalized;
             half = Setting(VrSettings.TrailerFlybyPath, 1200f) * 0.5f;
             start = nearest - direction * half;
             end = nearest + direction * half;
         }
+
+        // The way the ship in the bay points, level (its root's forward), looked up once a second; null without one.
+        private static Vector3? YardAhead(Vector3 up)
+        {
+            if (Time.unscaledTime >= yardLookAt)
+            {
+                yardLookAt = Time.unscaledTime + 1f;
+                var ship = VrTrailerSkin.CurrentShip(true);
+                var ahead = ship != null ? Vector3.ProjectOnPlane(ship.transform.forward, up) : Vector3.zero;
+                yardAhead = ahead.sqrMagnitude > 1e-4f ? ahead.normalized : (Vector3?)null;
+                var said = yardAhead.HasValue ? $"along {ship.name} {yardAhead.Value}" : "no ship in the bay, across the look";
+                if (said != yardSaid)
+                {
+                    yardSaid = said;
+                    Plugin.Log.LogInfo($"Trailer flyby: course by the yard: {said}");
+                }
+            }
+            return yardAhead;
+        }
+
+        private static float yardLookAt;
+        private static Vector3? yardAhead;
+        private static string yardSaid;
 
         // From VrUi.Draw with the eye's view and projection set on cmd: the course in the counter's eye.
         public static void DrawCourse(CommandBuffer cmd, int drawnEye)
