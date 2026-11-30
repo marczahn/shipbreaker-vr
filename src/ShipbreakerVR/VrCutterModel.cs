@@ -209,12 +209,18 @@ namespace ShipbreakerVR
         // is drawn on the GPU into a render texture with mipmaps; done once per map.
         private static readonly Dictionary<(int, Kind), RenderTexture> composed = new Dictionary<(int, Kind), RenderTexture>();
 
+        private const int SoftMapShrink = 2;
+
         private static Texture Composed(Texture source, Kind kind)
         {
             if (source == null) return null;
             if (composed.TryGetValue((source.GetInstanceID(), kind), out var known) && known != null) return known;
             var linear = kind == Kind.DarkLinear;
-            var target = new RenderTexture(source.width * 2, source.height, 0, RenderTextureFormat.ARGB32,
+            // Glow and heat at half the game's size (trial, Raik 2026-11-30): soft maps, and each is 11 MB of video
+            // memory instead of 45. Only these maps of the new cutter; the game's own cutter keeps the game's textures.
+            var shrink = kind == Kind.Color ? 1 : SoftMapShrink;
+            int wide = Math.Max(1, source.width / shrink), high = Math.Max(1, source.height / shrink);
+            var target = new RenderTexture(wide * 2, high, 0, RenderTextureFormat.ARGB32,
                 linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB)
             {
                 name = $"{source.name} for the new cutter",
@@ -232,8 +238,8 @@ namespace ShipbreakerVR
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, target.width, target.height, 0);
             GL.Clear(true, true, Color.black);
-            Graphics.DrawTexture(new Rect(0, 0, source.width, source.height), source);
-            Graphics.DrawTexture(new Rect(source.width, 0, source.width, source.height), source);
+            Graphics.DrawTexture(new Rect(0, 0, wide, high), source);
+            Graphics.DrawTexture(new Rect(wide, 0, wide, high), source);
             if (layer != null) Graphics.DrawTexture(new Rect(0, 0, target.width, target.height), layer);
             if (kind != Kind.Color)
             {
@@ -246,7 +252,7 @@ namespace ShipbreakerVR
             RenderTexture.active = before;
             composed[(source.GetInstanceID(), kind)] = target;
             textures.Add(target);
-            Plugin.Log.LogInfo($"Cutter model: '{source.name}' {source.width}x{source.height} drawn twice side by side{(layer != null ? ", own paint over it" : kind == Kind.Color ? ", without own paint" : ", new parts dark")}");
+            Plugin.Log.LogInfo($"Cutter model: '{source.name}' {source.width}x{source.height} drawn twice side by side at {target.width}x{target.height}{(layer != null ? ", own paint over it" : kind == Kind.Color ? ", without own paint" : ", new parts dark")}");
             return target;
         }
 
