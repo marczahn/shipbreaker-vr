@@ -103,7 +103,8 @@ namespace ShipbreakerVR
         public static ConfigEntry<float> TrailerFlybyGlow, TrailerFlybyMackerelGrey, TrailerFlybySeamWidth, TrailerFlybySeamGrey, TrailerFlybyYardWait, TrailerFlybyYardSmall, TrailerFlybyYardLod;
         public static ConfigEntry<float> TrailerFlybyBrightness, TrailerFlybyDistance, TrailerFlybyHeight, TrailerFlybyBearing, TrailerFlybyAngle,
             TrailerFlybyPath, TrailerFlybyDuration, TrailerFlybySoundLead, TrailerFlybyDelay, TrailerFlybyLength, TrailerFlybyPlumeSize, TrailerFlybyPlumeLength;
-        public static ConfigEntry<bool> TrailerFlybyLeftToRight, TrailerFlybyNosePlus, TrailerFlybyYardHullOnly;
+        public static ConfigEntry<bool> TrailerFlybyLeftToRight, TrailerFlybyNosePlus, TrailerFlybyYardHullOnly, TrailerFlybyCourseYard;
+        public static ConfigEntry<float> TrailerFlybyCourse, TrailerFlybyClimb;
         public static ConfigEntry<string> TrailerFlybySound, TrailerFlybyEngines;
         public static ConfigEntry<bool> TrailerFlashLight, TrailerFlashFog, TrailerHeadTrack, TrailerKioskNeutral, TrailerKioskGrey, TrailerFlybyLettering;
         public static ConfigEntry<float> TrailerHeadTrackX, TrailerHeadTrackY, TrailerHeadTrackSize;
@@ -452,6 +453,15 @@ namespace ShipbreakerVR
                     "Wo sein nächster Punkt liegt, in Grad von deiner Blickrichtung beim Start: 0 vorn, 90 rechts, -90 links, 180 hinten."), "Degrees.", Between(-180f, 180f));
             TrailerFlybyHeight = Bind("Dreh", "VorbeiflugHoehe", 40f,
                 ("How far above your head it passes, in metres (below with a minus).", "Wie hoch über deinem Kopf es vorbeifliegt, in Metern (darunter mit Minus)."), "Metres.", Between(-500f, 500f));
+            TrailerFlybyCourseYard = Bind("Dreh", "VorbeiflugKursWerft", false,
+                ("On: it flies on the fixed course VorbeiflugKurs, set by the yard (the way the ship in the bay points), not across your look; left to right and the angle then do nothing. Off: across your look as before.",
+                    "An: es fliegt den festen Kurs VorbeiflugKurs, ausgerichtet an der Werft (wohin das Schiff in der Bucht zeigt), nicht quer zu deinem Blick; „links nach rechts“ und der Winkel wirken dann nicht. Aus: quer zum Blick wie bisher."));
+            TrailerFlybyCourse = Bind("Dreh", "VorbeiflugKurs", 0f,
+                ("With VorbeiflugKursWerft: the course in degrees, 0 the way the ship in the bay points (its nose), 90 to its right, -90 to its left, 180 the other way.",
+                    "Mit VorbeiflugKursWerft: der Kurs in Grad, 0 dorthin, wohin das Schiff in der Bucht zeigt (seine Nase), 90 nach rechts davon, -90 nach links, 180 entgegen."), "Degrees.", Between(-180f, 180f));
+            TrailerFlybyClimb = Bind("Dreh", "VorbeiflugSteigung", 0f,
+                ("How steeply it climbs in degrees (falls with a minus); its middle stays where distance, direction and height put it.",
+                    "Wie steil es steigt, in Grad (sinkt mit Minus); die Mitte der Bahn bleibt, wo Abstand, Richtung und Höhe sie hinlegen."), "Degrees.", Between(-60f, 60f));
             TrailerFlybyLeftToRight = Bind("Dreh", "VorbeiflugLinksNachRechts", true,
                 ("On: it flies from left to right. Off: from right to left.", "An: es fliegt von links nach rechts. Aus: von rechts nach links."));
             TrailerFlybyBrightness = Bind("Dreh", "VorbeiflugHell", 1.6f,
