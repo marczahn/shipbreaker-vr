@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BBI.Unity.Game;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -15,6 +16,9 @@ namespace ShipbreakerVR
     // eyes), so it stays where the hand belongs while he looks down at it; a small cross shows where to look then
     // (when the head is turned as it was, the cross is in the middle of the view). Green still only in the real pose
     // relative to the real head, as the hold takes it.
+    // Raik, 2026-11-30: better the cutter's outline, as he sees the cutter itself in front of him in that pose. With the
+    // cutter in the right hand the ghost is the cutter: its parts (as they hang on the real controller this frame, kept
+    // when it is put away) see-through at the target pose with a box round them; the controller boxes are left out.
     internal static class VrTestGhost
     {
         static VrTestGhost() => VrSession.OnUnload("test ghost", Release);
@@ -30,6 +34,19 @@ namespace ShipbreakerVR
         // The head's pitch and roll when the pose was taken (degrees, as poses.csv's head_p and head_r).
         public static float HeadPitch, HeadRoll;
         private static readonly Vector3 EyesFromNeck = new Vector3(0f, 0.10f, 0.08f);
+
+        // The cutter's parts relative to the real controller's grip, as last seen in the hand.
+        private struct Part
+        {
+            public Mesh Mesh;
+            public int Subs;
+            public Matrix4x4 FromGrip;
+        }
+
+        private static readonly List<Part> Cutter = new List<Part>();
+        private static Bounds cutterBox;
+        private static Material fill, fillMet;
+        private static bool cutterLogged;
 
         private static Mesh mesh;
         private static Material material;
@@ -75,7 +92,11 @@ namespace ShipbreakerVR
             var toHead = Quaternion.Inverse(view.rotation) * was;
             var eyesMoved = toHead * EyesFromNeck - EyesFromNeck;
             var shown = new VrTestXr.Pose(eyesMoved + toHead * target.Position, toHead * target.Rotation);
-            Outline(shown, met ? Met : Ghost);
+            var headToWorld = Matrix4x4.TRS(view.position, view.rotation, Vector3.one * VrCamera.WorldScale);
+            if (real.HasValue) TakeCutter(headToWorld * Matrix4x4.TRS(real.Value.Position, real.Value.Rotation, Vector3.one));
+            var asCutter = Cutter.Count > 0;
+            if (asCutter) CutterBox(shown, met ? Met : Ghost);
+            else Outline(shown, met ? Met : Ghost);
             // Where to look: a small cross 1 m along the head's look as it was.
             var look = eyesMoved + toHead * Vector3.forward;
             var across = toHead * Vector3.right * 0.03f;
@@ -84,7 +105,7 @@ namespace ShipbreakerVR
             Line(look - upward, look + upward, met ? Met : Ghost);
             if (real.HasValue)
             {
-                Outline(real.Value, met ? Met : Real);
+                if (!asCutter) Outline(real.Value, met ? Met : Real);
                 Line(real.Value.Position, shown.Position, met ? Met : Ghost);
             }
             if (mesh == null)
@@ -99,7 +120,67 @@ namespace ShipbreakerVR
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 10f);
             if (material == null) material = VrUtil.OverlayMaterial();
             // Poses relative to the head, drawn at the VR camera (the head in the world), at the world's scale.
-            cmd.DrawMesh(mesh, Matrix4x4.TRS(view.position, view.rotation, Vector3.one * VrCamera.WorldScale), material, 0, 0);
+            cmd.DrawMesh(mesh, headToWorld, material, 0, 0);
+            if (asCutter)
+            {
+                if (fill == null) fill = VrUtil.OverlayMaterial(new Color(Ghost.r, Ghost.g, Ghost.b, 0.3f));
+                if (fillMet == null) fillMet = VrUtil.OverlayMaterial(new Color(Met.r, Met.g, Met.b, 0.3f));
+                var ghostGrip = headToWorld * Matrix4x4.TRS(shown.Position, shown.Rotation, Vector3.one);
+                foreach (var part in Cutter)
+                    for (var sub = 0; sub < part.Subs; sub++) cmd.DrawMesh(part.Mesh, ghostGrip * part.FromGrip, met ? fillMet : fill, sub, 0);
+            }
+        }
+
+        // The cutter's parts in the right hand, relative to the real grip (in the world); kept when it is not in the hand.
+        private static void TakeCutter(Matrix4x4 gripToWorld)
+        {
+            if (Hand != VrTestXr.Device.Right || VrToolModels.Equipped != EquipmentController.Equipment.CuttingTool) return;
+            var point = VrToolModels.EquipmentPoint;
+            if (point == null) return;
+            var toGrip = gripToWorld.inverse;
+            Cutter.Clear();
+            var first = true;
+            foreach (var renderer in point.GetComponentsInChildren<Renderer>())
+            {
+                if (!renderer.enabled) continue;
+                Mesh shape = null;
+                if (renderer is MeshRenderer)
+                {
+                    var filter = renderer.GetComponent<MeshFilter>();
+                    shape = filter != null ? filter.sharedMesh : null;
+                }
+                else if (renderer is SkinnedMeshRenderer skinned) shape = skinned.sharedMesh;
+                if (shape == null) continue;
+                var fromGrip = toGrip * renderer.transform.localToWorldMatrix;
+                Cutter.Add(new Part { Mesh = shape, Subs = shape.subMeshCount, FromGrip = fromGrip });
+                // The box round all parts, in the grip's axes (the head's metres, as the poses).
+                var b = shape.bounds;
+                for (var i = 0; i < 8; i++)
+                {
+                    var corner = fromGrip.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                    if (first) cutterBox = new Bounds(corner, Vector3.zero);
+                    else cutterBox.Encapsulate(corner);
+                    first = false;
+                }
+            }
+            if (!cutterLogged && Cutter.Count > 0)
+            {
+                cutterLogged = true;
+                Plugin.Log.LogInfo($"Test ghost: the cutter as the ghost, {Cutter.Count} part(s), box {cutterBox.size} m round {cutterBox.center} from the grip");
+            }
+        }
+
+        // A box round the cutter at the pose (relative to the head), and where the grip is.
+        private static void CutterBox(VrTestXr.Pose pose, Color color)
+        {
+            var corners = new Vector3[8];
+            for (var i = 0; i < 8; i++)
+            {
+                var local = (cutterBox.center + Vector3.Scale(cutterBox.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                corners[i] = pose.Position + pose.Rotation * local;
+            }
+            int[] edges = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7 };
+            for (var i = 0; i < edges.Length; i += 2) Line(corners[edges[i]], corners[edges[i + 1]], color);
         }
 
         private static void Outline(VrTestXr.Pose pose, Color color)
@@ -131,8 +212,13 @@ namespace ShipbreakerVR
         {
             if (mesh != null) Object.Destroy(mesh);
             if (material != null) Object.Destroy(material);
+            if (fill != null) Object.Destroy(fill);
+            if (fillMet != null) Object.Destroy(fillMet);
             mesh = null;
             material = null;
+            fill = fillMet = null;
+            Cutter.Clear();
+            cutterLogged = false;
         }
     }
 }
