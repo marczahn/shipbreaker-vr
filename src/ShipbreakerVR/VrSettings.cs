@@ -474,7 +474,9 @@ namespace ShipbreakerVR
                 ("Seconds the sound starts before the ship moves.", "Sekunden, die der Ton vor dem Schiff beginnt."), "Seconds.", Between(0f, 15f));
             TrailerFlybyAngle = Bind("Dreh", "VorbeiflugWinkel", 20f,
                 "Degrees the path is turned towards you from straight across, so the nose and the side show rather than the stern.", Between(-60f, 60f));
-            TrailerFlybyPath = Bind("Dreh", "VorbeiflugStrecke", 1200f, "How long the path is, in metres.", Between(100f, 6000f));
+            TrailerFlybyPath = Bind("Dreh", "VorbeiflugStrecke", 1200f,
+                ("How long the path is, in metres, half before and half after its middle (where distance, direction and height put it): longer moves its start and end further out. In the same time, so it flies faster.",
+                    "Wie lang die Bahn ist, in Metern, je zur Hälfte vor und hinter ihrer Mitte (dort, wo Abstand, Richtung und Höhe sie hinlegen): länger schiebt Start und Ende weiter hinaus. In derselben Dauer, also schneller."), "Metres.", Between(100f, 6000f));
             TrailerFlybyLength = Bind("Dreh", "VorbeiflugLaenge", 90f, "How long the ship is, in metres.", Between(5f, 500f));
             TrailerFlybyNosePlus = Bind("Dreh", "VorbeiflugNaseVorn", true, "The ship's nose at the + end of its mesh's long axis (false: the - end, if it flies backwards).");
             TrailerFlybyPlumeSize = Bind("Dreh", "VorbeiflugFlammeBreite", 0.5f, "How wide each engine's flame is, against the hull's height.", Between(0.1f, 2f));

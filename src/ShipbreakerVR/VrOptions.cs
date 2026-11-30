@@ -245,6 +245,7 @@ namespace ShipbreakerVR
                 new BoolRow { Label = L("Flyby course set by the yard", "Vorbeiflug-Kurs an der Werft"), Entry = VrSettings.TrailerFlybyCourseYard },
                 new SliderRow { Label = L("Flyby course (°, 0 = bay ship's nose)", "Vorbeiflug-Kurs (°, 0 = Nase des Werftschiffs)"), Entry = VrSettings.TrailerFlybyCourse, Format = "0", Step = 5f },
                 new SliderRow { Label = L("Flyby climb (°)", "Vorbeiflug-Steigung (°)"), Entry = VrSettings.TrailerFlybyClimb, Format = "0", Step = 1f },
+                new SliderRow { Label = L("Flyby path length (m)", "Vorbeiflug-Strecke (m)"), Entry = VrSettings.TrailerFlybyPath, Format = "0", Step = 50f },
                 new SliderRow { Label = L("Flyby duration (s)", "Vorbeiflug-Dauer (s)"), Entry = VrSettings.TrailerFlybyDuration, Format = "0", Step = 1f },
                 new SliderRow { Label = L("Flyby sound ahead (s)", "Vorbeiflug-Tonvorlauf (s)"), Entry = VrSettings.TrailerFlybySoundLead, Format = "0.0", Step = 0.5f },
                 new SliderRow { Label = L("Flyby delay (s)", "Vorbeiflug-Verzögerung (s)"), Entry = VrSettings.TrailerFlybyDelay, Format = "0", Step = 1f },
