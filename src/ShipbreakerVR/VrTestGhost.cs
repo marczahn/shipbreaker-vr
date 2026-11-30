@@ -5,26 +5,33 @@ using UnityEngine.Rendering;
 
 namespace ShipbreakerVR
 {
-    // Test scripts (ghost left|right X Y Z P Y R, VrTestScript), for the trailer (the actor, 2026-11-24): where Raik should
-    // put his real hand before a take, so that a held hand (left|right hold) has hardly any way to go when it is
-    // released. A wire outline of a controller at the given grip pose relative to the head (cyan) and one at the real
-    // controller (white), joined by a line; both turn green once they meet within Near and Turn. Drawn in the eye the
-    // take counter uses (VrTrailerCounter.Eye, the one OBS does not record), on top of everything.
+    // Test scripts (ghost left|right X Y Z P Y R [HP HR], VrTestScript), for the trailer (the actor, 2026-11-24): where
+    // Raik should put his real hand before a take, so that a held hand (left|right hold) has hardly any way to go when it
+    // is released. Drawn in the eye the take counter uses (VrTrailerCounter.Eye, the one OBS does not record), on top of
+    // everything.
     // Raik, 2026-11-30: the target outline could not be seen. Fixed to the head it sat 60 cm below the eyes, 73 degrees
     // below the look, and moved along when he looked down. Now it is drawn for a head turned as when the pose was taken
     // (HeadPitch, HeadRoll; only the heading follows the real head, turned about a neck 10 cm below and 8 cm behind the
-    // eyes), so it stays where the hand belongs while he looks down at it; a small cross shows where to look then
-    // (when the head is turned as it was, the cross is in the middle of the view). Green still only in the real pose
-    // relative to the real head, as the hold takes it.
+    // eyes), so it stays where the hand belongs while he looks down at it.
     // Raik, 2026-11-30: better the cutter's outline, as he sees the cutter itself in front of him in that pose. With the
     // cutter in the right hand the ghost is the cutter: its parts (as they hang on the real controller this frame, kept
-    // when it is put away) see-through at the target pose with a box round them; the controller boxes are left out.
+    // when it is put away) see-through at the target pose; else a wire controller (cyan) and one at the real controller
+    // (white), joined by a line.
+    // Raik via the actor, 2026-11-30: it never turned green, as green was checked against the real head while the ghost
+    // was drawn for the head as it was. Now two checks, each logged on and off:
+    // - the look: the real head within LookTurn degrees of the head as it was (its heading follows anyway); shown as the
+    //   recording frame's middle mark (square and wings) in turquoise where the recorded middle should be
+    //   (VrTrailerOverlay.DrawMiddleMark), Raik lays his own middle mark on it;
+    // - the hand: the real controller against the drawn ghost, both in the real head's axes, within Near and Turn.
+    // "is on the ghost" (the script waits for it, then holds the hand relative to the head) only with both. The box
+    // round the cutter is gone (the log gave 1.1 m round its one part).
     internal static class VrTestGhost
     {
         static VrTestGhost() => VrSession.OnUnload("test ghost", Release);
 
-        private const float Near = 0.02f;
-        private const float Turn = 8f;
+        private const float Near = 0.03f;
+        private const float Turn = 10f;
+        private const float LookTurn = 2f;
         private static readonly Color Ghost = new Color(0.2f, 0.95f, 1f, 0.9f);
         private static readonly Color Real = new Color(1f, 1f, 1f, 0.9f);
         private static readonly Color Met = new Color(0.25f, 1f, 0.3f, 1f);
@@ -41,16 +48,16 @@ namespace ShipbreakerVR
             public Mesh Mesh;
             public int Subs;
             public Matrix4x4 FromGrip;
+            public string Name;
         }
 
         private static readonly List<Part> Cutter = new List<Part>();
-        private static Bounds cutterBox;
         private static Material fill, fillMet;
         private static bool cutterLogged;
 
         private static Mesh mesh;
         private static Material material;
-        private static bool wasMet;
+        private static bool wasMet, wasLook, wasHand;
         private static readonly List<Vector3> Vertices = new List<Vector3>();
         private static readonly List<Color> Colors = new List<Color>();
         private static readonly List<int> Indices = new List<int>();
@@ -59,8 +66,8 @@ namespace ShipbreakerVR
         private static readonly Vector3 BoxMin = new Vector3(-0.025f, -0.035f, -0.06f);
         private static readonly Vector3 BoxMax = new Vector3(0.025f, 0.035f, 0.08f);
 
-        // From VrUi.Draw with the eye's view and projection set on cmd.
-        public static void Draw(CommandBuffer cmd, int drawnEye)
+        // From VrUi.Draw with the eye's view and projection set on cmd; eyeView: that eye's view matrix.
+        public static void Draw(CommandBuffer cmd, int drawnEye, Matrix4x4 eyeView)
         {
             if (!Target.HasValue || drawnEye != VrTrailerCounter.Eye) return;
             var vr = VrCamera.Instance;
@@ -70,21 +77,8 @@ namespace ShipbreakerVR
             VrTestXr.Pose? real = head.HasValue && grip.HasValue ? VrTestXr.Relative(head.Value, grip.Value) : (VrTestXr.Pose?)null;
             var target = Target.Value;
             var view = vr.Camera.transform;
-            var met = false;
-            if (real.HasValue)
-            {
-                var distance = Vector3.Distance(real.Value.Position, target.Position);
-                var angle = Quaternion.Angle(real.Value.Rotation, target.Rotation);
-                met = distance <= Near && angle <= Turn;
-                if (met != wasMet)
-                    Plugin.Log.LogInfo($"Test ghost: the {(Hand == VrTestXr.Device.Left ? "left" : "right")} controller {(met ? "is on" : "left")} the ghost ({distance * 100f:0.0} cm, {angle:0} degrees)");
-            }
-            wasMet = met;
 
-            Vertices.Clear();
-            Colors.Clear();
-            Indices.Clear();
-            // The head as it was (its heading from the real one) in the real head's axes.
+            // The head as it was (its heading from the real one), and the target pose for it in the real head's axes.
             var up = view.parent != null ? view.parent.up : Vector3.up;
             var flat = Vector3.ProjectOnPlane(view.forward, up);
             if (flat.sqrMagnitude < 1e-4f) flat = Vector3.ProjectOnPlane(-view.up, up);
@@ -92,21 +86,39 @@ namespace ShipbreakerVR
             var toHead = Quaternion.Inverse(view.rotation) * was;
             var eyesMoved = toHead * EyesFromNeck - EyesFromNeck;
             var shown = new VrTestXr.Pose(eyesMoved + toHead * target.Position, toHead * target.Rotation);
+
+            var side = Hand == VrTestXr.Device.Left ? "left" : "right";
+            var lookOff = Quaternion.Angle(view.rotation, was);
+            var lookOn = lookOff <= LookTurn;
+            if (lookOn != wasLook)
+                Plugin.Log.LogInfo($"Test ghost: the look {(lookOn ? "is on" : "left")} the head as it was ({lookOff:0.0} degrees)");
+            wasLook = lookOn;
+            var handOn = false;
+            if (real.HasValue)
+            {
+                var distance = Vector3.Distance(real.Value.Position, shown.Position);
+                var angle = Quaternion.Angle(real.Value.Rotation, shown.Rotation);
+                handOn = distance <= Near && angle <= Turn;
+                if (handOn != wasHand)
+                    Plugin.Log.LogInfo($"Test ghost: the {side} hand {(handOn ? "is on" : "left")} the drawn ghost ({distance * 100f:0.0} cm, {angle:0} degrees)");
+            }
+            wasHand = handOn;
+            var met = lookOn && handOn;
+            if (met != wasMet)
+                Plugin.Log.LogInfo($"Test ghost: the {side} controller {(met ? "is on" : "left")} the ghost (look {lookOff:0.0} degrees off, hand {(handOn ? "on" : "off")})");
+            wasMet = met;
+
+            Vertices.Clear();
+            Colors.Clear();
+            Indices.Clear();
             var headToWorld = Matrix4x4.TRS(view.position, view.rotation, Vector3.one * VrCamera.WorldScale);
             if (real.HasValue) TakeCutter(headToWorld * Matrix4x4.TRS(real.Value.Position, real.Value.Rotation, Vector3.one));
             var asCutter = Cutter.Count > 0;
-            if (asCutter) CutterBox(shown, met ? Met : Ghost);
-            else Outline(shown, met ? Met : Ghost);
-            // Where to look: a small cross 1 m along the head's look as it was.
-            var look = eyesMoved + toHead * Vector3.forward;
-            var across = toHead * Vector3.right * 0.03f;
-            var upward = toHead * Vector3.up * 0.03f;
-            Line(look - across, look + across, met ? Met : Ghost);
-            Line(look - upward, look + upward, met ? Met : Ghost);
+            if (!asCutter) Outline(shown, handOn ? Met : Ghost);
             if (real.HasValue)
             {
-                if (!asCutter) Outline(real.Value, met ? Met : Real);
-                Line(real.Value.Position, shown.Position, met ? Met : Ghost);
+                if (!asCutter) Outline(real.Value, handOn ? Met : Real);
+                Line(real.Value.Position, shown.Position, handOn ? Met : Ghost);
             }
             if (mesh == null)
             {
@@ -127,8 +139,10 @@ namespace ShipbreakerVR
                 if (fillMet == null) fillMet = VrUtil.OverlayMaterial(new Color(Met.r, Met.g, Met.b, 0.3f));
                 var ghostGrip = headToWorld * Matrix4x4.TRS(shown.Position, shown.Rotation, Vector3.one);
                 foreach (var part in Cutter)
-                    for (var sub = 0; sub < part.Subs; sub++) cmd.DrawMesh(part.Mesh, ghostGrip * part.FromGrip, met ? fillMet : fill, sub, 0);
+                    for (var sub = 0; sub < part.Subs; sub++) cmd.DrawMesh(part.Mesh, ghostGrip * part.FromGrip, handOn ? fillMet : fill, sub, 0);
             }
+            // Where the recorded picture's middle should be for the head as it was: the frame's middle mark, turquoise.
+            VrTrailerOverlay.DrawMiddleMark(cmd, (Vector3)eyeView.inverse.GetColumn(3), was * Quaternion.Inverse(view.rotation), lookOn ? Met : Ghost);
         }
 
         // The cutter's parts in the right hand, relative to the real grip (in the world); kept when it is not in the hand.
@@ -139,7 +153,6 @@ namespace ShipbreakerVR
             if (point == null) return;
             var toGrip = gripToWorld.inverse;
             Cutter.Clear();
-            var first = true;
             foreach (var renderer in point.GetComponentsInChildren<Renderer>())
             {
                 if (!renderer.enabled) continue;
@@ -152,35 +165,19 @@ namespace ShipbreakerVR
                 else if (renderer is SkinnedMeshRenderer skinned) shape = skinned.sharedMesh;
                 if (shape == null) continue;
                 var fromGrip = toGrip * renderer.transform.localToWorldMatrix;
-                Cutter.Add(new Part { Mesh = shape, Subs = shape.subMeshCount, FromGrip = fromGrip });
-                // The box round all parts, in the grip's axes (the head's metres, as the poses).
-                var b = shape.bounds;
-                for (var i = 0; i < 8; i++)
+                Cutter.Add(new Part
                 {
-                    var corner = fromGrip.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
-                    if (first) cutterBox = new Bounds(corner, Vector3.zero);
-                    else cutterBox.Encapsulate(corner);
-                    first = false;
-                }
+                    Mesh = shape,
+                    Subs = shape.subMeshCount,
+                    FromGrip = fromGrip,
+                    Name = $"'{renderer.name}' ({renderer.GetType().Name}, mesh '{shape.name}', bounds {shape.bounds.size}, scale {renderer.transform.lossyScale}, at {(Vector3)fromGrip.GetColumn(3)} from the grip)",
+                });
             }
             if (!cutterLogged && Cutter.Count > 0)
             {
                 cutterLogged = true;
-                Plugin.Log.LogInfo($"Test ghost: the cutter as the ghost, {Cutter.Count} part(s), box {cutterBox.size} m round {cutterBox.center} from the grip");
+                Plugin.Log.LogInfo($"Test ghost: the cutter as the ghost, {Cutter.Count} part(s): {string.Join("; ", Cutter.ConvertAll(c => c.Name))}");
             }
-        }
-
-        // A box round the cutter at the pose (relative to the head), and where the grip is.
-        private static void CutterBox(VrTestXr.Pose pose, Color color)
-        {
-            var corners = new Vector3[8];
-            for (var i = 0; i < 8; i++)
-            {
-                var local = (cutterBox.center + Vector3.Scale(cutterBox.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
-                corners[i] = pose.Position + pose.Rotation * local;
-            }
-            int[] edges = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7 };
-            for (var i = 0; i < edges.Length; i += 2) Line(corners[edges[i]], corners[edges[i + 1]], color);
         }
 
         private static void Outline(VrTestXr.Pose pose, Color color)
@@ -219,6 +216,7 @@ namespace ShipbreakerVR
             fill = fillMet = null;
             Cutter.Clear();
             cutterLogged = false;
+            wasMet = wasLook = wasHand = false;
         }
     }
 }
