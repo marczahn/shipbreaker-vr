@@ -9,6 +9,12 @@ namespace ShipbreakerVR
     // released. A wire outline of a controller at the given grip pose relative to the head (cyan) and one at the real
     // controller (white), joined by a line; both turn green once they meet within Near and Turn. Drawn in the eye the
     // take counter uses (VrTrailerCounter.Eye, the one OBS does not record), on top of everything.
+    // Raik, 2026-11-30: the target outline could not be seen. Fixed to the head it sat 60 cm below the eyes, 73 degrees
+    // below the look, and moved along when he looked down. Now it is drawn for a head turned as when the pose was taken
+    // (HeadPitch, HeadRoll; only the heading follows the real head, turned about a neck 10 cm below and 8 cm behind the
+    // eyes), so it stays where the hand belongs while he looks down at it; a small cross shows where to look then
+    // (when the head is turned as it was, the cross is in the middle of the view). Green still only in the real pose
+    // relative to the real head, as the hold takes it.
     internal static class VrTestGhost
     {
         static VrTestGhost() => VrSession.OnUnload("test ghost", Release);
@@ -21,6 +27,9 @@ namespace ShipbreakerVR
 
         public static VrTestXr.Device Hand = VrTestXr.Device.Right;
         public static VrTestXr.Pose? Target;
+        // The head's pitch and roll when the pose was taken (degrees, as poses.csv's head_p and head_r).
+        public static float HeadPitch, HeadRoll;
+        private static readonly Vector3 EyesFromNeck = new Vector3(0f, 0.10f, 0.08f);
 
         private static Mesh mesh;
         private static Material material;
@@ -43,6 +52,7 @@ namespace ShipbreakerVR
             var grip = VrTestXr.GetReported((int)Hand);
             VrTestXr.Pose? real = head.HasValue && grip.HasValue ? VrTestXr.Relative(head.Value, grip.Value) : (VrTestXr.Pose?)null;
             var target = Target.Value;
+            var view = vr.Camera.transform;
             var met = false;
             if (real.HasValue)
             {
@@ -57,11 +67,25 @@ namespace ShipbreakerVR
             Vertices.Clear();
             Colors.Clear();
             Indices.Clear();
-            Outline(target, met ? Met : Ghost);
+            // The head as it was (its heading from the real one) in the real head's axes.
+            var up = view.parent != null ? view.parent.up : Vector3.up;
+            var flat = Vector3.ProjectOnPlane(view.forward, up);
+            if (flat.sqrMagnitude < 1e-4f) flat = Vector3.ProjectOnPlane(-view.up, up);
+            var was = Quaternion.LookRotation(flat.normalized, up) * Quaternion.Euler(HeadPitch, 0f, HeadRoll);
+            var toHead = Quaternion.Inverse(view.rotation) * was;
+            var eyesMoved = toHead * EyesFromNeck - EyesFromNeck;
+            var shown = new VrTestXr.Pose(eyesMoved + toHead * target.Position, toHead * target.Rotation);
+            Outline(shown, met ? Met : Ghost);
+            // Where to look: a small cross 1 m along the head's look as it was.
+            var look = eyesMoved + toHead * Vector3.forward;
+            var across = toHead * Vector3.right * 0.03f;
+            var upward = toHead * Vector3.up * 0.03f;
+            Line(look - across, look + across, met ? Met : Ghost);
+            Line(look - upward, look + upward, met ? Met : Ghost);
             if (real.HasValue)
             {
                 Outline(real.Value, met ? Met : Real);
-                Line(real.Value.Position, target.Position, met ? Met : Ghost);
+                Line(real.Value.Position, shown.Position, met ? Met : Ghost);
             }
             if (mesh == null)
             {
@@ -75,7 +99,6 @@ namespace ShipbreakerVR
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 10f);
             if (material == null) material = VrUtil.OverlayMaterial();
             // Poses relative to the head, drawn at the VR camera (the head in the world), at the world's scale.
-            var view = vr.Camera.transform;
             cmd.DrawMesh(mesh, Matrix4x4.TRS(view.position, view.rotation, Vector3.one * VrCamera.WorldScale), material, 0, 0);
         }
 

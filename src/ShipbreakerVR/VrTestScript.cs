@@ -30,9 +30,12 @@ namespace ShipbreakerVR
     //                                      game time, the runtime's poses (head, grips, aims; position and angles), each
     //                                      grip relative to the head, both controllers' trigger, grip and buttons; a log
     //                                      line when a trigger goes past 0.5, with the hold command for that grip
-    //   ghost left|right X Y Z P Y R       a wire outline of a controller at that pose relative to the head, and one at the
-    //                                      real controller, in the counter's eye only (not recorded); green once they
-    //                                      meet within 2 cm and 8 degrees; ghost off
+    //   ghost left|right X Y Z P Y R [HP HR]  a wire outline of a controller at that pose relative to the head, and one at
+    //                                      the real controller, in the counter's eye only (not recorded); green once they
+    //                                      meet within 2 cm and 8 degrees; ghost off. HP HR: the head's pitch and roll
+    //                                      the pose was taken at (poses.csv head_p, head_r; 0 0 if left out): the
+    //                                      outline is drawn for a head turned like that (only its heading follows the
+    //                                      real head), so one can look down at it; a small cross shows where to look
     //   move head|left|right X Y Z [P Y R] in T [EASING] [async]
     //                                      glides there over T seconds and waits for it; with async the next lines run
     //                                      at once, so head and hands move together. EASING: linear (default), ease
@@ -498,7 +501,10 @@ namespace ShipbreakerVR
                     else
                     {
                         VrTestGhost.Hand = ParseDevice(words[1]);
-                        VrTestGhost.Target = ParsePose(words.Skip(2).ToArray(), null);
+                        var args = words.Skip(2).ToArray();
+                        VrTestGhost.HeadPitch = args.Length >= 8 ? Number(args[6]) : 0f;
+                        VrTestGhost.HeadRoll = args.Length >= 8 ? Number(args[7]) : 0f;
+                        VrTestGhost.Target = ParsePose(args.Length >= 8 ? args.Take(6).ToArray() : args, null);
                     }
                     return;
                 case "aim":
