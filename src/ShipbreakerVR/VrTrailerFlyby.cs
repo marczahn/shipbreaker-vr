@@ -67,6 +67,9 @@ namespace ShipbreakerVR
         private static Mesh quad;
         private static GameObject mackerel;
         private static bool mackerelAsked;
+        // The game's decal prefabs for the Mackerel's lettering (company name and logo), loaded with it.
+        private static GameObject letteringName, letteringLogo;
+        private const string LetteringCompany = "Hudson";
         private static readonly Dictionary<Material, Material> Brightened = new Dictionary<Material, Material>();
         private static Mesh seamMesh;
         private static float seamWidth;
@@ -421,11 +424,24 @@ namespace ShipbreakerVR
             return material;
         }
 
-        // The simplified Mackerel from the game's catalog, once, in the background.
+        // The simplified Mackerel from the game's catalog, once, in the background; with it the game's decals for its
+        // lettering (Raik, 2026-11-30: the lettering was missing, as no ship in the yard had a company name decal loaded).
         private static void AskMackerel()
         {
             mackerelAsked = true;
-            const string file = "Narrative_MackerelShelledOut_NarrativeShip_PREFAB.prefab";
+            Ask("Narrative_MackerelShelledOut_NarrativeShip_PREFAB.prefab", "the simplified Mackerel", prefab =>
+            {
+                mackerel = prefab;
+                if (prefab != null) Plugin.Log.LogInfo("Trailer flyby: simplified Mackerel loaded: " + Describe(prefab));
+            });
+            if (VrSettings.TrailerFlybyLettering != null && !VrSettings.TrailerFlybyLettering.Value) return;
+            Ask($"PRF_Decal_CompanyNames_{LetteringCompany}.prefab", "the company name decal", prefab => letteringName = prefab);
+            Ask($"PRF_Decal_CompanyLogo_{LetteringCompany}.prefab", "the company logo decal", prefab => letteringLogo = prefab);
+        }
+
+        // A prefab from the game's catalog by its file name, in the background.
+        private static void Ask(string file, string what, Action<GameObject> done)
+        {
             try
             {
                 foreach (var locator in Addressables.ResourceLocators)
@@ -435,12 +451,12 @@ namespace ShipbreakerVR
                         foreach (var location in locations)
                         {
                             if (location.InternalId == null || !location.InternalId.EndsWith(file, StringComparison.OrdinalIgnoreCase)) continue;
-                            Plugin.Log.LogInfo($"Trailer flyby: loading the simplified Mackerel ({location.InternalId})");
+                            Plugin.Log.LogInfo($"Trailer flyby: loading {what} ({location.InternalId})");
                             Addressables.LoadAssetAsync<GameObject>(location).Completed += handle =>
                             {
-                                mackerel = handle.Result;
-                                Plugin.Log.LogInfo(mackerel != null ? "Trailer flyby: simplified Mackerel loaded: " + Describe(mackerel)
-                                    : $"Trailer flyby: the simplified Mackerel did not load ({handle.OperationException?.Message})");
+                                if (handle.Result == null)
+                                    Plugin.Log.LogInfo($"Trailer flyby: {what} did not load ({handle.OperationException?.Message})");
+                                done(handle.Result);
                             };
                             return;
                         }
@@ -449,8 +465,16 @@ namespace ShipbreakerVR
             }
             catch (Exception e)
             {
-                Plugin.Log.LogWarning($"Trailer flyby: the simplified Mackerel not loaded ({e.Message})");
+                Plugin.Log.LogWarning($"Trailer flyby: {what} not loaded ({e.Message})");
             }
+        }
+
+        // The material of a decal prefab's projector.
+        private static Material DecalMaterial(GameObject prefab)
+        {
+            if (prefab == null) return null;
+            var projector = prefab.GetComponentsInChildren<DecalProjector>(true).FirstOrDefault(d => d.material != null);
+            return projector != null ? projector.material : null;
         }
 
         private static string Describe(GameObject prefab) => string.Join(", ", prefab.GetComponentsInChildren<MeshFilter>(true)
@@ -564,12 +588,19 @@ namespace ShipbreakerVR
                 Plugin.Log.LogInfo($"Trailer flyby: decals in the scene not read ({e.Message})");
             }
             var fromScene = name != null;
+            var fromCatalog = false;
+            if (name == null)
+            {
+                name = DecalMaterial(letteringName);
+                fromCatalog = name != null;
+            }
             if (name == null)
                 name = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name.StartsWith(names, StringComparison.Ordinal)
                     && m.shader != null && m.shader.name.IndexOf("Decal", StringComparison.OrdinalIgnoreCase) >= 0);
-            if (name == null) return "no company name decal loaded, no lettering";
+            if (name == null) return $"no company name decal loaded{(letteringName != null ? " (the catalog's has no projector material)" : "")}, no lettering";
             var company = name.name.Substring(names.Length).Replace(" (Instance)", "");
-            Material logo = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name == logos + company);
+            var logo = fromCatalog ? DecalMaterial(letteringLogo) : null;
+            if (logo == null) logo = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name == logos + company);
             if (logo == null)
             {
                 var texture = Resources.FindObjectsOfTypeAll<Texture2D>().FirstOrDefault(t => t != null && t.name == logos + company);
@@ -590,7 +621,7 @@ namespace ShipbreakerVR
                 Decal(body, name, new Vector3(side * 9.14f, 1.78f, -8.3f), turn, new Vector3(5.2f, 2.6f, 1.2f));
                 if (logo != null) Decal(body, logo, new Vector3(side * 9.14f, -1.78f, -8.3f), turn, new Vector3(2f, 2f, 1.2f));
             }
-            var said = $"lettering {company}{(fromScene ? " (from the ships here)" : " (loaded, not on a ship here)")}{(logo != null ? " with its logo" : ", no logo")}";
+            var said = $"lettering {company}{(fromScene ? " (from the ships here)" : fromCatalog ? " (the game's decal, loaded with the Mackerel)" : " (loaded, not on a ship here)")}{(logo != null ? " with its logo" : ", no logo")}";
             Plugin.Log.LogInfo("Trailer flyby: Mackerel " + said);
             return said;
         }

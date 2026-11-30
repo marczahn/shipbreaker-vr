@@ -35,7 +35,10 @@ namespace ShipbreakerVR
     //   the station's parts in front cut them; Dreh/BlitzStrahlen, Dreh/BlitzStrahlenWinkel. Its material is a copy of a
     //   loaded transparent HDRP/Unlit material of the game (shader variants of our own may be stripped);
     // - optionally (Dreh/BlitzNebel) HDRP's volumetric fog for the flash only, lit by our light: real shafts, but
-    //   expensive in VR, so off by default; the frame time is logged.
+    //   expensive in VR, so off by default; the frame time is logged. Its thickness follows the light (Raik, 2026-11-30:
+    //   the sky went darker at once when the light began and came back at once at its end): HDRP fogs the sky as at
+    //   the fog's farthest distance (100 km), so a fixed 100 km fog from the start dimmed it to a third. Now the fog's
+    //   extinction is the game's own plus the light's level over Dreh/BlitzNebelDichte, nothing added without light.
     // Called off with the flash (X+B again, the shift left, Drehwerkzeuge off) and at its end: our volume, light and rays
     // gone, the sun's shadows and the camera's frame settings back. Logs "Trailer flash light:" at the start, the peak
     // and the end, with the frame time before and during.
@@ -75,6 +78,9 @@ namespace ShipbreakerVR
         private static Vector3 raysAt;
         private static ExposureMode gameMode;
         private static float gameFixed, gameCompensation, gameBloom, gameScatter;
+        // The game's own fog's extinction (1 / its mean free path, 0 without fog), kept under the flash's.
+        private static float gameExtinction;
+        private static string stackFrom;
         private static float frameBefore = 1f / 72f, frameSum, renderSum, peakFrame;
         private static int frameCount;
         private static HDAdditionalCameraData forcedOn;
@@ -199,7 +205,22 @@ namespace ShipbreakerVR
         {
             made = true;
             var vr = VrCamera.Instance;
-            var stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
+            // The VR camera's own volume stack (VolumeManager's default one may hold only default values).
+            VolumeStack stack = null;
+            stackFrom = "the VR camera's";
+            try
+            {
+                if (vr != null && vr.Camera != null) stack = HDCamera.GetOrCreate(vr.Camera, 0).volumeStack;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogInfo($"Trailer flash light: the VR camera's volume stack not read ({e.Message})");
+            }
+            if (stack == null)
+            {
+                stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
+                stackFrom = "the default";
+            }
             if (vr == null || vr.Camera == null || stack == null)
             {
                 Plugin.Log.LogWarning("Trailer flash light: no VR camera or volume stack, no light");
@@ -213,6 +234,8 @@ namespace ShipbreakerVR
             var gameGlow = stack.GetComponent<Bloom>();
             gameBloom = gameGlow.intensity.value;
             gameScatter = gameGlow.scatter.value;
+            var gameFog = stack.GetComponent<HdFog>();
+            gameExtinction = gameFog != null && gameFog.enabled.value && gameFog.meanFreePath.value > 0f ? 1f / gameFog.meanFreePath.value : 0f;
 
             sun = Object.FindObjectsOfType<Light>().Where(l => l != null && l.type == LightType.Directional && l.isActiveAndEnabled)
                 .OrderByDescending(l => l.intensity).FirstOrDefault();
@@ -245,7 +268,7 @@ namespace ShipbreakerVR
                 fog = profile.Add<HdFog>();
                 fog.enabled.Override(true);
                 fog.enableVolumetricFog.Override(true);
-                fog.meanFreePath.Override(100000f);
+                fog.meanFreePath.Override(FogPath(0f));
                 fog.albedo.Override(Tint);
                 fog.baseHeight.Override(100000f);
                 fog.maximumHeight.Override(200000f);
@@ -288,6 +311,7 @@ namespace ShipbreakerVR
             frameCount = 0;
             Plugin.Log.LogInfo($"Trailer flash light: start ({by}), directional light, held {HoldFrom:0.0}-{HoldUntil:0.0} s, back to normal at {End:0.0} s{(withFog ? $" with volumetric fog (the pipeline {(GraphicsSettings.renderPipelineAsset is HDRenderPipelineAsset hdrp && hdrp.currentPlatformRenderPipelineSettings.supportVolumetrics ? "supports it" : "does NOT support it")})" : "")}, "
                 + $"sun '{(sun != null ? sun.name : "none")}' {sunLux:0} lux (shadows {(sun != null ? sun.shadows.ToString() : "-")}, colour {sunColor}, sky {(sunData != null && sunData.interactsWithSky ? "yes" : "no")}, settings {(copied ? "copied" : "not copied")}), gate {gateFrom} {Vector3.Distance(gate, vr.Camera.transform.position):0} m away; "
+                + $"from {stackFrom} volume stack: fog {(gameExtinction > 0f ? $"{1f / gameExtinction:0} m" : "off")}, "
                 + $"the game's exposure {gameMode} (fixed {gameFixed:0.00} EV, compensation {gameCompensation:0.00}){(gameMode == ExposureMode.UsePhysicalCamera ? " - physical camera: the compensation may not take" : "")}, "
                 + $"bloom {gameBloom:0.00}/{gameScatter:0.00}; rays {(raysMaterial != null ? $"from '{raysName}'" : "none (no transparent HDRP/Unlit material loaded)")}; frame before {frameBefore * 1000f:0.0} ms");
             return true;
@@ -476,7 +500,7 @@ namespace ShipbreakerVR
 
             if (fog != null)
             {
-                fog.meanFreePath.value = Mathf.Lerp(100000f, Setting(VrSettings.TrailerFlashFogPath, 600f), Mathf.Clamp01(shine));
+                fog.meanFreePath.value = FogPath(shine);
                 ForceVolumetrics(vr);
             }
 
@@ -506,6 +530,13 @@ namespace ShipbreakerVR
                     raysMaterial.SetColor("_UnlitColor", RaysTint * (strength * RaysHdr));
                 }
             }
+        }
+
+        // The fog's mean free path: the game's extinction plus the light's level over Dreh/BlitzNebelDichte.
+        private static float FogPath(float shine)
+        {
+            var extinction = gameExtinction + Mathf.Clamp01(shine) / Mathf.Max(1f, Setting(VrSettings.TrailerFlashFogPath, 600f));
+            return extinction > 1e-9f ? Mathf.Min(1e9f, 1f / extinction) : 1e9f;
         }
 
         // The VR camera draws fog and volumetrics while the flash's fog is on, whatever the game's camera says; again
