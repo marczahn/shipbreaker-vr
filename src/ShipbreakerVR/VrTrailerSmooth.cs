@@ -42,6 +42,9 @@ namespace ShipbreakerVR
         private static float Strength(BepInEx.Configuration.ConfigEntry<float> entry) =>
             VrTrailerMark.ToolsOn && VrXr.IsRunning && entry != null ? Mathf.Clamp01(entry.Value / 100f) : 0f;
 
+        // The head's: none with the spectator camera, which smooths its own picture; the headset stays as it is.
+        private static float HeadStrength => VrSpectatorCamera.Wanted ? 0f : Strength(VrSettings.TrailerHeadSmoothing);
+
         // The hands' tremor (position, angle) and lag, while the shoot's hand smoothing is on (VrInput.Steady).
         internal static bool Hands(out float within, out float angle, out float lag)
         {
@@ -63,6 +66,7 @@ namespace ShipbreakerVR
             var head = VrSettings.TrailerHeadSmoothing == null ? 0f : VrSettings.TrailerHeadSmoothing.Value;
             var hands = VrSettings.TrailerHandSmoothing == null ? 0f : VrSettings.TrailerHandSmoothing.Value;
             if (!VrTrailerMark.ToolsOn) head = hands = 0f;
+            if (VrSpectatorCamera.Wanted) head = 0f;
             if (head != loggedHead || hands != loggedHands)
             {
                 loggedHead = head;
@@ -81,7 +85,7 @@ namespace ShipbreakerVR
         internal static void Head(TrackedPoseDriver driver, ref Vector3 position, ref Quaternion rotation, PoseDataFlags flags)
         {
             var camera = VrCamera.Instance;
-            var k = Strength(VrSettings.TrailerHeadSmoothing);
+            var k = HeadStrength;
             if (k <= 0f || camera == null || driver.gameObject != camera.gameObject
                 || (flags & (PoseDataFlags.Position | PoseDataFlags.Rotation)) != (PoseDataFlags.Position | PoseDataFlags.Rotation))
             {

@@ -12,6 +12,8 @@ namespace ShipbreakerVR
         public enum Easing { Linear, In, Out, InOut }
 
         public readonly VrTestXr.Device Device;
+        // For the spectator camera (VrSpectatorCamera.ScriptPose) instead of a device.
+        public bool Spectator { get; set; }
         public readonly float Start;
         private readonly float[] times;
         private readonly Vector3[] positions;

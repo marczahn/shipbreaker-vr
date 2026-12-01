@@ -42,14 +42,22 @@ namespace ShipbreakerVR
         public static void Draw(CommandBuffer cmd, int drawnEye, Matrix4x4 eyeView)
         {
             if (!VrTrailerMark.ToolsOn || VrSettings.TrailerHorizon == null || !VrSettings.TrailerHorizon.Value) return;
-            if (drawnEye != VrTrailerCounter.Eye) return;
+            // With the spectator camera (VrSpectatorCamera, 2026-12-01): its roll, in both eyes, as nothing of the headset
+            // is recorded then.
+            var spectator = VrSpectatorCamera.Camera;
+            if (spectator == null && drawnEye != VrTrailerCounter.Eye) return;
             var vr = VrCamera.Instance;
             if (vr == null || vr.Camera == null) return;
             // Centred on the middle of what OBS records (Raik, 2026-11-28: more use than the middle of the eye), as the
             // recording frame's middle mark; the head's view when that is not known. Drawn from the drawing eye, so the
             // directions match the frame's.
             Basis view;
-            if (VrTrailerOverlay.RecordedMiddle(out var middle, out var middleRight, out var middleUp))
+            if (spectator != null)
+            {
+                var t = spectator.transform;
+                view = new Basis(t.forward, t.right, t.up);
+            }
+            else if (VrTrailerOverlay.RecordedMiddle(out var middle, out var middleRight, out var middleUp))
                 view = new Basis(middle, middleRight, middleUp);
             else
             {
@@ -86,7 +94,7 @@ namespace ShipbreakerVR
             // The aircraft symbol, fixed to the view: two short wings beside the middle and a dot; with the recording frame
             // shown in this eye its middle mark (square and wings) takes their place, only the roll stays.
             var roll = Mathf.Asin(Mathf.Clamp(Vector3.Dot(view.right, Vector3.up), -1f, 1f)) * Mathf.Rad2Deg;
-            if (!VrTrailerOverlay.FrameShown(drawnEye))
+            if (spectator != null || !VrTrailerOverlay.FrameShown(drawnEye))
             {
                 ViewBar(view, -3f, -1f, 0f, Symbol);
                 ViewBar(view, 1f, 3f, 0f, Symbol);

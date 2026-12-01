@@ -86,6 +86,7 @@ namespace ShipbreakerVR
             ("trailer flyby", VrTrailerFlyby.Update),
             ("trailer flash light", VrTrailerFlashLight.Update),
             ("trailer head track", VrTrailerHeadTrack.Update),
+            ("trailer spectator camera", VrSpectatorCamera.Update),
             ("trailer kiosk", VrTrailerKiosk.Update),
         };
 

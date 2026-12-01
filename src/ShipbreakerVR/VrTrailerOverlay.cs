@@ -91,7 +91,8 @@ namespace ShipbreakerVR
             var eyeAt = (Vector3)view.inverse.GetColumn(3);
             if (hud.HasValue && !VrTrailerMark.Recording && VrSettings.TrailerLegend != null && VrSettings.TrailerLegend.Value)
                 DrawLegend(cmd, eyeAt, hud.Value);
-            if (VrSettings.TrailerFrame != null && VrSettings.TrailerFrame.Value) DrawFrame(cmd, eye, eyeAt);
+            // With the spectator camera the window is recorded, not the OBS mirror: its own frame (VrSpectatorCamera).
+            if (VrSettings.TrailerFrame != null && VrSettings.TrailerFrame.Value && !VrSpectatorCamera.Active) DrawFrame(cmd, eye, eyeAt);
         }
 
         private static void DrawLegend(CommandBuffer cmd, Vector3 eyeAt, Matrix4x4 hud)
@@ -219,7 +220,7 @@ namespace ShipbreakerVR
 
         // Whether the frame (with its middle mark) is drawn in that eye.
         internal static bool FrameShown(int eye) =>
-            On && VrSettings.TrailerFrame != null && VrSettings.TrailerFrame.Value && eye != captureEye;
+            On && VrSettings.TrailerFrame != null && VrSettings.TrailerFrame.Value && eye != captureEye && !VrSpectatorCamera.Active;
 
         // What OBS records, in tan units of the recorded eye (x right, y up), from its projection.
         private static bool Recorded(Matrix4x4 proj, out float left, out float right, out float down, out float up)

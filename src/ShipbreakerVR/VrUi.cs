@@ -479,7 +479,8 @@ namespace ShipbreakerVR
             var look = onMonitor && !largeScreen && VrSettings.MonitorLook.Value && shadeMaterial != null;
             // A test script (hud off) or a take (VrTrailerMark) hides the HUD for trailer recordings; menus stay.
             // The take counter (VrTrailerCounter) is drawn in one eye below.
-            var hud = menuMode || !(VrTestScript.HideHud || VrTrailerMark.HideHud);
+            // With the spectator camera they hide the HUD only there (DrawSpectator); the headset keeps it.
+            var hud = menuMode || VrSpectatorCamera.Active || !(VrTestScript.HideHud || VrTrailerMark.HideHud);
             if (hud && look) cmd.DrawMesh(quad, glowMatrix, glowMaterial, 0, 0);
             if (hud) cmd.DrawMesh(quad, screenMatrix, material, 0, 0);
             if (hud && !menuMode) VrFlightGlobe.Draw(cmd, screenMatrix);
@@ -507,12 +508,38 @@ namespace ShipbreakerVR
             }
         }
 
+        // The spectator camera (VrSpectatorCamera): the game's fades and, unless a take or a script hides it, the HUD visor
+        // where the headset has it, seen from the spectator camera.
+        public void DrawSpectator(CustomPassContext context)
+        {
+            if (!VrSpectatorCamera.Is(context.hdCamera.camera) || texture == null || quad == null) return;
+            var cmd = context.cmd;
+            cmd.SetRenderTarget(context.cameraColorBuffer, 0, CubemapFace.Unknown, -1);
+            cmd.SetViewport(new Rect(0, 0, context.hdCamera.actualWidth, context.hdCamera.actualHeight));
+            if (gameFade > 0f && gameFadeMaterial != null)
+            {
+                cmd.SetViewProjectionMatrices(Matrix4x4.identity, Matrix4x4.identity);
+                cmd.DrawMesh(quad, Matrix4x4.Scale(new Vector3(2f, 2f, 1f)), gameFadeMaterial, 0, 0);
+            }
+            GetEye(context.hdCamera, out var view, out var proj);
+            cmd.SetViewProjectionMatrices(view, proj);
+            var hud = menuMode || !(VrTestScript.HideHud || VrTrailerMark.HideHud);
+            if (hud && material != null)
+            {
+                cmd.DrawMesh(quad, screenMatrix, material, 0, 0);
+                if (!menuMode) VrFlightGlobe.Draw(cmd, screenMatrix);
+            }
+            context.renderContext.ExecuteCommandBuffer(cmd);
+            cmd.Clear();
+            context.renderContext.SetupCameraProperties(context.hdCamera.camera, true);
+        }
+
         // Black over the whole view, UI included, while the Hab fades between its camera spots (VrHab), and at the end of
         // a trailer take in the dark (VrTrailerFog).
         public void DrawFade(CustomPassContext context)
         {
             var fade = Mathf.Max(VrHab.Fade, VrTrailerFog.Blackout);
-            if (fade <= 0f || !VrXr.IsRunning || vr == null || context.hdCamera.camera != vr.Camera) return;
+            if (fade <= 0f || !VrXr.IsRunning || vr == null || (context.hdCamera.camera != vr.Camera && !VrSpectatorCamera.Is(context.hdCamera.camera))) return;
             if (fadeMaterial == null) fadeMaterial = VrUtil.OverlayMaterial();
             if (quad == null) quad = CreateQuad(quadFlipped = VrSettings.FlipUi.Value);
             fadeMaterial.color = new Color(0f, 0f, 0f, fade);
@@ -567,6 +594,13 @@ namespace ShipbreakerVR
         // Matrices of the eye HDRP is currently rendering (MultiPass: one pass per eye).
         internal static int GetEye(HDCamera hdCamera, out Matrix4x4 view, out Matrix4x4 proj)
         {
+            // The spectator camera renders without XR: its own matrices, an eye of none of the headset's.
+            if (VrSpectatorCamera.Is(hdCamera.camera))
+            {
+                view = hdCamera.camera.worldToCameraMatrix;
+                proj = hdCamera.camera.projectionMatrix;
+                return VrSpectatorCamera.Eye;
+            }
             if (xrMultipassId == null) CompileXrAccess();
             var eye = Mathf.Clamp(xrMultipassId(hdCamera), 0, 7);
             if (eyeFrame[eye] != Time.frameCount)
@@ -686,7 +720,7 @@ namespace ShipbreakerVR
     {
         private static MethodBase TargetMethod() => AccessTools.Method(AccessTools.TypeByName("HUDCustomPass"), "Execute", new[] { typeof(CustomPassContext) });
 
-        private static bool Prefix(CustomPassContext context) => VrUi.Instance == null || !VrUi.Instance.OwnsCamera(context.hdCamera.camera);
+        private static bool Prefix(CustomPassContext context) => VrUi.Instance == null || !(VrUi.Instance.OwnsCamera(context.hdCamera.camera) || VrSpectatorCamera.Is(context.hdCamera.camera));
     }
 
     [HarmonyPatch]
@@ -694,7 +728,7 @@ namespace ShipbreakerVR
     {
         private static MethodBase TargetMethod() => AccessTools.Method(AccessTools.TypeByName("DrawUICameraCustomPass"), "Execute", new[] { typeof(CustomPassContext) });
 
-        private static bool Prefix(CustomPassContext context) => VrUi.Instance == null || !VrUi.Instance.OwnsCamera(context.hdCamera.camera);
+        private static bool Prefix(CustomPassContext context) => VrUi.Instance == null || !(VrUi.Instance.OwnsCamera(context.hdCamera.camera) || VrSpectatorCamera.Is(context.hdCamera.camera));
     }
 
     internal class VrUiPass : CustomPass
@@ -708,10 +742,22 @@ namespace ShipbreakerVR
                 // the eye asked only for the VR camera, as GetEye keeps its matrices per eye and frame. The tool lines are in
                 // the room and stay (Raik, 2026-11-24).
                 var vrCamera = VrCamera.Instance != null ? VrCamera.Instance.Camera : null;
-                if (!VrTestScript.HideLasers && (!VrTrailerMark.HideLasers || (vrCamera != null && ctx.hdCamera.camera == vrCamera && VrTrailerMark.LasersIn(VrUi.GetEye(ctx.hdCamera, out _, out _)))))
+                // The spectator camera (VrSpectatorCamera): takes and scripts hide the lasers only there, the headset
+                // keeps them; the tool lines are in the room on both.
+                var spectator = VrSpectatorCamera.Camera;
+                if (spectator != null && ctx.hdCamera.camera == spectator)
+                {
+                    if (!VrTestScript.HideLasers && !VrTrailerMark.HideLasers) VrAim.Draw(ctx, spectator);
+                    VrToolLine.Draw(ctx, spectator);
+                    VrUi.Instance.DrawSpectator(ctx);
+                    VrUi.Instance.DrawFade(ctx);
+                    return;
+                }
+                if (spectator != null || (!VrTestScript.HideLasers && (!VrTrailerMark.HideLasers || (vrCamera != null && ctx.hdCamera.camera == vrCamera && VrTrailerMark.LasersIn(VrUi.GetEye(ctx.hdCamera, out _, out _))))))
                     VrAim.Draw(ctx, vrCamera);
                 if (VrSettings.LocalTools.Value) VrToolShapeView.Draw(ctx, vrCamera);
                 VrToolLine.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
+                VrSpectatorCamera.DrawFrame(ctx, vrCamera);
                 VrUi.Instance.Draw(ctx);
                 VrUi.Instance.DrawFade(ctx);
             }

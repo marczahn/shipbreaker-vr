@@ -100,6 +100,13 @@ namespace ShipbreakerVR
         public static ConfigEntry<float> TrailerGrappleLevel;
         public static ConfigEntry<bool> TrailerGrappleStrength;
         public static ConfigEntry<float> TrailerHeadSmoothing;
+        // The spectator camera (VrSpectatorCamera).
+        public static ConfigEntry<bool> TrailerSpectator, TrailerSpectatorThirds;
+        public static ConfigEntry<SpectatorMode> TrailerSpectatorMode;
+        public static ConfigEntry<SpectatorRoll> TrailerSpectatorRoll;
+        public static ConfigEntry<float> TrailerSpectatorSmoothing, TrailerSpectatorFov, TrailerSpectatorNear, TrailerSpectatorShoulderBack,
+            TrailerSpectatorShoulderUp, TrailerSpectatorShoulderSide, TrailerSpectatorFrameDistance;
+        public static ConfigEntry<int> TrailerSpectatorWidth, TrailerSpectatorHeight;
         public static ConfigEntry<float> TrailerHandSmoothing;
         public static ConfigEntry<FlybyShip> TrailerFlybyShip;
         public static ConfigEntry<FlybyEngine> TrailerFlybyEngine;
@@ -406,7 +413,7 @@ namespace ShipbreakerVR
             TrailerTools = Bind("Dreh", "Drehwerkzeuge", true,
                 ("Trailer shoot only: every shoot tool together. Off: the game as in the release (a running take is stopped).",
                     "Nur für den Trailer-Dreh: alle Drehwerkzeuge zusammen. Aus: das Spiel wie im Release (eine laufende Aufnahme wird gestoppt)."),
-                "All together (Raik, 2026-11-24: switched off at once, nothing left behind): X+A and Ctrl+F9 for the OBS recording, X+B and Ctrl+F10 for the Rail Gate's flash, the take counter with its cues, HUD off and the aim lasers in the counter's eye only in takes, the horizon, the ship's paint (Lackierung), the shift's restart (X+Y then A+B, Ctrl+F5 then Ctrl+F6), Ctrl+F7, F11, F12, PageUp, PageDown, End. Off: the game as in the release.");
+                "All together (Raik, 2026-11-24: switched off at once, nothing left behind): X+A and Ctrl+F9 for the OBS recording, X+B and Ctrl+F10 for the Rail Gate's flash, the take counter with its cues, HUD off and the aim lasers in the counter's eye only in takes, the horizon, the ship's paint (Lackierung), the shift's restart (X+Y then A+B, Ctrl+F5 then Ctrl+F6), Ctrl+F7, F11, F12, PageUp, PageDown, End, the spectator camera (Ctrl+Insert, Ctrl+Delete). Off: the game as in the release.");
             TrailerHorizon = Bind("Dreh", "Horizont", true,
                 ("An artificial horizon in the counter's eye (lines every 10 degrees), to keep the head level. Ctrl+F7 switches it too.",
                     "Künstlicher Horizont im Zähler-Auge (Linien alle 10 Grad), um den Kopf gerade zu halten. Auch Strg+F7."));
@@ -430,6 +437,35 @@ namespace ShipbreakerVR
             TrailerGrappleStrength = Bind("Dreh", "GrapplerKraftMit", true,
                 ("With a grapple level chosen: the pull, reach and throw of that level too (only the grapple upgrades you have up to it), so heavy parts come slower. Off: only the look.",
                     "Mit gewählter Grapplerstufe: auch Zugkraft, Reichweite und Wurf dieser Stufe (nur deine Grappler-Ausbauten bis zu ihr), schwere Teile kommen also träger. Aus: nur das Aussehen."));
+            TrailerSpectator = Bind("Dreh", "Zuschauerkamera", false,
+                ("A camera of its own for the game window, which OBS records (game capture): fixed size, its own field of view, smoothed. The headset stays as it is; the window no longer shows the headset's mirror. Ctrl+Insert switches it too. Costs a third render.",
+                    "Eigene Kamera für das Spielfenster, das OBS aufnimmt (Spielaufnahme): feste Größe, eigenes Sichtfeld, geglättet. Das Headset bleibt wie es ist; das Fenster zeigt nicht mehr das Headset-Spiegelbild. Auch Strg+Einfg. Kostet einen dritten Render-Durchgang."));
+            TrailerSpectatorMode = Bind("Dreh", "ZuschauerModus", SpectatorMode.Kopf,
+                ("Where the spectator camera is: at the head (smoothed), behind and above the right shoulder (wide shots), or fixed where it was. Ctrl+Delete switches it too.",
+                    "Wo die Zuschauerkamera ist: am Kopf (geglättet), hinter und über der rechten Schulter (Totale), oder fest, wo sie gerade war. Auch Strg+Entf."),
+                (new[] { "Head", "Shoulder", "Fixed" }, new[] { "Kopf", "Schulter", "Fest" }));
+            TrailerSpectatorSmoothing = Bind("Dreh", "ZuschauerGlaettung", 4f,
+                ("How fast the spectator camera follows (per second): 0 not smoothed, 4 medium, 1 very calm.",
+                    "Wie schnell die Zuschauerkamera folgt (pro Sekunde): 0 ungeglättet, 4 mittel, 1 sehr ruhig."),
+                "0 to 20; smoothing 1 - exp(-k dt).", Between(0f, 20f));
+            TrailerSpectatorFov = Bind("Dreh", "ZuschauerSichtfeld", 95f,
+                ("The spectator camera's horizontal field of view in degrees.", "Waagerechtes Sichtfeld der Zuschauerkamera in Grad."),
+                "60 to 120.", Between(60f, 120f));
+            TrailerSpectatorRoll = Bind("Dreh", "ZuschauerRollen", SpectatorRoll.Frei,
+                ("The spectator camera's roll: free (tilts with the head, smoothed), slowly level, or always level with the horizon. Level keeps its roll when looking straight up or down.",
+                    "Rollen der Zuschauerkamera: frei (neigt sich mit dem Kopf, geglättet), langsam gerade, oder immer gerade zum Horizont. Gerade hält beim Blick senkrecht nach oben oder unten die Lage."),
+                (new[] { "Free", "Slowly level", "Level" }, new[] { "Frei", "Langsam gerade", "Gerade" }));
+            TrailerSpectatorThirds = Bind("Dreh", "ZuschauerDrittel", false,
+                ("Thirds lines in the spectator camera's frame in the headset.", "Drittel-Linien im Rahmen der Zuschauerkamera im Headset."));
+            TrailerSpectatorWidth = Bind("Dreh", "ZuschauerBreite", 1920, "The spectator camera's picture width in pixels (320 to 7680).");
+            TrailerSpectatorHeight = Bind("Dreh", "ZuschauerHoehe", 1080, "The spectator camera's picture height in pixels (180 to 4320).");
+            TrailerSpectatorNear = Bind("Dreh", "ZuschauerNah", 0.15f,
+                "Meters (at world scale 1) in front of the spectator camera that it does not show: the suit's arms flickered right in front of the head.", Between(0.01f, 1f));
+            TrailerSpectatorShoulderBack = Bind("Dreh", "ZuschauerSchulterHinten", 0.8f, "Shoulder mode: meters behind the head.", Between(0f, 5f));
+            TrailerSpectatorShoulderUp = Bind("Dreh", "ZuschauerSchulterHoch", 0.25f, "Shoulder mode: meters above the head.", Between(-2f, 3f));
+            TrailerSpectatorShoulderSide = Bind("Dreh", "ZuschauerSchulterSeite", 0.3f, "Shoulder mode: meters to the right of the head (negative: left).", Between(-2f, 2f));
+            TrailerSpectatorFrameDistance = Bind("Dreh", "ZuschauerRahmenAbstand", 2f,
+                "Meters (at world scale 1) in front of the spectator camera at which its frame is drawn in the headset.", Between(0.5f, 20f));
             TrailerHeadSmoothing = Bind("Dreh", "KopfGlaettung", 0f,
                 ("Smooths the head's movements for takes: 0 none, 100 very strong (tremor and small movements nearly gone, a real turn still comes through). Also in the headset: the world floats a little behind a head movement, which can be uncomfortable at high values.",
                     "Glättet die Kopfbewegungen für Aufnahmen: 0 keine, 100 sehr kräftig (Zittern und kleine Bewegungen fast weg, eine echte Drehung kommt trotzdem an). Auch im Headset: die Welt schwimmt bei Kopfbewegungen etwas nach, bei hohen Werten kann das unangenehm sein."),
@@ -548,6 +584,10 @@ namespace ShipbreakerVR
         // A setting with an option row: hint in English and German, note for the .cfg only.
         public static ConfigEntry<T> Bind<T>(string section, string key, T value, (string En, string De) hint, string note = null, AcceptableValueBase range = null) =>
             Bind(section, key, value, new Texts { HintEn = hint.En, HintDe = hint.De }, note, range);
+
+        // Where the spectator camera is (VrSpectatorCamera), and its roll.
+        public enum SpectatorMode { Kopf, Schulter, Fest }
+        public enum SpectatorRoll { Frei, Langsam, Gerade }
 
         // The eye of the take counter (VrTrailerCounter): left, right, none.
         public enum TrailerEye { Links, Rechts, Aus }

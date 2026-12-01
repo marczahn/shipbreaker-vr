@@ -52,6 +52,7 @@ namespace ShipbreakerVR
         private static float labelScale;
         private static bool labelSharing;
         private static bool labelAlternate;
+        private static bool labelSpectator;
 
         // Where a frame's time goes: the main thread from Update until rendering starts (game logic), rendering on the
         // main thread (which also waits for the headset's next frame, so it fills up to the frame time), and the GPU
@@ -232,14 +233,15 @@ namespace ShipbreakerVR
             var occlusion = VrSettings.AmbientOcclusion.Value;
             var scale = UnityEngine.XR.XRSettings.eyeTextureResolutionScale;
             var sharing = VrSettings.EyeSharing.Value;
-            if (statsLabel == null || followed != labelCamera || occlusion != labelOcclusion || !Mathf.Approximately(scale, labelScale) || sharing != labelSharing || VrAlternateEyes.Enabled != labelAlternate)
+            if (statsLabel == null || followed != labelCamera || occlusion != labelOcclusion || !Mathf.Approximately(scale, labelScale) || sharing != labelSharing || VrAlternateEyes.Enabled != labelAlternate || VrSpectatorCamera.Active != labelSpectator)
             {
                 labelCamera = followed;
                 labelOcclusion = occlusion;
                 labelScale = scale;
                 labelSharing = sharing;
                 labelAlternate = VrAlternateEyes.Enabled;
-                return $"{(inHab ? "Hab" : $"'{followed.name}'")}, occlusion {occlusion}, {scale:0.00}x, eye sharing {(sharing ? "on" : "off")}{(labelAlternate ? ", alternate eyes" : "")}";
+                labelSpectator = VrSpectatorCamera.Active;
+                return $"{(inHab ? "Hab" : $"'{followed.name}'")}, occlusion {occlusion}, {scale:0.00}x, eye sharing {(sharing ? "on" : "off")}{(labelAlternate ? ", alternate eyes" : "")}{(labelSpectator ? ", spectator camera" : "")}";
             }
             return statsLabel;
         }

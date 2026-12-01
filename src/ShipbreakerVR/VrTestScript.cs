@@ -70,10 +70,20 @@ namespace ShipbreakerVR
     //                                      the script's moves keep their speed, so the view can sweep through a slowed
     //                                      moment. 1 = normal
     //   record NAME [N]                    saves the game window as results\<script>\NAME\00001.png ... every frame (every
-    //                                      Nth), for ffmpeg -framerate <fps> -i %05d.png; best with capturefps
+    //                                      Nth), for ffmpeg -framerate <fps> -i %05d.png; best with capturefps. With the
+    //                                      spectator camera its picture at its own size instead
     //   record stop                        stops saving
-    //   hud on|off                         the HUD visor in front of the eyes (menus stay)
-    //   lasers on|off                      the aiming lasers and tool lines
+    //   hud on|off                         the HUD visor in front of the eyes (menus stay); with the spectator camera only
+    //                                      there, the headset keeps it
+    //   lasers on|off                      the aiming lasers (with the spectator camera only there)
+    //   spectator on|off                   the spectator camera for the window (VrSpectatorCamera), whatever the config says
+    //   spectator mode head|shoulder|fixed|script   where it is; script: where track/move spectator put it
+    //   spectator smooth K                 its smoothing per second (0 off: a scripted turn exactly as written)
+    //   spectator fov DEGREES              its horizontal field of view
+    //   spectator roll free|slow|level     its roll
+    //   move spectator X Y Z [P Y R] in T [EASING] [async], track spectator [async] ... end
+    //                                      as for the head: poses in the rig (tracking space, as the head's), mode script.
+    //                                      Two takes with the same track turn the same (smooth 0 for a wipe cut)
     //   flyby [DELAY] | flyby stop         a background ship flies past (VrTrailerFlyby), its sound DELAY s later (0 if left out)
     //   hide TEXT                          switches off every renderer whose object path contains TEXT, e.g. geo_arms
     //                                      (the suit's arms); objects that appear later are not hidden; hide off shows
@@ -98,7 +108,8 @@ namespace ShipbreakerVR
     //   showroom on|off                    the mannequin and the mirror by the kiosk (Raik's local test tools); off stays
     //                                      until on or the next start of the game
     //   fog ship [NEAR] [DEPTH] [BLACK] | on [NEAR] | off | info   black fog to end a take in the dark, see VrTrailerFog
-    // capturefps, timescale, record, hud, lasers, hide, fog, holds, poses and ghosts end with the script.
+    // capturefps, timescale, record, hud, lasers, hide, fog, holds, poses, ghosts and the spectator's settings end with
+    // the script.
     //
     // A script in BepInEx\ShipbreakerVR-test\autorun (the first by name) runs at the start of every shift instead, for
     // a series of takes (Raik, 2026-11-23): it stays there, starts each time the player comes into a shift (after a
@@ -138,6 +149,9 @@ namespace ShipbreakerVR
         private static readonly List<Renderer> Hidden = new List<Renderer>();
 
         // Read by VrUi and its pass.
+        // Since when a record runs (unscaled time), -1 none: the spectator camera's frame shows it.
+        public static float RecordingSince => recordFolder != null ? recordStart : -1f;
+        private static float recordStart;
         public static bool HideHud { get; private set; }
         public static bool HideLasers { get; private set; }
         private static readonly List<(float At, VrTestXr.Device Hand, string Input)> Releases = new List<(float, VrTestXr.Device, string)>();
@@ -306,6 +320,7 @@ namespace ShipbreakerVR
             StopRecording();
             HideHud = false;
             HideLasers = false;
+            VrSpectatorCamera.EndScript();
             ShowHidden();
             VrTrailerFog.Remove();
             if (listener != null)
@@ -324,7 +339,8 @@ namespace ShipbreakerVR
             for (var i = Tracks.Count - 1; i >= 0; i--)
             {
                 var track = Tracks[i];
-                VrTestXr.SetPose(track.Device, track.Evaluate(now));
+                if (track.Spectator) VrSpectatorCamera.ScriptPose = track.Evaluate(now);
+                else VrTestXr.SetPose(track.Device, track.Evaluate(now));
                 if (track.Done(now)) Tracks.RemoveAt(i);
             }
             for (var i = Releases.Count - 1; i >= 0; i--)
@@ -350,10 +366,11 @@ namespace ShipbreakerVR
                     return;
                 case "move":
                 {
-                    var device = ParseDevice(words[1]);
+                    var spectatorMove = words.Length > 1 && words[1].ToLowerInvariant() == "spectator";
+                    var device = spectatorMove ? VrTestXr.Device.Head : ParseDevice(words[1]);
                     var inAt = Array.FindIndex(words, w => w.ToLowerInvariant() == "in");
                     if (inAt < 0 || inAt + 1 >= words.Length) throw new FormatException("move needs 'in SECONDS'");
-                    var to = ParsePose(words.Skip(2).Take(inAt - 2).ToArray(), VrTestXr.GetPose(device));
+                    var to = ParsePose(words.Skip(2).Take(inAt - 2).ToArray(), spectatorMove ? VrSpectatorCamera.CurrentInRig() : VrTestXr.GetPose(device));
                     var duration = Number(words[inAt + 1]);
                     var easing = VrTestTrack.Easing.Linear;
                     var async = false;
@@ -362,16 +379,22 @@ namespace ShipbreakerVR
                         if (word.ToLowerInvariant() == "async") async = true;
                         else easing = VrTestTrack.ParseEasing(word);
                     }
-                    Start(new VrTestTrack(device, now, new[] { 0f, duration }, new[] { Current(device), to }, easing), async, now);
+                    if (spectatorMove)
+                    {
+                        VrSpectatorCamera.ScriptMode = VrSpectatorCamera.Mode.Skript;
+                        Start(new VrTestTrack(device, now, new[] { 0f, duration }, new[] { VrSpectatorCamera.ScriptPose ?? VrSpectatorCamera.CurrentInRig(), to }, easing) { Spectator = true }, async, now);
+                    }
+                    else Start(new VrTestTrack(device, now, new[] { 0f, duration }, new[] { Current(device), to }, easing), async, now);
                     return;
                 }
                 case "track":
                 {
-                    var device = ParseDevice(words[1]);
+                    var spectatorTrack = words.Length > 1 && words[1].ToLowerInvariant() == "spectator";
+                    var device = spectatorTrack ? VrTestXr.Device.Head : ParseDevice(words[1]);
                     var async = words.Length > 2 && words[2].ToLowerInvariant() == "async";
                     var times = new List<float>();
                     var keys = new List<VrTestXr.Pose>();
-                    var previous = VrTestXr.GetPose(device);
+                    var previous = spectatorTrack ? VrSpectatorCamera.ScriptPose ?? VrSpectatorCamera.CurrentInRig() : VrTestXr.GetPose(device);
                     while (true)
                     {
                         if (next >= lines.Count) throw new FormatException("track without 'end'");
@@ -388,16 +411,20 @@ namespace ShipbreakerVR
                     if (times[0] > 0f)
                     {
                         times.Insert(0, 0f);
-                        keys.Insert(0, Current(device));
+                        keys.Insert(0, spectatorTrack ? VrSpectatorCamera.ScriptPose ?? VrSpectatorCamera.CurrentInRig() : Current(device));
                     }
                     if (times.Count == 1)
                     {
                         times.Add(0f);
                         keys.Add(keys[0]);
                     }
-                    Start(new VrTestTrack(device, now, times.ToArray(), keys.ToArray()), async, now);
+                    if (spectatorTrack) VrSpectatorCamera.ScriptMode = VrSpectatorCamera.Mode.Skript;
+                    Start(new VrTestTrack(device, now, times.ToArray(), keys.ToArray()) { Spectator = spectatorTrack }, async, now);
                     return;
                 }
+                case "spectator":
+                    Spectator(words);
+                    return;
                 case "waitgame":
                     waitCondition = InShift;
                     waitConditionName = "in the shift";
@@ -575,9 +602,54 @@ namespace ShipbreakerVR
         // A new path for the device replaces the one it is on; without async the script waits until it has arrived.
         private static void Start(VrTestTrack track, bool async, float now)
         {
-            Tracks.RemoveAll(t => t.Device == track.Device);
+            Tracks.RemoveAll(t => t.Spectator == track.Spectator && (track.Spectator || t.Device == track.Device));
             Tracks.Add(track);
             if (!async) waitUntil = now + track.Duration;
+        }
+
+        // spectator on|off | mode head|shoulder|fixed|script | smooth K | fov DEGREES | roll free|slow|level
+        private static void Spectator(string[] words)
+        {
+            if (words.Length < 2) throw new FormatException("spectator needs on, off, mode, smooth, fov or roll");
+            switch (words[1].ToLowerInvariant())
+            {
+                case "on":
+                case "off":
+                    VrSpectatorCamera.ScriptOn = OnOff(words[1]);
+                    break;
+                case "mode":
+                    if (words.Length < 3) throw new FormatException("spectator mode needs head, shoulder, fixed or script");
+                    switch (words[2].ToLowerInvariant())
+                    {
+                        case "head": VrSpectatorCamera.ScriptMode = VrSpectatorCamera.Mode.Kopf; break;
+                        case "shoulder": VrSpectatorCamera.ScriptMode = VrSpectatorCamera.Mode.Schulter; break;
+                        case "fixed": VrSpectatorCamera.ScriptMode = VrSpectatorCamera.Mode.Fest; break;
+                        case "script": VrSpectatorCamera.ScriptMode = VrSpectatorCamera.Mode.Skript; break;
+                        default: throw new FormatException($"'{words[2]}' is not head, shoulder, fixed or script");
+                    }
+                    break;
+                case "smooth":
+                    if (words.Length < 3) throw new FormatException("spectator smooth needs a number");
+                    VrSpectatorCamera.ScriptSmoothing = Mathf.Max(0f, Number(words[2]));
+                    break;
+                case "fov":
+                    if (words.Length < 3) throw new FormatException("spectator fov needs degrees");
+                    VrSpectatorCamera.ScriptFov = Number(words[2]);
+                    break;
+                case "roll":
+                    if (words.Length < 3) throw new FormatException("spectator roll needs free, slow or level");
+                    switch (words[2].ToLowerInvariant())
+                    {
+                        case "free": VrSpectatorCamera.ScriptRoll = VrSettings.SpectatorRoll.Frei; break;
+                        case "slow": VrSpectatorCamera.ScriptRoll = VrSettings.SpectatorRoll.Langsam; break;
+                        case "level": VrSpectatorCamera.ScriptRoll = VrSettings.SpectatorRoll.Gerade; break;
+                        default: throw new FormatException($"'{words[2]}' is not free, slow or level");
+                    }
+                    break;
+                default:
+                    throw new FormatException($"'{words[1]}' is not on, off, mode, smooth, fov or roll");
+            }
+            Plugin.Log.LogInfo($"Test {name}: spectator camera {(VrSpectatorCamera.Wanted ? "on" : "off")}, mode {VrSpectatorCamera.CurrentMode}");
         }
 
         private static bool OnOff(string word)
@@ -599,7 +671,8 @@ namespace ShipbreakerVR
             recordEvery = every;
             recordFrame = 0;
             recordSaved = 0;
-            Plugin.Log.LogInfo($"Test {name}: recording the game window to {recordFolder}{(captureFps > 0 ? $" at {captureFps} fps game time" : " (no capturefps: frames follow real time)")}");
+            recordStart = Time.unscaledTime;
+            Plugin.Log.LogInfo($"Test {name}: recording {(VrSpectatorCamera.Active ? "the spectator camera" : "the game window")} to {recordFolder}{(captureFps > 0 ? $" at {captureFps} fps game time" : " (no capturefps: frames follow real time)")}");
         }
 
         private static void StopRecording()
@@ -615,7 +688,8 @@ namespace ShipbreakerVR
             if (recordFolder == null) return;
             if (recordFrame++ % recordEvery != 0) return;
             recordSaved++;
-            ScreenCapture.CaptureScreenshot(Path.Combine(recordFolder, recordSaved.ToString("00000", CultureInfo.InvariantCulture) + ".png"));
+            var file = Path.Combine(recordFolder, recordSaved.ToString("00000", CultureInfo.InvariantCulture) + ".png");
+            if (!VrSpectatorCamera.SavePng(file)) ScreenCapture.CaptureScreenshot(file);
         }
 
         private static void Hide(string text)
