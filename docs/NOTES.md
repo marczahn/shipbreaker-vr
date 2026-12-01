@@ -1982,3 +1982,11 @@ on `ForceVolume.FixedUpdate`, so the scene is not searched. Should the game's fi
 update, the mod's pull is off with a warning and the game's own goes on; should no box be found by its name, one line
 says so. Open: whether the player should be drawn in too (that
 would make the deadly trigger much easier to reach; Raik decides).
+
+## The detonator's lever after a new shift (0.33.1)
+Raik (2026-12-01): the detonator's red lever sometimes did not move under the trigger. `VrHands.PressDetonator`
+looked for the lever ('..._Trigger' on `PRF_Tool_ExplosiveChargeDetonator`) once per game start and kept it. A new
+shift builds the player and its detonator anew, so from the second shift on the kept lever was a destroyed object
+and the lever stayed still, while the fingers still closed. The log of 2026-12-01 had the lever found once, before a
+trailer restart, and never again. Now the lever is looked for on each detonator (`leverOf`), and forgotten with the
+rest of the hands on unload.
