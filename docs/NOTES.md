@@ -1990,3 +1990,11 @@ shift builds the player and its detonator anew, so from the second shift on the 
 and the lever stayed still, while the fingers still closed. The log of 2026-12-01 had the lever found once, before a
 trailer restart, and never again. Now the lever is looked for on each detonator (`leverOf`), and forgotten with the
 rest of the hands on unload.
+
+## The scanner's zone nearer the head (0.33.1)
+Raik (2026-12-02): the scanner's zone at the right of the helmet lay a little too close to the cutter's over the right
+shoulder; it is to come about 3 cm nearer the head. `VrToolBelt.ZoneAt` gave the scanner everything within
+`HelmetReach` (22 cm from the head) at the right of the helmet and in front of `ShoulderBehind`; the scanner is looked
+for first, so that shell took hands reaching back for the cutter. The scanner now has its own `ScannerReach` of 19 cm;
+the flashlight keeps 22 cm. The 3 cm given up are the cutter's where the body-measured cutter zone reaches them, and
+nothing otherwise. Headset test open.

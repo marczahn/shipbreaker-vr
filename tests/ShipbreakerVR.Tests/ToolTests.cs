@@ -175,6 +175,9 @@ namespace ShipbreakerVR.Tests
         [InlineData(0.1f, 0.1f, -0.3f, (int)Zone.Cutter)]
         [InlineData(0.15f, 0f, 0.05f, (int)Zone.Scanner)]
         [InlineData(-0.15f, 0f, 0.05f, (int)Zone.Flashlight)]
+        // The scanner's zone ends 3 cm nearer the head than the flashlight's.
+        [InlineData(0.2f, 0f, 0f, (int)Zone.None)]
+        [InlineData(-0.2f, 0f, 0f, (int)Zone.Flashlight)]
         [InlineData(0f, 0f, 0.5f, (int)Zone.None)]
         [InlineData(-0.3f, 0f, -0.3f, (int)Zone.None)]
         // The cutter's zone reaches a little lower and further in than the shoulder's bounds.

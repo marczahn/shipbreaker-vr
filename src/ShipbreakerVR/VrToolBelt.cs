@@ -68,6 +68,9 @@ namespace ShipbreakerVR
         private const float CutterInside = -0.15f;
         private const float CutterBehindBody = -0.02f;
         private const float HelmetReach = 0.22f;
+        // The scanner's zone ends 3 cm nearer the head than the flashlight's (Raik, 2026-12-02: it lay a little too close
+        // to the cutter's over the shoulder); what it gives up is the cutter's.
+        private const float ScannerReach = 0.19f;
         private const float HelmetSide = 0.06f;
 
         // The zone each hand last buzzed for (left, right).
@@ -277,7 +280,7 @@ namespace ShipbreakerVR
             if ((local - GripAt).magnitude < GripReach) return Zone.Grapple;
             if (ChargeBox(local, 0f)) return Zone.Detonator;
             if (LowerBack(local, 0f)) return Zone.DemoCharge;
-            if (local.magnitude < HelmetReach && local.x > HelmetSide && local.z > ShoulderBehind) return Zone.Scanner;
+            if (local.magnitude < ScannerReach && local.x > HelmetSide && local.z > ShoulderBehind) return Zone.Scanner;
             if (local.magnitude < HelmetReach && local.x < -HelmetSide && local.z > ShoulderBehind) return Zone.Flashlight;
             if (OverRightShoulder(local, ShoulderBehind)) return Zone.Cutter;
             return Zone.None;
