@@ -116,7 +116,7 @@ whoever asks.
     `VrToolWeight` / `VrToolSteady` / `VrToolSupport` (extended tool physics: bumping into things, weight, steadying,
     the second hand on a tool), `VrToolMirror` (the cutter's right side), `VrCutterModel` and `CutterBuild` (the new cutter, built from the game's at load), `VrCutterIdle` (the cutter does not sway),
     `VrGrappleSize` (the grapple's size in the hand), `VrBeltGrapple` (grapple and detonator hang at the hips),
-    `VrStingerDots` (dots where the Stinger reaches).
+    `VrStingerDots` (dots where the Stinger reaches), `VrGrappleMarks` (triangles at the grapple's dot on what it can take).
   - Demo charges: `VrChargeByHand` (charges as things of their own, put on by hand or with preview and trigger; the
     limit and its warning; which side clings), `VrChargeDisarm` (taking one off a wall), `VrChargeCount` (the count on
     the HUD), `VrDetonatorLights` (the detonator's lights).

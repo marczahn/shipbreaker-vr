@@ -53,6 +53,8 @@ namespace ShipbreakerVR
         private static readonly float[] ScanDelays = { 2f, 5f, 10f, 30f, 60f, 120f };
 
         private static GrappleCrosshairController grapple;
+        // The layers the game's grapple reticle counts as something to take (VrGrappleMarks); none before the HUD is found.
+        internal static int HookableMask => grapple != null ? (int)grapple.HookableLayerMask : 0;
         private static CuttingUIController cutting;
         private static CentreDotUIController centre;
         private static ScannerUIController scanner;
