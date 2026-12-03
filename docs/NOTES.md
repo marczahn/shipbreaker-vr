@@ -64,6 +64,13 @@ interacting, the grapple and the "entity of interest".
   through a conversion to the hand's cut direction as seen from the head; with the model in the hand that turned the
   rail twice and was removed.
 - `VrStingerDots`: three dots circle the Stinger's end point while `ScalpelController.Target.Part` is set, so within its `Range`.
+- `VrGrappleMarks` (Raik, 2026-12-03): four small triangles around the grapple's laser dot while it points at something
+  the grapple can take, so one sees what it can pull off, as the Stinger's dots show what it can cut. The game's check
+  of its own reticle (`GrappleCrosshairController.Update`): the collider's layer in its `HookableLayerMask` (read from
+  the reticle, `VrCrosshair.HookableMask`) and within `GrapplingHook.MaxDistance`, measured from the laser's start; only
+  in the grapple mode, not in the tether mode, not while the grapple holds something. They sit on the diagonals of the
+  grapple's up and right (45 degrees as the hand holds it), face the eye, point at the dot, and pulse in two pictures
+  (4 a second): 2.6 and 1.9 dot radii out, 0.9 dot radii big, so they keep their size to the dot near and far.
 - The Stinger (`CutterMode.Scalpel`) is a separate controller: `ScalpelController` (polls `CutterFire`, raycasts along
   `MainCameraTransform`), `ScalpelFXController` and `ScalpelTarget`. They are in both patch lists; without them the
   Stinger ignored the trigger while the Splitsaw worked.

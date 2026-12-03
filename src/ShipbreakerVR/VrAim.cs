@@ -64,6 +64,7 @@ namespace ShipbreakerVR
         // together than the game's points (Marc wanted them finer and closer).
         private const int LineDotsBetween = 2;
         private const float DotLift = 0.03f;
+        internal const float DotLiftShare = DotLift;
         private const int DotSegments = 16;
 
         // How far in front of the hand a thrown demo charge starts, clear of the player's collider.
@@ -94,6 +95,9 @@ namespace ShipbreakerVR
         private static Tether secondBeamTether;
         private static Vector3 secondBeamStart;
         private static Vector3 secondBeamEnd;
+        // What each laser meets and the grapple's up there, for its marks (VrGrappleMarks).
+        private static Collider beamCollider, secondBeamCollider;
+        private static Vector3 beamUp, secondBeamUp;
         private static bool beamDot;
         private static bool secondBeamDot;
         // The Splitsaw's line where it will cut.
@@ -354,6 +358,8 @@ namespace ShipbreakerVR
             foreach (var point in cutPoints) DrawImpact(cmd, eye, scale, point, beamMaterial, coreMaterial);
             if (beamDot && pointing) DrawImpact(cmd, eye, scale, beamEnd, Beam(tool), Core(tool));
             if (secondBeamDot && secondPointing) DrawImpact(cmd, eye, scale, secondBeamEnd, Beam(secondTool), Core(secondTool));
+            if (beamDot && pointing) DrawGrappleMarks(cmd, eye, scale, tool, tethers, beamStart, beamEnd, beamCollider, beamUp);
+            if (secondBeamDot && secondPointing) DrawGrappleMarks(cmd, eye, scale, secondTool, secondTethers, secondBeamStart, secondBeamEnd, secondBeamCollider, secondBeamUp);
             context.renderContext.ExecuteCommandBuffer(cmd);
             cmd.Clear();
             context.renderContext.SetupCameraProperties(context.hdCamera.camera, true);
@@ -384,6 +390,14 @@ namespace ShipbreakerVR
             var size = RingSize * Vector3.Distance(eye, end);
             var facing = normal.sqrMagnitude > 1e-6f ? normal.normalized : (eye - end).normalized;
             cmd.DrawMesh(ringMesh, Matrix4x4.TRS(end + facing * (0.1f * size), Quaternion.LookRotation(-facing), Vector3.one * size), grappleMaterial, 0, 0);
+        }
+
+        // The grapple's four triangles around its dot, on what it can take (VrGrappleMarks).
+        private static void DrawGrappleMarks(CommandBuffer cmd, Vector3 eye, float scale, EquipmentController.Equipment tool, bool tethers, Vector3 start, Vector3 end, Collider collider, Vector3 up)
+        {
+            if (tool != EquipmentController.Equipment.GrappleHook || tethers || !VrGrappleMarks.Takes(collider, start, end)) return;
+            var radius = Mathf.Max(DotSize * scale, DotMinSize * Vector3.Distance(eye, end));
+            VrGrappleMarks.Draw(cmd, eye, end, radius, up, grappleMaterial);
         }
 
         // A laser's dot: a glow in its color with a white core, of a size in the world.
@@ -436,6 +450,8 @@ namespace ShipbreakerVR
             {
                 secondBeamHit = Cast(secondBeamStart, secondRotation, out secondBeamEnd, out var secondHit);
                 if (secondBeamHit) secondBeamNormal = secondHit.normal;
+                secondBeamCollider = secondBeamHit ? secondHit.collider : null;
+                secondBeamUp = secondRotation * Vector3.up;
             }
             secondBeamTether = secondBeamVisible && VrTetherMode.Applies(VrDualTools.Second)
                 ? VrTetherMode.Targeted(secondBeamStart, secondRotation * Vector3.forward) : null;
@@ -457,6 +473,8 @@ namespace ShipbreakerVR
             }
             beamHit = Cast(beamStart, rotation, out beamEnd, out var hit);
             beamNormal = beamHit ? hit.normal : Vector3.zero;
+            beamCollider = beamHit ? hit.collider : null;
+            beamUp = rotation * Vector3.up;
             beamDot = beamHit && Dotted(VrToolModels.Equipped);
             if (VrToolModels.Equipped == EquipmentController.Equipment.CuttingTool) VrStingerDots.Add(cutPoints, beamStart);
             if (VrToolModels.Equipped == EquipmentController.Equipment.CuttingTool && VrDualTools.Second != EquipmentController.Equipment.CuttingTool)
@@ -643,6 +661,8 @@ namespace ShipbreakerVR
             tetherMaterial = null;
             dotMesh = null;
             coreMaterial = null;
+            beamCollider = secondBeamCollider = null;
+            VrGrappleMarks.Release();
             cutPoints.Clear();
         }
 
