@@ -4,13 +4,19 @@ using UnityEngine.Rendering;
 
 namespace ShipbreakerVR
 {
-    // Four small triangles around the grapple's laser dot while it points at something the grapple can take (Raik,
-    // 2026-12-03), as the Stinger's dots circle what it can cut (VrStingerDots): the game's grapple reticle closes its
-    // grips on such a part, but that reticle sits in the middle of the view and is hidden (VrCrosshair). The game's own
-    // check (GrappleCrosshairController.Update): the collider's layer is in the reticle's HookableLayerMask and it is
-    // within the grapple's MaxDistance; here measured from where the laser starts, as the grapple aims from the hand.
-    // The triangles sit on the diagonals of the grapple's own up and right (at 45 degrees as the hand holds it), facing
-    // the eye, each pointing at the dot. They pulse in two pictures: a little out, then a little nearer the dot.
+    // Four small triangles around the grapple's laser dot while it points at a part fixed to something larger that the
+    // grapple can tear off, a fuel tank on a ship's wall (Raik, 2026-12-03), as the Stinger's dots circle what it can cut
+    // (VrStingerDots); on anything else the laser is as it was. What the grapple can take at all, as the game's reticle
+    // checks it (GrappleCrosshairController.Update): the collider's layer in the reticle's HookableLayerMask, within the
+    // grapple's MaxDistance (here from where the laser starts, as the grapple aims from the hand). Then whether it is held
+    // by a joint the grapple breaks, as the game checks when it pulls (GrapplingHook, its pull and its push): the
+    // collider's StructurePart has a BreakableJointComponent breakable by GrappleThrow
+    // (StructureHelpers.TryGetBreakableJointComponent) whose mass to break off is not above the grapple's MaxMass.
+    // That costs a look into the part's entity, so it is asked again only for another collider or every Recheck seconds.
+    // The triangles lie flat on the surface the laser meets, a little above it, as the Stinger's dots and the tether
+    // ring do (Raik: "projected", not facing the eye), on the diagonals of the grapple's own up and right laid onto the
+    // surface (at 45 degrees as the hand holds it), each pointing at the dot. They pulse in two pictures: a little out,
+    // then a little nearer the dot.
     // Not in the tether mode (it has its ring), not in the magnet mode, not while the grapple holds something.
     internal static class VrGrappleMarks
     {
@@ -21,7 +27,15 @@ namespace ShipbreakerVR
         // Pictures a second (out and in each count as one).
         public const float Pictures = 4f;
 
+        // Above the surface, so they do not sink into it (meters, times the world's scale), as the Stinger's dots.
+        private const float Lift = 0.004f;
+        private const float Recheck = 0.25f;
+
         private static Mesh mesh;
+        private static Collider checkedCollider;
+        private static bool checkedBreaks;
+        private static float nextCheck;
+        private static int logs;
 
         // Whether the grapple can take what the laser meets: its layer and its distance, as the game's reticle checks.
         public static bool Takes(Collider collider, Vector3 from, Vector3 at)
@@ -33,7 +47,23 @@ namespace ShipbreakerVR
             if (hook == null || hook.GrappledRigidbody != null) return false;
             var mask = VrCrosshair.HookableMask;
             if ((mask & (1 << collider.gameObject.layer)) == 0) return false;
-            return Vector3.Distance(from, at) <= hook.MaxDistance;
+            if (Vector3.Distance(from, at) > hook.MaxDistance) return false;
+            return TornOff(collider, hook);
+        }
+
+        // Whether the grapple can tear that part off what it is fixed to.
+        private static bool TornOff(Collider collider, GrapplingHook hook)
+        {
+            if (collider == checkedCollider && Time.unscaledTime < nextCheck) return checkedBreaks;
+            checkedCollider = collider;
+            nextCheck = Time.unscaledTime + Recheck;
+            checkedBreaks = false;
+            if (!collider.TryGetComponent<StructurePart>(out var part)) return false;
+            if (!StructureHelpers.TryGetBreakableJointComponent(part, BreakableJointComponent.ForceAppliedBy.GrappleThrow, out var joint) || joint == null) return false;
+            var mass = joint.GetMassOfBreakable();
+            checkedBreaks = mass <= hook.MaxMass;
+            if (logs++ < 20) Plugin.Log.LogInfo($"Grapple marks: '{collider.name}' is fixed by a joint the grapple breaks, {mass:0} kg to tear off (grapple up to {hook.MaxMass:0} kg): {(checkedBreaks ? "marked" : "too heavy")}");
+            return checkedBreaks;
         }
 
         // Whether this picture has the triangles pulled in towards the dot.
@@ -47,20 +77,21 @@ namespace ShipbreakerVR
             return new[] { a, b, -a, -b };
         }
 
-        public static void Draw(CommandBuffer cmd, Vector3 eye, Vector3 dot, float radius, Vector3 up, Material material)
+        public static void Draw(CommandBuffer cmd, Vector3 eye, Vector3 dot, Vector3 normal, float radius, Vector3 up, Material material)
         {
             var toEye = eye - dot;
             if (toEye.sqrMagnitude <= 1e-4f) return;
             if (mesh == null) mesh = Triangle();
-            var facing = toEye.normalized;
-            // The grapple's up, laid into the plane facing the eye; without one, the world's.
+            // The surface's normal, on the side of the eye; without one, towards the eye.
+            var facing = normal.sqrMagnitude > 1e-6f ? normal.normalized : toEye.normalized;
+            if (Vector3.Dot(facing, toEye) < 0f) facing = -facing;
+            // The grapple's up, laid onto the surface; without one, the world's.
             var upOnPlane = Vector3.ProjectOnPlane(up, facing);
             if (upOnPlane.sqrMagnitude < 1e-6f) upOnPlane = Vector3.ProjectOnPlane(Vector3.up, facing);
             if (upOnPlane.sqrMagnitude < 1e-6f) upOnPlane = Vector3.ProjectOnPlane(Vector3.forward, facing);
             upOnPlane.Normalize();
             var right = Vector3.Cross(upOnPlane, facing);
-            // A little towards the eye, as the dot is (VrAim.DrawDisc).
-            var middle = dot + toEye * VrAim.DotLiftShare;
+            var middle = dot + facing * (Lift * VrCamera.WorldScale);
             var spread = PulledIn(Time.unscaledTime) ? In : Out;
             foreach (var place in Places(right, upOnPlane, spread))
             {
@@ -83,6 +114,7 @@ namespace ShipbreakerVR
 
         public static void Release()
         {
+            checkedCollider = null;
             if (mesh != null) Object.Destroy(mesh);
             mesh = null;
         }

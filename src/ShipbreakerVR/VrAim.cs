@@ -64,7 +64,6 @@ namespace ShipbreakerVR
         // together than the game's points (Marc wanted them finer and closer).
         private const int LineDotsBetween = 2;
         private const float DotLift = 0.03f;
-        internal const float DotLiftShare = DotLift;
         private const int DotSegments = 16;
 
         // How far in front of the hand a thrown demo charge starts, clear of the player's collider.
@@ -358,8 +357,8 @@ namespace ShipbreakerVR
             foreach (var point in cutPoints) DrawImpact(cmd, eye, scale, point, beamMaterial, coreMaterial);
             if (beamDot && pointing) DrawImpact(cmd, eye, scale, beamEnd, Beam(tool), Core(tool));
             if (secondBeamDot && secondPointing) DrawImpact(cmd, eye, scale, secondBeamEnd, Beam(secondTool), Core(secondTool));
-            if (beamDot && pointing) DrawGrappleMarks(cmd, eye, scale, tool, tethers, beamStart, beamEnd, beamCollider, beamUp);
-            if (secondBeamDot && secondPointing) DrawGrappleMarks(cmd, eye, scale, secondTool, secondTethers, secondBeamStart, secondBeamEnd, secondBeamCollider, secondBeamUp);
+            if (beamDot && pointing) DrawGrappleMarks(cmd, eye, scale, tool, tethers, beamStart, beamEnd, beamNormal, beamCollider, beamUp);
+            if (secondBeamDot && secondPointing) DrawGrappleMarks(cmd, eye, scale, secondTool, secondTethers, secondBeamStart, secondBeamEnd, secondBeamNormal, secondBeamCollider, secondBeamUp);
             context.renderContext.ExecuteCommandBuffer(cmd);
             cmd.Clear();
             context.renderContext.SetupCameraProperties(context.hdCamera.camera, true);
@@ -392,12 +391,12 @@ namespace ShipbreakerVR
             cmd.DrawMesh(ringMesh, Matrix4x4.TRS(end + facing * (0.1f * size), Quaternion.LookRotation(-facing), Vector3.one * size), grappleMaterial, 0, 0);
         }
 
-        // The grapple's four triangles around its dot, on what it can take (VrGrappleMarks).
-        private static void DrawGrappleMarks(CommandBuffer cmd, Vector3 eye, float scale, EquipmentController.Equipment tool, bool tethers, Vector3 start, Vector3 end, Collider collider, Vector3 up)
+        // The grapple's four triangles around its dot, on a part it can tear off (VrGrappleMarks).
+        private static void DrawGrappleMarks(CommandBuffer cmd, Vector3 eye, float scale, EquipmentController.Equipment tool, bool tethers, Vector3 start, Vector3 end, Vector3 normal, Collider collider, Vector3 up)
         {
             if (tool != EquipmentController.Equipment.GrappleHook || tethers || !VrGrappleMarks.Takes(collider, start, end)) return;
             var radius = Mathf.Max(DotSize * scale, DotMinSize * Vector3.Distance(eye, end));
-            VrGrappleMarks.Draw(cmd, eye, end, radius, up, grappleMaterial);
+            VrGrappleMarks.Draw(cmd, eye, end, normal, radius, up, grappleMaterial);
         }
 
         // A laser's dot: a glow in its color with a white core, of a size in the world.
