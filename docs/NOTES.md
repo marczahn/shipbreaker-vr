@@ -2275,3 +2275,14 @@ the pictures paint; the sun counts as hidden or not by one ray from the head. No
 ## "VR MOD" under the game's title (0.34.0)
 
 Raik, 2026-12-04: the main menu shows "VR MOD" under the game's title as the mod's videos do, while VR runs. The title is the image `Canvas - FrontEnd/View - Logos/Logo` (455 x 100, left, its lower edge 3 units below the top of the button column; read from the frontend scene's bundle). `VrMenuTitle` hangs the lettering under it as a child and moves the title up by what the lettering needs; with VR off both are as the game has them. The picture (`Menu/VrMod.png`) is cut from the title card of Raik's videos and is the mod's own; the game's logo is neither changed nor shipped. Not yet seen in the headset: the log line "Menu title, ..." gives the sizes it found.
+
+## The machines' pull takes the player's tools (0.34.0)
+
+Raik, 2026-12-04: tools afloat on their lines should be caught by the processor's and the furnace's pull and draw the
+player in by the line, "then one has to think of something"; a switch in the VR options under Physics. Until now
+`VrShaftPull` left them out on purpose. With `Steuerung/SogErfasstWerkzeuge` (VR options, Physics: *Pull takes loose
+tools*, off by default) the tools `VrLooseTools.Afloat` names are pulled anywhere in the shaft, also inside the game's
+boxes, with 6 m/s² up to 2 m/s along the axis (parts: 2.5 m/s² up to 0.8 m/s) and towards the axis like parts. The
+line (`VrLooseTools.Tighten`) passes that on to the body by the masses, and not at all while a hand holds on to
+something. A 5 kg tool pulls with about 30 N: gentle on the body, the suit's thrust is stronger. Not yet seen in the
+headset; the log says "Shaft pull: ... the player's tool ...".

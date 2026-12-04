@@ -168,6 +168,7 @@ namespace ShipbreakerVR
                 new BoolRow { Label = L("Extended tool physics", "Erweiterte Werkzeugphysik"), Entry = VrSettings.ToolPhysics },
                 new BoolRow { Label = L("Extended body physics", "Erweiterte Körperphysik"), Entry = VrSettings.BodyPhysics },
                 new BoolRow { Label = L("Pull up to the shaft walls", "Sog bis zur Schachtwand"), Entry = VrSettings.ShaftPull },
+                new BoolRow { Label = L("Pull takes loose tools", "Sog erfasst lose Werkzeuge"), Entry = VrSettings.ShaftPullTools },
                 Sub(L("Forces and weight", "Kräfte und Gewicht")),
                 new SliderRow { Label = L("Tool weight (kg)", "Werkzeuggewicht (kg)"), Entry = VrSettings.ToolWeight, Format = "0", Step = 1f },
                 new SliderRow { Label = L("Glove brake (N)", "Handschuh-Bremse (N)"), Entry = VrSettings.GloveBrake, Format = "0", Step = 5f },

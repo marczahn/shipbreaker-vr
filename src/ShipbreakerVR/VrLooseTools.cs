@@ -470,6 +470,14 @@ namespace ShipbreakerVR
         // charge go, the hand jumped away from it.
         public static bool HandsPass(Collider collider) => Owns(collider) || VrChargeByHand.LeftAlone(collider);
 
+        // For VrShaftPull: the bodies of the tools afloat now.
+        public static void Afloat(List<Rigidbody> into)
+        {
+            if (!On) return;
+            foreach (var tool in Tools)
+                if (tool.Loose && !tool.Handing && tool.Rigid != null && tool.Body != null && tool.Body.activeInHierarchy) into.Add(tool.Rigid);
+        }
+
         public static bool Owns(Rigidbody body)
         {
             if (body == null) return false;

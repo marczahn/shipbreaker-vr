@@ -14,6 +14,8 @@ namespace ShipbreakerVR
     //   - outside the game's boxes, a pull along the axis like the game's (Axial, up to MaxAxial),
     //   - farther than Inner from the axis, a pull towards it (Radial, up to MaxRadial), which brings parts off the wall
     //     into the game's flow.
+    // With VrSettings.ShaftPullTools (Raik, 2026-12-04) the player's own tools afloat on their lines are pulled too, and
+    // by the line the player after them; without it they are left alone.
     // Only loose parts: not the player (layer Gameplay_Player, the player's hierarchy), nothing a hand holds, nothing
     // kinematic or heavier than the game's limit, nothing on a layer the game's pull leaves alone. The game's boxes, its
     // forces and its deadly triggers stay as they are; with the setting off or VR not running, nothing is added.
@@ -51,6 +53,11 @@ namespace ShipbreakerVR
         private const float Every = 0.25f;
         // The game's m_AffectedMassRange on all of these boxes.
         private const float MaxMass = 17500f;
+        // The player's own tools afloat (VrSettings.ShaftPullTools): pulled anywhere in the shaft, also inside the game's
+        // boxes (their layer is not one the game's pull takes), harder and faster than parts, so the line to the hip
+        // comes taut and draws the player after them.
+        private const float ToolAxial = 6f;
+        private const float ToolMaxAxial = 2f;
 
         private static readonly AccessTools.FieldRef<ForceVolume, LayerMask> Layers;
         private static readonly bool broken;
@@ -83,6 +90,8 @@ namespace ShipbreakerVR
         private static float nextLook;
         private static int playerLayer = -2;
         private static int logs;
+        private static int toolLogs;
+        private static readonly List<Rigidbody> ToolBodies = new List<Rigidbody>();
 
         private static int PlayerMask => playerLayer >= 0 ? 1 << playerLayer : 0;
 
@@ -106,6 +115,8 @@ namespace ShipbreakerVR
             var right = VrClimb.HeldBody(VrInput.Right);
             var equipment = GameRefs.Equipment;
             var player = equipment != null ? equipment.transform.root : null;
+            ToolBodies.Clear();
+            if (VrSettings.ShaftPullTools.Value) VrLooseTools.Afloat(ToolBodies);
             foreach (var machine in Machines.Values)
             {
                 if (machine.Gentle == null || machine.Moderate == null || !machine.Moderate.isActiveAndEnabled) continue;
@@ -113,7 +124,9 @@ namespace ShipbreakerVR
                 if (machine.Length <= 0f) continue;
                 if (look) Gather(machine, player);
                 foreach (var body in machine.Bodies)
-                    if (body != null && body != left && body != right) Pull(machine, body);
+                    if (body != null && body != left && body != right) Pull(machine, body, Axial, MaxAxial, false);
+                foreach (var body in ToolBodies)
+                    if (body != left && body != right) Pull(machine, body, ToolAxial, ToolMaxAxial, true);
             }
         }
 
@@ -237,13 +250,15 @@ namespace ShipbreakerVR
                 var body = Found[i].attachedRigidbody;
                 if (body == null || body.isKinematic || body.mass > MaxMass || !Unique.Add(body)) continue;
                 if (body.gameObject.layer == playerLayer || (player != null && body.transform.root == player)) continue;
-                // Nor the player's own tools afloat on their lines, which would draw the player in by the line.
+                // Nor the player's own tools afloat on their lines, which would draw the player in by the line: those
+                // only with their own option (ToolBodies).
                 if (VrLooseTools.Owns(body)) continue;
                 machine.Bodies.Add(body);
             }
         }
 
-        private static void Pull(Machine machine, Rigidbody body)
+        // tool: one of the player's own tools afloat, pulled along the axis inside the game's boxes as well.
+        private static void Pull(Machine machine, Rigidbody body, float axial, float maxAxial, bool tool)
         {
             var p = body.worldCenterOfMass;
             var offset = p - machine.End;
@@ -254,7 +269,7 @@ namespace ShipbreakerVR
             if (r > machine.Radius[Mathf.Min((int)(s / Slice), machine.Radius.Length - 1)] + Margin) return;
             var velocity = body.velocity;
             var push = Vector3.zero;
-            if (!InGameBox(machine, p) && Vector3.Dot(velocity, machine.Flow) < MaxAxial) push += machine.Flow * Axial;
+            if ((tool || !InGameBox(machine, p)) && Vector3.Dot(velocity, machine.Flow) < maxAxial) push += machine.Flow * axial;
             if (r > Inner)
             {
                 var inward = -lateral / r;
@@ -262,6 +277,12 @@ namespace ShipbreakerVR
             }
             if (push == Vector3.zero) return;
             body.AddForce(push, ForceMode.Acceleration);
+            if (tool)
+            {
+                if (toolLogs++ < 10)
+                    Plugin.Log.LogInfo($"Shaft pull: {machine.Name}: the player's tool '{body.name}' ({body.mass:0} kg) {s:0.0} m before the end, {r:0.0} m off the axis, pulled in");
+                return;
+            }
             if (logs++ < 20)
                 Plugin.Log.LogInfo($"Shaft pull: {machine.Name}: '{body.name}' ({body.mass:0} kg) {s:0.0} m before the end, {r:0.0} m off the axis, pulled {(r > Inner ? "in and towards the axis" : "in")}");
         }
