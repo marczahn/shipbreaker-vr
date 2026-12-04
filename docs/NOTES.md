@@ -2269,3 +2269,5 @@ the pictures paint; the sun counts as hidden or not by one ray from the head. No
   has `LeakHoles` (3) small holes at once and one more per further point lost; the large hole in the middle is only
   for the destroyed helmet, no point left. In the game: 7 points, air lost below 2, so 1 point = three small holes,
   0 points = the large hole.
+- The small holes of a leaking helmet are a little more than pinheads now (`SmallHole`: rim 0.06 of the crack's size,
+  3 to 4 mm across at 12 cm, before 1 to 1.6 cm), their rim's line and broken face narrower to fit.

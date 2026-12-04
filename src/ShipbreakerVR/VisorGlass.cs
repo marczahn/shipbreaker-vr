@@ -17,6 +17,8 @@ namespace ShipbreakerVR
         public const int MaxCracks = 6;
         // The small holes a pane has as soon as the suit loses its air.
         public const int LeakHoles = 3;
+        // A small hole's rim, as a share of its crack's size.
+        private const float SmallHole = 0.06f;
         // The points a hole's rim has around its crack's middle.
         public const int RimSteps = 12;
         // A shattered pane's large hole has more, so its rim is jagged and not a ring of long straight edges.
@@ -117,7 +119,9 @@ namespace ShipbreakerVR
             else if (hole)
             {
                 crack.Rim = new float[RimSteps];
-                for (var i = 0; i < RimSteps; i++) crack.Rim[i] = crack.Size * 0.22f * Between(random, 0.75f, 1.15f);
+                // Raik, 2026-12-04: the single holes of a leaking helmet small, a little more than a pinhead
+                // (3 to 4 mm across at the pane's 12 cm).
+                for (var i = 0; i < RimSteps; i++) crack.Rim[i] = crack.Size * SmallHole * Between(random, 0.75f, 1.15f);
             }
             return crack;
         }
@@ -268,14 +272,19 @@ namespace ShipbreakerVR
             // through; each stretch of the face as bright as it happens to stand, and lines down it.
             var steps = crack.Rim.Length;
             var out_ = new float[steps];
-            for (var i = 0; i < steps; i++) out_[i] = thick * Between(random, 0.25f, 1.1f);
+            // Around a small hole the far edge stays close, or the broken face would be far wider than the hole.
+            for (var i = 0; i < steps; i++) out_[i] = Mathf.Min(thick * Between(random, 0.25f, 1.1f), crack.Rim[i] * 1.2f);
             for (var i = 0; i < steps; i++)
             {
                 var j = (i + 1) % steps;
                 var a = RimPoint(crack, i);
                 var b = RimPoint(crack, j);
-                into.Segment(a, b, WideAt * 1.8f, WideAt * 1.8f, 0.75f, 0.75f);
-                into.Segment(a, b, WideAt * 1.8f * HaloWidth, WideAt * 1.8f * HaloWidth, 0.75f * HaloAlpha, 0.75f * HaloAlpha);
+                // The rim's line no wider than a small hole leaves room for.
+                var least = Mathf.Min(crack.Rim[i], crack.Rim[j]);
+                var wide = Mathf.Min(WideAt * 1.8f, least * 0.25f);
+                var glow = Mathf.Min(wide * HaloWidth, least * 0.3f);
+                into.Segment(a, b, wide, wide, 0.75f, 0.75f);
+                into.Segment(a, b, glow, glow, 0.75f * HaloAlpha, 0.75f * HaloAlpha);
                 if (thick <= 0f) continue;
                 var c = a + (a - crack.At).normalized * out_[i];
                 var d = b + (b - crack.At).normalized * out_[j];
