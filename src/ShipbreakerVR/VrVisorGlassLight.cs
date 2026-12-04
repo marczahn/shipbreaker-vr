@@ -61,6 +61,8 @@ namespace ShipbreakerVR
             public float Width;
             public float Height;
             public Color Light;
+            // Not light in the glass but the sun itself, brighter where no glass is before it: shown only in holes.
+            public bool Through;
         }
 
         private static Rect Region(int x, int y, int size) =>
@@ -81,15 +83,13 @@ namespace ShipbreakerVR
             Lit(GlowRegion, -1f, 0.3f, 0.3f, 1f, 0.96f, 0.88f, 0.07f),
             Lit(GlowRegion, -1f, 1.3f, 0.02f, 0.75f, 0.87f, 1f, 0.09f),
             Lit(RingRegion, -1f, 0.38f, 0.38f, 1f, 1f, 1f, 0.026f),
-            // Reflections across the middle of the view.
-            Lit(HexagonRegion, 0.25f, 0.09f, 0.09f, 0.55f, 0.8f, 1f, 0.06f),
-            Lit(GlowRegion, 0.45f, 0.05f, 0.05f, 1f, 0.9f, 0.7f, 0.1f),
-            Lit(HexagonRegion, 0.65f, 0.2f, 0.2f, 1f, 0.7f, 0.45f, 0.035f),
-            Lit(RingRegion, 0.95f, 0.3f, 0.3f, 0.6f, 1f, 0.75f, 0.03f),
-            Lit(HexagonRegion, 1.3f, 0.13f, 0.13f, 0.75f, 0.6f, 1f, 0.05f),
-            Lit(GlowRegion, 1.7f, 0.3f, 0.3f, 0.5f, 0.75f, 1f, 0.02f),
+            // Raik, 2026-12-04: no reflections across the middle of the view (the six-sided ones that move with the
+            // angle); they are gone. And the glass keeps some of the sun's light off the eye, so seen through a
+            // hole the sun is brighter: a glow on it that shows only where the glass is gone.
+            new Shine { Region = GlowRegion, Share = -1f, Width = 0.22f, Height = 0.22f, Light = new Color(0.45f, 0.43f, 0.38f, 1f), Through = true },
         };
-        private const int ShineCells = 8;
+        // Fine enough that a hole's rim cuts the glare where it is (each corner is in a hole or not).
+        private const int ShineCells = 20;
         private const int ShineCorners = (ShineCells + 1) * (ShineCells + 1);
         // For each part, the sine and cosine of its fields' angles across and up, as its size never changes.
         private static readonly float[,] ShineSinAcross = new float[Shines.Length, ShineCells + 1];
@@ -140,8 +140,9 @@ namespace ShipbreakerVR
             cmd.DrawMesh(Panes[eye], frame, glassMaterial, 0, 0);
             if (gain <= 0.002f) return;
             var sunAt = VisorGlass.Angles(sunPoint);
-            // Seen through a hole the sun has no glass to shine in.
-            if (VisorGlass.InHole(Shown, sunAt)) return;
+            // Where the glass has a hole there is nothing for the sun to shine in: scratches and glare are cut out
+            // there, corner by corner, and show on the glass around it (Raik: a hole over a third of the glare
+            // takes that third away).
             Glint(GlintMeshes[eye], sunAt, amount * gain);
             for (var sheet = 0; sheet < Sheets; sheet++) cmd.DrawMesh(GlintMeshes[eye], frame, ScratchMaterials[sheet], sheet, 0);
             Shining(ShineMeshes[eye], sunPoint, amount * gain);
@@ -222,12 +223,13 @@ namespace ShipbreakerVR
             {
                 var part = Shines[i];
                 var at = part.Share < 0f ? sunPoint : VisorGlass.Ghost(sunPoint, part.Share);
-                var light = part.Share >= 0f && holes && VisorGlass.InHole(Shown, VisorGlass.Angles(at)) ? 0f : amount;
                 var up = Vector3.ProjectOnPlane(Vector3.up, at);
                 if (up.sqrMagnitude < 1e-6f) up = Vector3.forward;
                 up.Normalize();
                 var right = Vector3.Cross(up, at);
-                var color = new Color(part.Light.r * light, part.Light.g * light, part.Light.b * light, 1f);
+                var color = new Color(part.Light.r * amount, part.Light.g * amount, part.Light.b * amount, 1f);
+                var none = part.Through ? color : Color.black;
+                var onGlass = part.Through ? Color.black : color;
                 var corner = i * ShineCorners;
                 for (var row = 0; row <= ShineCells; row++)
                 {
@@ -235,8 +237,9 @@ namespace ShipbreakerVR
                     var level = ShineCosUp[i, row];
                     for (var column = 0; column <= ShineCells; column++, corner++)
                     {
-                        shineCorners[corner] = (at * ShineCosAcross[i, column] + right * ShineSinAcross[i, column]) * level + lifted;
-                        shineColors[corner] = color;
+                        var place = (at * ShineCosAcross[i, column] + right * ShineSinAcross[i, column]) * level + lifted;
+                        shineCorners[corner] = place;
+                        shineColors[corner] = holes && VisorGlass.InHole(Shown, VisorGlass.Angles(place)) ? none : onGlass;
                     }
                 }
             }

@@ -2257,3 +2257,8 @@ the pictures paint; the sun counts as hidden or not by one ray from the head. No
   `Anzeige/HelmglasAbstand` changes, as the thickness is in pane distances. Not seen in the headset yet.
 - Second round of fine tuning (Raik: "the right direction"): the glare thinner and smaller again (0.6 rad, light 0.32;
   glow, streak, ring and veil with it), a fifth fewer scratches (one per 3250 points of a sheet).
+- Third round (Raik: glass, scratches, sun and halo "look quite good"): the reflections across the middle of the view
+  (the six-sided ones) are gone, in the fallback drawing too. The glare is cut out where the glass has a hole,
+  corner by corner (`ShineCells` 20, so a hole over a third of the glare takes that third away; before, the whole
+  glare went when the sun stood in a hole). And as the glass keeps some light off the eye, the sun seen through a hole
+  has a glow of its own that shows only in holes (`Shine.Through`).

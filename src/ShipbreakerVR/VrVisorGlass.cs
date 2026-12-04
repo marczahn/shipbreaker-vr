@@ -82,13 +82,6 @@ namespace ShipbreakerVR
             // The streak and the star.
             Of(Picture.Glow, -1f, 1.8f, 0.02f, 0.8f, 0.9f, 1f, 0.22f),
             Of(Picture.Star, -1f, 0.8f, 0.8f, 1f, 0.98f, 0.94f, 0.6f),
-            // Reflections across the middle of the view.
-            Of(Picture.Hexagon, 0.25f, 0.09f, 0.09f, 0.55f, 0.8f, 1f, 0.12f),
-            Of(Picture.Glow, 0.45f, 0.05f, 0.05f, 1f, 0.9f, 0.7f, 0.2f),
-            Of(Picture.Hexagon, 0.65f, 0.2f, 0.2f, 1f, 0.7f, 0.45f, 0.07f),
-            Of(Picture.Ring, 0.95f, 0.3f, 0.3f, 0.6f, 1f, 0.75f, 0.08f),
-            Of(Picture.Hexagon, 1.3f, 0.13f, 0.13f, 0.75f, 0.6f, 1f, 0.1f),
-            Of(Picture.Glow, 1.7f, 0.3f, 0.3f, 0.5f, 0.75f, 1f, 0.04f),
         };
 
         // A pane for each eye: the same shape, the dust's light written into its corners for that eye.

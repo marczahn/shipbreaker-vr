@@ -132,6 +132,8 @@ namespace ShipbreakerVR
         {
             if (!crack.Hole) return false;
             var from = place - crack.At;
+            // No rim reaches as far as the crack's size: most places are done here.
+            if (from.sqrMagnitude > crack.Size * crack.Size) return false;
             return from.magnitude < RimAt(crack, Mathf.Atan2(from.y, from.x));
         }
 
