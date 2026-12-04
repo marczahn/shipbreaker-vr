@@ -16,10 +16,41 @@ namespace ShipbreakerVR
 
         private static bool aligning;
 
-        // Steuerung/Stabilisierung (Raik, 2026-11-28, for those who lose their bearings quickly): always level with the
-        // horizon, head up and feet down. Nothing rolls or tips the body: not the controllers (VrControls leaves roll
-        // and the stick's up and down out), not the game or climbing (Level takes back what they tipped, each step).
+        // Steuerung/Stabilisierung (Raik, 2026-11-28, for those who lose their bearings quickly): never rolled, head up
+        // and feet down. Nothing rolls the body: not the controllers (VrControls leaves roll out), not the game or
+        // climbing (Level takes back what they rolled, each step). Since 2026-12-04 (Raik, after the headset test) the
+        // stick's up and down tips the view up and down as a mouse does in a shooter, up to MaxPitch either way, and its
+        // left and right still turns around the world's up only: looking 80 degrees down, the stick turns one on the
+        // spot, still looking down, whatever is below. Climbing and the game may tip it up and down too; only the roll goes.
         public static bool Stabilized => VrSettings.Stabilized != null && VrSettings.Stabilized.Value;
+
+        // Degrees the view may be tipped up or down, short of straight up or down, where left and right would lose
+        // their meaning.
+        public const float MaxPitch = 85f;
+
+        // The stick's pitch for this frame (degrees about the body's level right axis, positive tips the view down, as
+        // VrControls' pitch), cut so that the body's forward stays within MaxPitch of the horizon. current: degrees the
+        // body's forward lies above the horizon.
+        public static float PitchAllowed(float current, float pitch)
+        {
+            // Already beyond (tipped there by the game): the stick may bring it back, not further.
+            if (current > MaxPitch) return Mathf.Max(pitch, 0f);
+            if (current < -MaxPitch) return Mathf.Min(pitch, 0f);
+            return current - Mathf.Clamp(current - pitch, -MaxPitch, MaxPitch);
+        }
+
+        // Where the body's forward points with its pitch kept within MaxPitch (a direction, world space).
+        private static Vector3 LevelForward(Quaternion playspace)
+        {
+            var forward = playspace * Vector3.forward;
+            var heading = Vector3.ProjectOnPlane(forward, Vector3.up);
+            // Straight up or down: the heading is where the body's head points, away from (up) or towards (down) it.
+            if (heading.sqrMagnitude < 1e-6f) heading = Vector3.ProjectOnPlane(playspace * Vector3.up, Vector3.up) * (forward.y > 0f ? -1f : 1f);
+            if (heading.sqrMagnitude < 1e-6f) heading = Vector3.forward;
+            heading.Normalize();
+            var pitch = Mathf.Clamp(FlightGaze.Pitch(forward), -MaxPitch, MaxPitch) * Mathf.Deg2Rad;
+            return heading * Mathf.Cos(pitch) + Vector3.up * Mathf.Sin(pitch);
+        }
 
         // Degrees per second back to level: a tip of a frame is gone in the same frame, and switched on while tipped
         // over one is upright within a second or two.
@@ -35,16 +66,20 @@ namespace ShipbreakerVR
                 leveled = false;
                 return playspace;
             }
+            // Upside down (the head's up below the horizon): first back over the shortest way, heading kept.
             var up = playspace * Vector3.up;
-            var angle = Vector3.Angle(up, Vector3.up);
+            var target = up.y > 0f
+                ? Quaternion.LookRotation(LevelForward(playspace), Vector3.up)
+                : Quaternion.FromToRotation(up, Vector3.up) * playspace;
+            var angle = Quaternion.Angle(playspace, target);
             if (!leveled)
             {
                 leveled = true;
                 aligning = false;
-                Plugin.Log.LogInfo($"Flight: stabilized, level with the horizon from now on ({angle:0.0} degrees off)");
+                Plugin.Log.LogInfo($"Flight: stabilized, never rolled from now on, tipped up or down within {MaxPitch:0} degrees ({angle:0.0} degrees off)");
             }
             if (angle < 0.01f) return playspace;
-            return Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(up, Vector3.up), LevelSpeed * dt) * playspace;
+            return Quaternion.RotateTowards(playspace, target, LevelSpeed * dt);
         }
 
         // Holding the left stick in: upright to the world's up, keeping the heading.

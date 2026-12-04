@@ -265,12 +265,41 @@ namespace ShipbreakerVR
                 Rows[entry] = row;
                 var name = Traverse.Create(entry).Field("m_OptionNameText").GetValue<TextMeshProUGUI>();
                 SetText(name, row.Label);
-                if (heading && name != null) name.fontStyle |= FontStyles.Bold;
+                if (heading && name != null) Heading(clone.transform, name, row is ActionRow { Group: not null });
                 clone.SetActive(true);
                 addedHeight += ((RectTransform)template.transform).rect.height;
                 added++;
             }
             return (addedHeight, added);
+        }
+
+        // A heading reads as a break between the groups (Raik, 2026-12-04): only its name is left, no box beside it
+        // (all of the row's parts that do not hold the name go), and its name bold and larger, a group's more than a
+        // sub-heading's.
+        private const float GroupHeadingScale = 1.3f;
+        private const float SubHeadingScale = 1.15f;
+
+        private static void Heading(Transform row, TextMeshProUGUI name, bool group)
+        {
+            HideAllBut(row, name.transform);
+            name.fontStyle |= FontStyles.Bold;
+            var scale = group ? GroupHeadingScale : SubHeadingScale;
+            if (name.enableAutoSizing)
+            {
+                name.fontSizeMin *= scale;
+                name.fontSizeMax *= scale;
+            }
+            name.fontSize *= scale;
+        }
+
+        private static void HideAllBut(Transform parent, Transform keep)
+        {
+            foreach (Transform child in parent)
+            {
+                if (child == keep) continue;
+                if (keep.IsChildOf(child)) HideAllBut(child, keep);
+                else child.gameObject.SetActive(false);
+            }
         }
 
         // Puts the VR settings back to their defaults and shows them: those with a row under within (one tab), or all.
