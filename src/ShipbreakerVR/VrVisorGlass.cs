@@ -145,6 +145,10 @@ namespace ShipbreakerVR
         {
             if (vrCamera == null || context.hdCamera.camera != vrCamera || VrCamera.Instance == null) return;
             if (!On || !VrXr.IsRunning || !VrHelmet.Worn) return;
+            // Raik, 2026-12-04: the glass's light and halo "sometimes on the load screen". Leaving a shift, the game's
+            // helmet is still there while the load screen covers the world (VrCamera shows only the UI then), and
+            // this pass went on drawing the glass over it.
+            if (VrCamera.Instance.WorldHidden) return;
             var strength = VrSettings.VisorGlass != null ? VrSettings.VisorGlass.Value : 0f;
             var head = VrCamera.Instance.transform;
             if (updatedFrame != Time.frameCount)
