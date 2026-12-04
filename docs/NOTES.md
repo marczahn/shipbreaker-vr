@@ -2286,7 +2286,9 @@ boxes, with 6 m/s² up to 2 m/s along the axis (parts: 2.5 m/s² up to 0.8 m/s) 
 line (`VrLooseTools.Tighten`) passes that on to the body by the masses, and not at all while a hand holds on to
 something. A 5 kg tool pulls with about 30 N: gentle on the body, the suit's thrust is stronger. Not yet seen in the
 headset; the log says "Shaft pull: ... the player's tool ...".
-## The grapple's function: Spider-Man (0.34.0)
+## The grapple's function: Extended, first called Spider-Man (0.34.0)
+
+Raik, after his first test (2026-12-04): it works; the step is called "Erweitert" (Extended), not Spider-Man.
 
 Raik, 2026-12-04: an option "Grappler-Funktion" in the VR options under Physics, Normal or Spider-Man (an "extended"
 step with a weak recoil from light parts is put off). His three pictures of Spider-Man: pulled to a wall at speed, he

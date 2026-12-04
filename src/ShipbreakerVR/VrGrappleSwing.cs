@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ShipbreakerVR
 {
-    // "Grappler-Funktion: Spider-Man" (Raik, 2026-12-04): the grapple's beam on something the player cannot move (the
+    // "Grappler-Funktion: Erweitert" (Raik, 2026-12-04; first called Spider-Man, renamed by him the same night): the grapple's beam on something the player cannot move (the
     // game's mass ratio 1: heavier than the grapple's limit, or fixed) is a spring.
     //   - Fixed there, the beam has the length it had when it took hold or when the reel was let go. Closer than
     //     that it hangs loose; farther, it pulls the player back, the harder the farther (Spring), almost without loss
@@ -17,7 +17,7 @@ namespace ShipbreakerVR
     // In the game's other two cases (a light part comes to the player, a middle one shares the pull) nothing changes.
     internal static class VrGrappleSwing
     {
-        public enum Mode { Normal, SpiderMan }
+        public enum Mode { Normal, Erweitert }
 
         static VrGrappleSwing() => VrSession.OnUnload("grapple swing", () => held = null);
 
@@ -26,7 +26,7 @@ namespace ShipbreakerVR
         private static bool taut;
         private static int logs;
 
-        public static bool On => VrXr.IsRunning && VrSettings.GrappleMode != null && VrSettings.GrappleMode.Value == Mode.SpiderMan;
+        public static bool On => VrXr.IsRunning && VrSettings.GrappleMode != null && VrSettings.GrappleMode.Value == Mode.Erweitert;
 
         // From VrFrame, each physics step.
         public static void FixedUpdate()
