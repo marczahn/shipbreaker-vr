@@ -2338,3 +2338,21 @@ interact button then collects it as a hand does over the shoulder (`VrRadio.Coll
 left hand's grab for 0.45 s through the animator's own parameters (`VrHands.FlatGrab`). Not while the game shows a
 prompt of its own. Not yet seen in the game: whether the prompt shows the interact key's picture and whether the
 grab reads as the game's pickup is to be looked at.
+## Climbing as Juri Gagarin (0.34.0)
+
+Raik, 2026-12-03/04: a third way of climbing beside Simple and Realistic (`Steuerung/Hangeln`, his name for it, in
+jest). Flying along a hull and taking hold with one hand, the hand stays and the body's way carries it on round the
+hand, the view with it, as hanging on a bar; and with grip and trigger the hand stays as it is, turned from there
+the body follows slowly, with inertia. Not for sensitive players; the two other ways are unchanged.
+How: `VrClimb.Gagarin`, from `Twist` when not both hands hold. With one hand on a fixed hold (`TwistsFixed`) and the
+other on nothing, the body turns (`bodySpin`, taken by `VrBody` as the two-hand twist is) as fast as its way goes
+round the hold: arm x way / arm² (`ClimbSwing.Spin`, tested), the arm from the hold to the body's own place,
+`player.position`, about which `MoveRotation` turns it. That is what makes it hold together: turned so, the hand's
+place against the body goes round, `Pull` measures that as the hand's motion and asks for just the velocity the body
+has, so the catch brakes only the way towards or away from the hold. Taken from the head or the centre of mass the
+two would not agree and the swing would feed or starve itself. At most 4 rad/s; what the arm cannot hold tears the
+hand off as before (ArmPull, CatchForce). The trigger: the grip's rotation in the world is kept at its press, the
+turn back to it (`ClimbSwing.Back`) over 0.6 s, eased in over 0.35 s, at most 1.5 rad/s. `VrFlightComfort.Level`
+is left out while it swings (`VrClimb.Swings`). The turn ends as the hand lets go. Left for later: the same with
+both hands by the trigger (Raik: "one could"). Not yet seen in the headset; the log says "Climbing: the body swings
+round ..." and "... is fixed as it is".
