@@ -2265,3 +2265,7 @@ the pictures paint; the sun counts as hidden or not by one ray from the head. No
 - Raik in the headset (2026-12-04, late evening): the glass's thickness at holes and cracks is "quite cool" and stays
   as it is for now; glass, scratches, sun and halo look good. Not yet reported on: the cut of the glare at a hole's rim
   and the brighter sun in a hole.
+- Leaking and destroyed differ (Raik, after seeing the large hole at 1 of 7 points): below `DangerPipCount` the pane
+  has `LeakHoles` (3) small holes at once and one more per further point lost; the large hole in the middle is only
+  for the destroyed helmet, no point left. In the game: 7 points, air lost below 2, so 1 point = three small holes,
+  0 points = the large hole.

@@ -15,6 +15,8 @@ namespace ShipbreakerVR
         public const float HalfHeight = 0.87f;
         // More damage than this adds no further crack.
         public const int MaxCracks = 6;
+        // The small holes a pane has as soon as the suit loses its air.
+        public const int LeakHoles = 3;
         // The points a hole's rim has around its crack's middle.
         public const int RimSteps = 12;
         // A shattered pane's large hole has more, so its rim is jagged and not a ring of long straight edges.
@@ -51,15 +53,17 @@ namespace ShipbreakerVR
         // Where a place on the pane lies in its picture (0 to 1 each way).
         public static Vector2 Uv(float u, float v) => new Vector2((u + HalfWidth) / (2f * HalfWidth), (v + HalfHeight) / (2f * HalfHeight));
 
-        // The suit's state as damage of the glass: a crack for each of the suit's points lost, and a hole in the newest
-        // ones for each point below those the suit needs to hold its air (the game's SuitInformation.DangerPipCount:
-        // below it the game counts the helmet as shattered).
+        // The suit's state as damage of the glass: a crack for each of the suit's points lost. Below the points the
+        // suit needs to hold its air (the game's SuitInformation.DangerPipCount; in the game 2 of 7) it leaks: small
+        // holes in the newest cracks, three at once and one more for each further point lost. With no point left
+        // the helmet is destroyed. Raik, 2026-12-04: a damaged helmet that loses air and a destroyed one differ;
+        // through one large hole all air would be gone at once, so that one is for the destroyed helmet only.
         public struct Damage
         {
             public int Cracks;
             public int Holes;
-            // The pane is as good as gone: at the suit's last point, losing its air. The main crack then is one
-            // large hole in the middle of the view (Raik, 2026-12-04).
+            // The helmet is destroyed, the suit has no point left: the main crack then is one large hole in the
+            // middle of the view.
             public bool Shattered;
         }
 
@@ -67,8 +71,8 @@ namespace ShipbreakerVR
         {
             if (most <= 0) return default;
             var cracks = Mathf.Clamp(most - current, 0, MaxCracks);
-            var holes = current < danger ? Mathf.Clamp(danger - current, 0, cracks) : 0;
-            return new Damage { Cracks = cracks, Holes = holes, Shattered = holes > 0 && current <= 1 };
+            var holes = current < danger ? Mathf.Clamp(danger - current + LeakHoles - 1, 0, cracks) : 0;
+            return new Damage { Cracks = cracks, Holes = holes, Shattered = current <= 0 };
         }
 
         public class Crack

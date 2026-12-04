@@ -21,8 +21,11 @@ namespace ShipbreakerVR.Tests
         public void HolesOnceTheSuitLosesItsAir()
         {
             Assert.Equal(0, VisorGlass.From(2, 5, 2).Holes);
-            Assert.Equal(1, VisorGlass.From(1, 5, 2).Holes);
-            Assert.Equal(2, VisorGlass.From(0, 5, 2).Holes);
+            // As in the game, 7 points and air lost below 2: three small holes at the last point, the pane whole.
+            Assert.Equal(3, VisorGlass.From(1, 7, 2).Holes);
+            Assert.False(VisorGlass.From(1, 7, 2).Shattered);
+            Assert.Equal(4, VisorGlass.From(0, 7, 2).Holes);
+            Assert.True(VisorGlass.From(0, 7, 2).Shattered);
             // Never more holes than cracks.
             Assert.Equal(1, VisorGlass.From(0, 1, 3).Holes);
         }
@@ -116,9 +119,8 @@ namespace ShipbreakerVR.Tests
         public void AShatteredPaneHasALargeHoleInTheMiddleAndNothingInIt()
         {
             Assert.False(VisorGlass.From(2, 5, 3).Shattered);
-            Assert.True(VisorGlass.From(1, 5, 3).Shattered);
+            Assert.False(VisorGlass.From(1, 5, 3).Shattered);
             Assert.True(VisorGlass.From(0, 5, 3).Shattered);
-            Assert.False(VisorGlass.From(1, 5, 1).Shattered);
             for (var seed = 1; seed < 20; seed++)
             {
                 var all = new List<VisorGlass.Crack>();

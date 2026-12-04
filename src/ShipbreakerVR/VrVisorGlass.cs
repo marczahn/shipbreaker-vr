@@ -355,7 +355,7 @@ namespace ShipbreakerVR
             var danger = manager.HasComponent<SuitInformation>(entity) ? manager.GetComponentData<SuitInformation>(entity).DangerPipCount : 0;
             var read = VisorGlass.From(suit.Current, suit.Max, danger);
             if ((read.Cracks != damage.Cracks || read.Holes != damage.Holes || read.Shattered != damage.Shattered) && logs++ < 60)
-                Plugin.Log.LogInfo($"Visor glass: the suit has {suit.Current} of {suit.Max} points (loses its air below {danger}): {read.Cracks} crack(s), {read.Holes} with a hole{(read.Shattered ? ", the pane shattered" : "")}");
+                Plugin.Log.LogInfo($"Visor glass: the suit has {suit.Current} of {suit.Max} points (loses its air below {danger}): {read.Cracks} crack(s), {read.Holes} with a hole{(read.Shattered ? ", the helmet destroyed: one large hole" : "")}");
             return read;
         }
 
