@@ -75,8 +75,9 @@ interacting, the grapple and the "entity of interest".
   First (same day) they showed on anything the grapple could take and faced the eye; Raik: only on what can be torn off,
   and "projected" like the other pointers. So they lie flat on the surface (4 mm above it, as the Stinger's dots), on
   the diagonals of the grapple's up and right laid onto it (45 degrees as the hand holds it), point at the dot and pulse
-  in two pictures (4 a second), keeping their size to the dot: 3.05 and 2.2 dot radii out, 1.05 dot radii big (since
-  2026-12-04, Raik after the headset test: 15 to 20 percent larger, a little fiddly before; first 2.6, 1.9 and 0.9).
+  in two pictures (4 a second), keeping their size to the dot: 3.6 and 2.75 dot radii out, 2.1 dot radii big (Raik,
+  2026-12-04, after the headset test: first 15 to 20 percent larger, 3.05/2.2/1.05, then twice that, "clearer", the
+  tips as near the dot as before; at first 2.6, 1.9 and 0.9).
 - The Stinger (`CutterMode.Scalpel`) is a separate controller: `ScalpelController` (polls `CutterFire`, raycasts along
   `MainCameraTransform`), `ScalpelFXController` and `ScalpelTarget`. They are in both patch lists; without them the
   Stinger ignored the trigger while the Splitsaw worked.
@@ -2032,7 +2033,8 @@ Step 2 (Raik, same day): Thrust mode and Climbing (with its dead zone) to Gamepl
 sub-headings (`Sub` in `VrOptions.CreateRows`): an `ActionRow` with `Silent` and no `Group`, its label in capitals and
 bold. Since 2026-12-04 (Raik: they should read as breaks) a heading keeps only its name: every part of the row that does
 not hold it is switched off (`VrOptions.Heading`, so no box beside it), and the name is larger, a group's 1.3 times, a
-sub-heading's 1.15 times. Keyboard and gamepad pass over headings (`VrOptions.IsHeading` in `VrOptionsNavigation`), the tab selects its
+sub-heading's 1.15 times, and a thin yellow line runs from a little after the name to the row's right end
+(`VrOptions.Rule`, outside the row's layout; log "Options: heading ... ruled from"). Keyboard and gamepad pass over headings (`VrOptions.IsHeading` in `VrOptionsNavigation`), the tab selects its
 first real row, and only that row is the list's top item (scroll reset). The mouse can still point at a heading; it
 does nothing there and shows no hint.
 Step 3 (Raik, same day): Helmet to "Body and head", Stow over the shoulder to "Tools" (so "Climbing and hands" is only

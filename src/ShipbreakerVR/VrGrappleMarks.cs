@@ -20,11 +20,12 @@ namespace ShipbreakerVR
     // Not in the tether mode (it has its ring), not in the magnet mode, not while the grapple holds something.
     internal static class VrGrappleMarks
     {
-        // In units of the dot's radius (VrAim's glow), so they keep their size to it near and far. About a sixth larger
-        // since 2026-12-04 (Raik: 15 to 20 percent, they were a little fiddly to see), their spread with them.
-        public const float Out = 3.05f;
-        public const float In = 2.2f;
-        public const float Size = 1.05f;
+        // In units of the dot's radius (VrAim's glow), so they keep their size to it near and far. Raik, 2026-12-04:
+        // first about a sixth larger (Size 1.05, Out 3.05, In 2.2), then twice that ("clearer"): Size 2.1, the tips as
+        // near the dot as before (0.85 out of the pulse kept), so their middles move out by half the growth.
+        public const float Out = 3.6f;
+        public const float In = 2.75f;
+        public const float Size = 2.1f;
         // Pictures a second (out and in each count as one).
         public const float Pictures = 4f;
 
