@@ -2231,3 +2231,17 @@ draws more. Video memory about 12 MB of pictures (before: 6 MB).
 Limits, as before without a shader of our own: nothing reads the game's picture, so the glass does not bend what is
 seen through it and mirrors nothing; the light is added after the game's bloom, so it has none of its own beyond what
 the pictures paint; the sun counts as hidden or not by one ray from the head. Not seen in the headset yet.
+
+#### Raik's first looks at the added light (2026-12-04, evening)
+
+- The self-test passed in the game (`Hidden/Internal-Flare`, drawn once (0.50, 0.25, 0.00), twice (1.00, 0.50, 0.00)),
+  and the sun's body was found: `.../Salvage Bay Directional  (MAIN)/SunCard`, 17 degrees off the light.
+- "Looks quite good already", then fine tuning: fewer and fainter scratches (one per 2600 points of a sheet instead of
+  1500, `GlintAtSun` 0.65), the glare weaker and smaller (0.7 rad, light 0.42; glow, streak, ring and veil with it).
+- 0.08 m was too close: the eyes cannot hold on to scratches and cracks there, each eye sees them elsewhere, which is
+  tiring. `Anzeige/HelmglasAbstand` is 0.12 by default now. A value already in a player's config file stays as it is.
+- The cracks: the first is the main one, larger and about in the middle of the view (one hits with the middle of the
+  helmet); the others keep off the middle as before. Their lines follow a blow in a pane more closely: straight
+  stretches with sharp bends, most rays short and a few long, a split at a small angle far out, straight lines across
+  at four distances (many close in, few far out), crushed glass at the middle, each stretch its own brightness.
+  Not seen in the headset yet.

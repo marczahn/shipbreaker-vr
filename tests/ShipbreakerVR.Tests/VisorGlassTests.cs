@@ -42,14 +42,24 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
-        public void CracksKeepOffTheMiddleOfTheViewAndOnThePane()
+        public void TheMainCrackIsAboutInTheMiddleTheOthersKeepOffItAndAllOnThePane()
         {
             for (var seed = 1; seed < 40; seed++)
                 for (var i = 0; i < VisorGlass.MaxCracks; i++)
                 {
                     var crack = VisorGlass.Place(i, seed * 977, true);
-                    // Its hole does not reach the middle of the view.
-                    Assert.True(crack.At.magnitude - crack.Size * 0.3f > 0.12f);
+                    if (i == 0)
+                    {
+                        // The main one: where the helmet's middle hits, and the largest.
+                        Assert.True(crack.At.magnitude < 0.15f);
+                        Assert.True(crack.Size > 0.3f);
+                    }
+                    else
+                    {
+                        // Its hole does not reach the middle of the view.
+                        Assert.True(crack.At.magnitude - crack.Size * 0.3f > 0.12f);
+                        Assert.True(crack.Size <= 0.3f);
+                    }
                     Assert.True(Mathf.Abs(crack.At.x) + crack.Size < VisorGlass.HalfWidth);
                     Assert.True(Mathf.Abs(crack.At.y) + crack.Size < VisorGlass.HalfHeight);
                 }
@@ -80,6 +90,19 @@ namespace ShipbreakerVR.Tests
             Assert.Equal(0, lines.Triangles.Count % 3);
             foreach (var index in lines.Triangles) Assert.InRange(index, 0, lines.Vertices.Count - 1);
             foreach (var vertex in lines.Vertices) Assert.Equal(1f, vertex.magnitude, 4);
+        }
+
+        [Fact]
+        public void ACracksLinesStayInItsSize()
+        {
+            for (var seed = 1; seed < 30; seed++)
+            {
+                var crack = VisorGlass.Place(seed % VisorGlass.MaxCracks, seed, false);
+                var lines = new VisorGlass.Lines();
+                VisorGlass.Build(crack, lines);
+                foreach (var vertex in lines.Vertices)
+                    Assert.True((VisorGlass.Angles(vertex) - crack.At).magnitude < crack.Size * 1.1f);
+            }
         }
 
         [Fact]

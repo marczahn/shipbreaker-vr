@@ -345,8 +345,8 @@ namespace ShipbreakerVR
                 ("How damage to your suit shows on the helmet glass. VR mod: a crack for every point your suit has lost, and holes in the glass once the suit loses its air; where the glass has a hole there is no dust and no reflection. Game: the game's own cracks, now also with the helmet frame hidden. Both: the two together.",
                     "Wie Schaden an deinem Anzug am Helmglas erscheint. VR-Mod: ein Riss für jeden Punkt, den dein Anzug verloren hat, und Löcher im Glas, sobald der Anzug Luft verliert; wo das Glas ein Loch hat, gibt es keinen Staub und keinen Lichtreflex. Spiel: die Risse des Spiels, jetzt auch bei ausgeblendetem Helmrahmen. Beide: beides zusammen."),
                 (new[] { "VR mod", "Game", "Both" }, new[] { "VR-Mod", "Spiel", "Beide" }));
-            GlassDistance = Bind("Anzeige", "HelmglasAbstand", 0.08f,
-                "How far in front of the head the helmet glass (dust, reflection, cracks) is drawn, in meters. Raik, 2026-12-04: 0.3 was far too far away, 0.08 to try.",
+            GlassDistance = Bind("Anzeige", "HelmglasAbstand", 0.12f,
+                "How far in front of the head the helmet glass (dust, reflection, cracks) is drawn, in meters. Raik, 2026-12-04: 0.3 was far too far away; 0.08 too close, the eyes cannot hold on to the scratches and cracks there; 0.12.",
                 Between(0.05f, 1f));
             GlassTest = Bind("Experimente", "GlasRisseTest", 0,
                 "Shows that many cracks on the helmet glass instead of the suit's damage, to look at them without getting hurt: from the fourth on with a hole each. 0: the suit's damage.",

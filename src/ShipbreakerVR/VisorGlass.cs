@@ -68,17 +68,19 @@ namespace ShipbreakerVR
             public bool Hole => Rim != null;
         }
 
-        // The crack with that number in a shift (seed): around the middle of the view, not in it, each one a good way
-        // round from the one before, so they spread over the pane.
+        // The crack with that number in a shift (seed). The first is the main one: larger and about in the middle of
+        // the view, as one hits with the middle of the helmet (Raik, 2026-12-04). The others lie around the middle,
+        // not in it, each one a good way round from the one before, so they spread over the pane.
         public static Crack Place(int index, int seed, bool hole)
         {
             var random = new System.Random(unchecked(seed * 7919 + index * 104729 + 17));
             var angle = (index * 137.5f + (seed & 0xff) * 1.4f) * Mathf.Deg2Rad;
-            var away = Between(random, 0.3f, 0.6f);
+            var main = index == 0;
+            var away = main ? Between(random, 0.05f, 0.14f) : Between(random, 0.34f, 0.6f);
             var crack = new Crack
             {
                 At = new Vector2(Mathf.Cos(angle) * away, Mathf.Sin(angle) * away * 0.75f),
-                Size = Between(random, 0.2f, 0.32f),
+                Size = main ? Between(random, 0.32f, 0.42f) : Between(random, 0.2f, 0.3f),
                 Seed = random.Next(),
             };
             if (hole)
@@ -149,28 +151,50 @@ namespace ShipbreakerVR
             }
         }
 
-        // A crack's lines: rays from its middle that wander and fork, a few lines across between neighboring rays as
-        // in a spider's web, and with a hole its rim, the rays starting there and nothing inside it.
+        // The shares of a ray's length at which lines across to the next ray may start, and how likely each is: many
+        // close to the blow, few far out.
+        private static readonly float[] AcrossAt = { 0.14f, 0.3f, 0.52f, 0.78f };
+        private static readonly float[] AcrossOften = { 0.8f, 0.65f, 0.45f, 0.22f };
+
+        // A crack's lines, as a blow leaves them in a pane: straight rays from its middle that turn in sharp bends
+        // and not in curves, a few of them long and most short; a ray splits at a small angle far out; straight lines
+        // across between neighboring rays, many close to the middle and few far out, so the pane breaks into
+        // wedges; crushed glass at the middle; and each stretch of a line as bright as its face happens to stand to
+        // the light. With a hole its rim, the rays starting there and nothing inside it.
         public static void Build(Crack crack, Lines into)
         {
             var random = new System.Random(crack.Seed);
-            var rays = 7 + random.Next(4);
-            var inner = new Vector2?[rays];
-            var outer = new Vector2?[rays];
+            var rays = 8 + random.Next(5);
+            var marks = new Vector2?[rays][];
             for (var i = 0; i < rays; i++)
             {
-                var angle = (i + Between(random, -0.3f, 0.3f)) * 2f * Mathf.PI / rays;
-                var length = crack.Size * Between(random, 0.55f, 1f);
-                var from = crack.Hole ? RimAt(crack, angle) : crack.Size * 0.02f;
-                Ray(crack, random, into, crack.At + Along(angle) * from, angle, length - from, true, out inner[i], out outer[i]);
+                var angle = (i + Between(random, -0.38f, 0.38f)) * 2f * Mathf.PI / rays;
+                // Most rays end early, a few run the whole way.
+                var reach = Between(random, 0f, 1f);
+                var length = crack.Size * Mathf.Lerp(0.35f, 1f, reach * reach);
+                var from = crack.Hole ? RimAt(crack, angle) : crack.Size * 0.015f;
+                marks[i] = new Vector2?[AcrossAt.Length];
+                Ray(crack, random, into, crack.At + Along(angle) * from, angle, length - from, 1f, marks[i]);
             }
             for (var i = 0; i < rays; i++)
             {
                 var next = (i + 1) % rays;
-                Across(crack, random, into, inner[i], inner[next]);
-                Across(crack, random, into, outer[i], outer[next]);
+                for (var k = 0; k < AcrossAt.Length; k++)
+                    Across(crack, random, into, marks[i][k], marks[next][k], AcrossOften[k], Mathf.Lerp(1.6f, 1f, AcrossAt[k]));
             }
-            if (!crack.Hole) return;
+            if (!crack.Hole)
+            {
+                // The crushed glass where the blow fell: short lines every way, close together.
+                var crushed = crack.Size * 0.07f;
+                for (var i = 0; i < 14; i++)
+                {
+                    var a = crack.At + Along(Between(random, 0f, 2f * Mathf.PI)) * (crushed * Between(random, 0f, 1f));
+                    var b = a + Along(Between(random, 0f, 2f * Mathf.PI)) * (crushed * Between(random, 0.3f, 0.8f));
+                    var clear = ClearAt * Between(random, 0.5f, 1.3f);
+                    into.Segment(a, b, WideAt * 0.8f, ThinAt, clear, clear * 0.6f);
+                }
+                return;
+            }
             for (var i = 0; i < RimSteps; i++)
             {
                 var a = RimPoint(crack, i);
@@ -182,46 +206,63 @@ namespace ShipbreakerVR
 
         public static Vector2 RimPoint(Crack crack, int step) => crack.At + Along(step * 2f * Mathf.PI / RimSteps) * crack.Rim[step % RimSteps];
 
-        private static void Ray(Crack crack, System.Random random, Lines into, Vector2 from, float angle, float length, bool forks, out Vector2? third, out Vector2? twoThirds)
+        // A ray of a crack: stretches of several steps, each straight, with a sharp bend between them. width is its
+        // share of a full ray's width (a branch is thinner); marks takes the places at the shares AcrossAt, or is
+        // null for a branch, which also does not split again.
+        private static void Ray(Crack crack, System.Random random, Lines into, Vector2 from, float angle, float length, float width, Vector2?[] marks)
         {
-            third = twoThirds = null;
             if (length <= 0f) return;
-            var step = crack.Size * 0.07f;
-            var heading = angle;
+            var step = crack.Size * 0.05f;
+            var heading = angle + Between(random, -0.08f, 0.08f);
             var at = from;
             var gone = 0f;
+            var straight = 0;
+            var facet = Between(random, 0.55f, 1.3f);
+            var split = false;
             while (gone < length)
             {
-                // Wanders, but keeps to its way out.
-                heading = Mathf.Lerp(heading + Between(random, -0.35f, 0.35f), angle, 0.3f);
+                if (straight <= 0)
+                {
+                    // A bend: to one side, but never far from its way out; and another face to the light.
+                    heading = Mathf.Lerp(heading + Between(random, -0.42f, 0.42f), angle, 0.45f);
+                    straight = 2 + random.Next(4);
+                    facet = Between(random, 0.55f, 1.3f);
+                }
+                straight--;
                 var stride = Mathf.Min(step, length - gone);
                 var next = at + Along(heading) * stride;
                 var share = gone / length;
                 var shareNext = (gone + stride) / length;
-                var widthA = Mathf.Lerp(WideAt, ThinAt, share) * (forks ? 1f : 0.7f);
-                var widthB = Mathf.Lerp(WideAt, ThinAt, shareNext) * (forks ? 1f : 0.7f);
-                var alphaA = Mathf.Lerp(ClearAt, FaintAt, share);
-                var alphaB = Mathf.Lerp(ClearAt, FaintAt, shareNext);
+                var widthA = Mathf.Lerp(WideAt, ThinAt, share) * width;
+                var widthB = Mathf.Lerp(WideAt, ThinAt, shareNext) * width;
+                var alphaA = Mathf.Lerp(ClearAt, FaintAt, share) * facet;
+                var alphaB = Mathf.Lerp(ClearAt, FaintAt, shareNext) * facet;
                 into.Segment(at, next, widthA, widthB, alphaA, alphaB);
                 into.Segment(at, next, widthA * HaloWidth, widthB * HaloWidth, alphaA * HaloAlpha, alphaB * HaloAlpha);
-                if (forks && random.NextDouble() < 0.2)
-                {
-                    var side = random.Next(2) == 0 ? -1f : 1f;
-                    Ray(crack, random, into, next, heading + side * Between(random, 0.5f, 0.9f), length * Between(random, 0.2f, 0.4f), false, out _, out _);
-                }
                 at = next;
                 gone += stride;
-                if (third == null && gone >= length * 0.33f) third = at;
-                if (twoThirds == null && gone >= length * 0.66f) twoThirds = at;
+                if (marks != null)
+                {
+                    for (var k = 0; k < marks.Length; k++)
+                        if (marks[k] == null && gone >= length * AcrossAt[k]) marks[k] = at;
+                    // Far out a ray may split in two, at a small angle.
+                    if (!split && shareNext > 0.35f && shareNext < 0.8f && random.NextDouble() < 0.14)
+                    {
+                        split = true;
+                        var side = random.Next(2) == 0 ? -1f : 1f;
+                        Ray(crack, random, into, at, heading + side * Between(random, 0.22f, 0.5f), (length - gone) * Between(random, 0.5f, 0.95f), width * Mathf.Lerp(1f, 0.6f, shareNext), null);
+                    }
+                }
             }
         }
 
-        private static void Across(Crack crack, System.Random random, Lines into, Vector2? a, Vector2? b)
+        private static void Across(Crack crack, System.Random random, Lines into, Vector2? a, Vector2? b, float often, float wide)
         {
-            var drawn = random.NextDouble() < 0.55;
+            var drawn = random.NextDouble() < often;
+            var clear = Between(random, 0.2f, 0.42f);
             if (!drawn || a == null || b == null) return;
             if (InHole(crack, a.Value) || InHole(crack, b.Value) || InHole(crack, (a.Value + b.Value) * 0.5f)) return;
-            into.Segment(a.Value, b.Value, ThinAt * 1.3f, ThinAt * 1.3f, 0.3f, 0.3f);
+            into.Segment(a.Value, b.Value, ThinAt * 1.3f * wide, ThinAt * 1.3f * wide, clear, clear);
         }
 
         // The dust on the glass as a picture's alpha (size x size, row by row from the bottom left), laid over the
