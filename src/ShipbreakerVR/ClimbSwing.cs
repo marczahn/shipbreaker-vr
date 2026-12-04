@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ShipbreakerVR
 {
-    // The arithmetic of climbing as Juri Gagarin (VrClimb.Gagarin), without the engine (tested).
+    // The arithmetic of climbing as Hachimaki (VrClimb.Gagarin), without the engine (tested).
     internal static class ClimbSwing
     {
         // How fast (radians per second, about which axis) a body goes round a hold: arm from the hold to the body,

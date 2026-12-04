@@ -2338,7 +2338,10 @@ interact button then collects it as a hand does over the shoulder (`VrRadio.Coll
 left hand's grab for 0.45 s through the animator's own parameters (`VrHands.FlatGrab`). Not while the game shows a
 prompt of its own. Not yet seen in the game: whether the prompt shows the interact key's picture and whether the
 grab reads as the game's pickup is to be looked at.
-## Climbing as Juri Gagarin (0.34.0)
+## Climbing as Hachimaki, first called Juri Gagarin (0.34.0)
+
+Raik, 2026-12-05: the step is called "Hachimaki", the nickname of the main character of the anime Planetes (the
+config value is `Hachimaki`). Only the word is used, nothing else of the series.
 
 Raik, 2026-12-03/04: a third way of climbing beside Simple and Realistic (`Steuerung/Hangeln`, his name for it, in
 jest). Flying along a hull and taking hold with one hand, the hand stays and the body's way carries it on round the

@@ -94,9 +94,9 @@ namespace ShipbreakerVR
         // the hand asks for it: a hand that takes hold and keeps moving back with the body (hand over hand) keeps the
         // body's speed and may push it on; a hand held still against the body stops it, gliding on a little; past what
         // the arm can stop (TearOff) the hand is torn off and the body flies on. No Swing or Stretch then.
-        // Juri Gagarin is realistic climbing and more (Gagarin).
+        // Hachimaki is realistic climbing and more (Gagarin).
         private static bool Realistic => VrSettings.ClimbTurning != null && VrSettings.ClimbTurning.Value != Turning.Einfach;
-        private static bool IsGagarin => VrSettings.ClimbTurning != null && VrSettings.ClimbTurning.Value == Turning.JuriGagarin;
+        private static bool IsGagarin => VrSettings.ClimbTurning != null && VrSettings.ClimbTurning.Value == Turning.Hachimaki;
         // What each hand changed the body's velocity by this step (Pull), within ArmPull.
         private static readonly Vector3[] PullApplied = new Vector3[2];
         // The hands' motion against the body is smoothed over about this time, in seconds: the controllers are read once a
@@ -1405,7 +1405,7 @@ namespace ShipbreakerVR
         // tiring for many): the twist turns the body only past VrSettings.ClimbTurnDeadzone (crosswise, per hand), and
         // only with realistic climbing (VrSettings.ClimbTurning). Simple climbing never turns the body. Either way the
         // pulls leave the body's share of the twist out, so a heavy part is not turned by it.
-        public enum Turning { Einfach, Realistisch, JuriGagarin }
+        public enum Turning { Einfach, Realistisch, Hachimaki }
 
         private const float BodyTurnInertia = 12f;
         private const float TwistMost = 2f;
@@ -1495,7 +1495,8 @@ namespace ShipbreakerVR
             }
         }
 
-        // "Juri Gagarin" (Raik, 2026-12-03/04), the third way of climbing: one hand on a fixed hold, the other on
+        // "Hachimaki" (Raik, 2026-12-03/04; first called Juri Gagarin, renamed by him on 2026-12-05 after the
+        // nickname of the anime Planetes' main character), the third way of climbing: one hand on a fixed hold, the other on
         // nothing.
         //   - The swing: the body's way past the hold is not stopped, it carries the body round the hand. The body
         //     turns about itself as fast as its way goes round the hold (ClimbSwing.Spin), the view with it; turned so,
@@ -1517,7 +1518,7 @@ namespace ShipbreakerVR
         private static int gagarinLogs;
         private static float gagarinLogAt;
 
-        // True while the body swings or turns by Juri Gagarin: nothing levels it meanwhile (VrBody).
+        // True while the body swings or turns by Hachimaki: nothing levels it meanwhile (VrBody).
         public static bool Swings => IsGagarin && bodySpin != Vector3.zero && Time.time - spinAt <= 0.1f;
 
         private static void Gagarin(float dt)
