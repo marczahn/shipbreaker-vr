@@ -58,6 +58,7 @@ namespace ShipbreakerVR
             ("ai node", VrAiNode.Update),
             ("radio", VrRadio.Update),
             ("contract desk", VrContractDesk.Update),
+            ("flat collect", VrFlatCollect.Update),
             ("stow prompt", VrStowPrompt.Update),
             ("radio music", VrRadioMusic.Update),
             ("pickup layer", VrPickupLayer.Update),

@@ -2327,3 +2327,14 @@ Left as they are, small: the Hab's base post-processing volume stays off until t
 flying into the hand at the moment of F3 stays where it is (`VrPullOff.Reset`); charges let go at the limit stay
 without their hold until the count drops; the controllers stay listed as a gamepad that sends nothing; AI nodes laid
 out and radio music started in VR stay (content). Not yet seen in the game.
+### Collecting the mod's own things with VR off
+
+Raik, 2026-12-04: the radio and the AI nodes stay to be found with VR off and get a prompt there; an AI node only
+once it is off its wall, which only the grapple does; the radio always, with the collect prompt and the standard
+animation. So with VR off `VrAiNode` still lays the collected nodes out in the Hab and lets the grapple take a node
+off (its `Update` ran neither before), and `VrFlatCollect` offers the game's prompt (`VrStowPrompt`, no longer VR
+only) while the view's middle is on the radio or a loose node within 3 m and nothing is in between; the game's
+interact button then collects it as a hand does over the shoulder (`VrRadio.Collect`, `VrAiNode.Collect`), with the
+left hand's grab for 0.45 s through the animator's own parameters (`VrHands.FlatGrab`). Not while the game shows a
+prompt of its own. Not yet seen in the game: whether the prompt shows the interact key's picture and whether the
+grab reads as the game's pickup is to be looked at.

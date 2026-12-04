@@ -563,6 +563,16 @@ namespace ShipbreakerVR
                 Unshorten(RightArm);
             }
             shortened = vr;
+            if (flatGrabUntil >= 0f && (vr || Time.time >= flatGrabUntil))
+            {
+                flatGrabUntil = -1f;
+                if (animator != null)
+                {
+                    animator.ResetTrigger(LeftArm.Prep);
+                    animator.SetTrigger(LeftArm.Cancel);
+                    animator.SetBool(LeftArm.Grab, false);
+                }
+            }
             var leftWasDriven = LeftArm.Driven;
             var rightWasDriven = RightArm.Driven;
             var active = VrAim.Active;
@@ -3463,6 +3473,19 @@ namespace ShipbreakerVR
         }
 
         private static bool shortened;
+        private static float flatGrabUntil = -1f;
+        private const float FlatGrabTime = 0.45f;
+
+        // With VR off, as the mod's own thing is collected (VrFlatCollect): the left hand's grab of the game's
+        // animator for a moment, through the parameters HandGrab sets (Fingers).
+        public static void FlatGrab()
+        {
+            if (VrXr.IsRunning || !Find() || animator == null) return;
+            animator.ResetTrigger(LeftArm.Cancel);
+            animator.SetTrigger(LeftArm.Prep);
+            animator.SetBool(LeftArm.Grab, true);
+            flatGrabUntil = Time.time + FlatGrabTime;
+        }
 
         // The fingers at the game's size again.
         private static void Unshorten(Arm arm)

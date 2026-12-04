@@ -475,6 +475,15 @@ namespace ShipbreakerVR
             Stow(hand);
         }
 
+        // The radio afloat in the ship, while there is one (VrFlatCollect).
+        public static Rigidbody Floating => floating != null ? floating.GetComponent<Rigidbody>() : null;
+
+        // With VR off: taken with the game's interact button.
+        public static void Collect()
+        {
+            if (floating != null) Stow(VrInput.Left);
+        }
+
         private static void Stow(VrInput.Hand hand)
         {
             var head = VrCamera.Instance != null ? VrCamera.Instance.transform : null;

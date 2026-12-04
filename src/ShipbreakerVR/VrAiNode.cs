@@ -261,10 +261,16 @@ namespace ShipbreakerVR
         {
             Bind();
             Remove();
-            if (!VrXr.IsRunning) return;
+            // Also with VR off (F3; Raik, 2026-12-04): the nodes collected lie in the Hab, and the grapple takes a
+            // node off its wall; loose, it is taken with the game's interact button there (VrFlatCollect).
             Preload();
             Bench();
             Grapple();
+            if (!VrXr.IsRunning)
+            {
+                Left.Body = Right.Body = null;
+                return;
+            }
             if (VrSettings.Climbing == null || !VrSettings.Climbing.Value) Left.Body = Right.Body = null;
             else
             {
@@ -400,6 +406,15 @@ namespace ShipbreakerVR
             if (VrClimb.HeldBody(hand.IsLeft ? VrInput.Right : VrInput.Left) == was) return;
             if (!over && !VrShoulderStow.Over(hand, was, null)) return;
             Stow(hand, was);
+        }
+
+        // Whether this body is a node off its wall: its own body, or the game's loose object of it alone.
+        public static bool Loose(Rigidbody body) => NodeOf(body) != null;
+
+        // With VR off: taken with the game's interact button.
+        public static void Collect(Rigidbody body)
+        {
+            if (Loose(body)) Stow(VrInput.Left, body);
         }
 
         private static void Stow(VrInput.Hand hand, Rigidbody body)
