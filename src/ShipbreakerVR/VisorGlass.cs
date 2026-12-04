@@ -270,7 +270,7 @@ namespace ShipbreakerVR
             var angle = Mathf.Acos(Mathf.Clamp(Vector3.Dot(direction, sunPoint), -1f, 1f));
             var near = angle / 0.22f;
             var wide = angle / 0.7f;
-            return Mathf.Min(1f, Mathf.Exp(-near * near) + 0.2f * Mathf.Exp(-wide * wide));
+            return Mathf.Min(1f, Mathf.Exp(-near * near) + 0.06f * Mathf.Exp(-wide * wide));
         }
 
         // How much of the sun's reflection shows for where the sun stands (in the head's frame): all of it ahead,

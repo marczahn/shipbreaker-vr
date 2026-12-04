@@ -15,7 +15,8 @@ namespace ShipbreakerVR
     //   of the headset's picture. Next to nothing of it in the shade; around where the sun is seen through the pane
     //   it lights up (VisorGlass.Lit), when the sun is not hidden by something (a ray from the head).
     // - The sun's reflection (Parts): a wide veil of light over the glass, the sun's star with its rays, a streak,
-    //   a halo in three colors and six-sided reflections across the middle of the view. Pictures made at run time.
+    //   a halo in three colors and six-sided reflections across the middle of the view. Pictures made at run time,
+    //   each on a patch bent onto the pane.
     // - Each eye has its own: the eyes sit off the pane's middle, and with the pane as near as a visor (8 cm) the sun
     //   is seen through a different place of it by each (VisorGlass.SunPoint). So the dust's light is written into a
     //   pane of its own for each eye, and the reflection's parts are placed for the eye drawn.
@@ -39,7 +40,7 @@ namespace ShipbreakerVR
         private const int Rows = 70;
         // The dust's alpha at full strength: in the shade, and added where the sun is seen through the pane.
         private const float DustShade = 0.05f;
-        private const float DustSun = 1.6f;
+        private const float DustSun = 1f;
         // The cracks catch the light too.
         private const float CrackShade = 0.7f;
         private const float CrackSun = 0.6f;
@@ -66,23 +67,23 @@ namespace ShipbreakerVR
 
         private static readonly Part[] Parts =
         {
-            // The glass itself lit: a wide veil around the sun.
-            Of(Picture.Glow, -1f, 2.6f, 2.6f, 1f, 0.97f, 0.92f, 0.16f),
-            Of(Picture.Glow, -1f, 0.9f, 0.9f, 1f, 0.96f, 0.88f, 0.3f),
+            // Raik, 2026-12-04, second look: the light over the whole glass was far too strong, "as through opal
+            // glass"; one should see the sun well. So no wide veil any more, only a small glow close around the sun.
+            Of(Picture.Glow, -1f, 0.45f, 0.45f, 1f, 0.96f, 0.88f, 0.14f),
             // The halo, its colors apart a little.
-            Of(Picture.Ring, -1f, 1.00f, 1.00f, 1f, 0.45f, 0.35f, 0.07f),
-            Of(Picture.Ring, -1f, 1.04f, 1.04f, 0.5f, 1f, 0.5f, 0.06f),
-            Of(Picture.Ring, -1f, 1.08f, 1.08f, 0.4f, 0.55f, 1f, 0.07f),
+            Of(Picture.Ring, -1f, 0.55f, 0.55f, 1f, 0.45f, 0.35f, 0.03f),
+            Of(Picture.Ring, -1f, 0.57f, 0.57f, 0.5f, 1f, 0.5f, 0.027f),
+            Of(Picture.Ring, -1f, 0.59f, 0.59f, 0.4f, 0.55f, 1f, 0.03f),
             // The streak and the star.
-            Of(Picture.Glow, -1f, 2.4f, 0.03f, 0.8f, 0.9f, 1f, 0.3f),
-            Of(Picture.Star, -1f, 1.1f, 1.1f, 1f, 0.98f, 0.94f, 0.75f),
+            Of(Picture.Glow, -1f, 1.8f, 0.02f, 0.8f, 0.9f, 1f, 0.22f),
+            Of(Picture.Star, -1f, 0.8f, 0.8f, 1f, 0.98f, 0.94f, 0.6f),
             // Reflections across the middle of the view.
             Of(Picture.Hexagon, 0.25f, 0.09f, 0.09f, 0.55f, 0.8f, 1f, 0.12f),
             Of(Picture.Glow, 0.45f, 0.05f, 0.05f, 1f, 0.9f, 0.7f, 0.2f),
             Of(Picture.Hexagon, 0.65f, 0.2f, 0.2f, 1f, 0.7f, 0.45f, 0.07f),
             Of(Picture.Ring, 0.95f, 0.3f, 0.3f, 0.6f, 1f, 0.75f, 0.08f),
             Of(Picture.Hexagon, 1.3f, 0.13f, 0.13f, 0.75f, 0.6f, 1f, 0.1f),
-            Of(Picture.Glow, 1.7f, 0.4f, 0.4f, 0.5f, 0.75f, 1f, 0.06f),
+            Of(Picture.Glow, 1.7f, 0.3f, 0.3f, 0.5f, 0.75f, 1f, 0.04f),
         };
 
         // A pane for each eye: the same shape, the dust's light written into its corners for that eye.
@@ -90,7 +91,14 @@ namespace ShipbreakerVR
         private static Vector3[] corners;
         private static float[] glass;
         private static Color[] colors;
-        private static Mesh quad;
+        // A patch for each part of the reflection and each eye, bent onto the pane every frame (Bend).
+        private const int PatchCells = 10;
+        private static readonly Mesh[] Patches = new Mesh[2 * Parts.Length];
+        private static readonly Vector3[] PatchCorners = new Vector3[(PatchCells + 1) * (PatchCells + 1)];
+        // Drawn this many times as far from the eye as it is, each point on its own line of sight: the picture in
+        // the eye is the same, but nothing of the pane lies inside the camera's near plane any more (5 cm; the pane is
+        // 8 cm from the head's middle and nearer to an eye, so parts of it were cut off at some angles; Raik).
+        private const float Away = 12f;
         private static Mesh crackMesh;
         private static Texture2D dust;
         private static readonly Texture2D[] Pictures = new Texture2D[4];
@@ -113,6 +121,9 @@ namespace ShipbreakerVR
         private static VisorGlass.Damage damage;
 
         private static Light sun;
+        private static Transform sunBody;
+        private static int bodyShift;
+        private static int bodyTries;
         private static float nextSun;
         private static float sunSeen;
         private static Vector3 toSun;
@@ -148,7 +159,9 @@ namespace ShipbreakerVR
             var frame = Matrix4x4.TRS(head.position, head.rotation, Vector3.one * size);
             // The sun and the eye in the head's frame, the pane's distance as 1.
             var sunInHead = Quaternion.Inverse(head.rotation) * toSun;
-            var eyeInHead = Quaternion.Inverse(head.rotation) * (view.inverse.MultiplyPoint(Vector3.zero) - head.position) / Mathf.Max(size, 1e-4f);
+            var eyeAt = view.inverse.MultiplyPoint(Vector3.zero);
+            var eyeInHead = Quaternion.Inverse(head.rotation) * (eyeAt - head.position) / Mathf.Max(size, 1e-4f);
+            frame = Matrix4x4.Translate(eyeAt) * Matrix4x4.Scale(Vector3.one * Away) * Matrix4x4.Translate(-eyeAt) * frame;
             if (eyeInHead.magnitude > 0.9f) eyeInHead = eyeInHead.normalized * 0.9f;
             var gain = VisorGlass.SunGain(sunInHead) * sunSeen;
             var sunPoint = VisorGlass.SunPoint(eyeInHead, sunInHead);
@@ -162,7 +175,7 @@ namespace ShipbreakerVR
                 var paneOfEye = Panes[eye & 1];
                 Light(paneOfEye, sunPoint, strength, gain);
                 cmd.DrawMesh(paneOfEye, frame, dustMaterial, 0, 0);
-                if (gain > 0.002f && !VisorGlass.InHole(Shown, VisorGlass.Angles(sunPoint))) Flare(cmd, frame, sunPoint, strength * gain);
+                if (gain > 0.002f && !VisorGlass.InHole(Shown, VisorGlass.Angles(sunPoint))) Flare(cmd, frame, eye & 1, sunPoint, strength * gain);
             }
             if (cracks && crackMesh.vertexCount > 0)
             {
@@ -195,21 +208,43 @@ namespace ShipbreakerVR
         }
 
         // The sun's reflection on the pane, for the eye that sees the sun at sunPoint.
-        private static void Flare(CommandBuffer cmd, Matrix4x4 frame, Vector3 sunPoint, float strength)
+        private static void Flare(CommandBuffer cmd, Matrix4x4 frame, int eye, Vector3 sunPoint, float strength)
         {
             for (var i = 0; i < Parts.Length; i++)
             {
                 var part = Parts[i];
                 var color = part.Color;
-                color.a = Mathf.Clamp01(color.a * strength * 2f);
+                color.a = Mathf.Clamp01(color.a * strength * 1.4f);
                 if (color.a <= 0.002f) continue;
                 var at = part.Share < 0f ? sunPoint : VisorGlass.Ghost(sunPoint, part.Share);
-                // Upright as the head is, facing it.
-                var up = Vector3.ProjectOnPlane(Vector3.up, at);
-                if (up.sqrMagnitude < 1e-6f) up = Vector3.forward;
+                var patch = Patches[eye * Parts.Length + i];
+                Bend(patch, at, part.Width, part.Height);
                 PartMaterials[i].color = color;
-                cmd.DrawMesh(quad, frame * Matrix4x4.TRS(at, Quaternion.LookRotation(at, up), new Vector3(part.Width, part.Height, 1f)), PartMaterials[i], 0, 0);
+                cmd.DrawMesh(patch, frame, PartMaterials[i], 0, 0);
             }
+        }
+
+        // A part's patch laid onto the pane around a place of it, its width and height as angles on the pane, upright
+        // as the head is. Raik: as flat squares touching the pane the parts did not follow the glass, they looked flat.
+        private static void Bend(Mesh patch, Vector3 at, float width, float height)
+        {
+            var up = Vector3.ProjectOnPlane(Vector3.up, at);
+            if (up.sqrMagnitude < 1e-6f) up = Vector3.forward;
+            up.Normalize();
+            var right = Vector3.Cross(up, at);
+            var i = 0;
+            for (var row = 0; row <= PatchCells; row++)
+            {
+                var b = (row / (float)PatchCells - 0.5f) * height;
+                var sinB = Mathf.Sin(b);
+                var cosB = Mathf.Cos(b);
+                for (var column = 0; column <= PatchCells; column++, i++)
+                {
+                    var a = (column / (float)PatchCells - 0.5f) * width;
+                    PatchCorners[i] = (at * Mathf.Cos(a) + right * Mathf.Sin(a)) * cosB + up * sinB;
+                }
+            }
+            patch.vertices = PatchCorners;
         }
 
         // Once a frame: the suit's damage, the sun and whether it is seen.
@@ -230,17 +265,69 @@ namespace ShipbreakerVR
                 foreach (var light in Object.FindObjectsOfType<Light>())
                     if (light != null && light.type == LightType.Directional && light.isActiveAndEnabled && (sun == null || light.intensity > sun.intensity)) sun = light;
                 if (sun != before && logs++ < 20) Plugin.Log.LogInfo("Visor glass: lit by " + (sun != null ? $"the light '{sun.name}'" : "no sun, none found"));
+                if (sunBody == null && sun != null) FindBody(head);
             }
             var seen = 0f;
             if (sun != null && sun.isActiveAndEnabled)
             {
-                toSun = -sun.transform.forward;
+                // Where one sees the sun: its body in the sky if the game has one, else where the light comes from.
+                toSun = sunBody != null && sunBody.gameObject.activeInHierarchy ? (sunBody.position - head.position).normalized : -sun.transform.forward;
                 // Asked only when one looks towards it at all.
                 if (Vector3.Dot(head.forward, toSun) > 0f
                     && !Physics.Raycast(head.position, toSun, SunReach * VrCamera.WorldScale, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) seen = 1f;
             }
             else toSun = Vector3.zero;
             sunSeen = Mathf.MoveTowards(sunSeen, seen, SunFade * Time.unscaledDeltaTime);
+        }
+
+        // Raik, 2026-12-04: the reflection stood beside the sun one sees, "two suns in the picture". The bay's main
+        // light ('Salvage Bay Directional  (MAIN)') does not shine from where the game draws its sun. So the sun's body
+        // is looked for: something drawn whose name, or whose parent's, has "sun" in it, the farthest one from the
+        // head. Looked for a few times per shift only (it goes through every renderer); the log names what was found
+        // and how far off the light it stands, and without one the light's direction stays.
+        private static void FindBody(Transform head)
+        {
+            if (bodyShift != VrHelmet.Shift)
+            {
+                bodyShift = VrHelmet.Shift;
+                bodyTries = 0;
+            }
+            if (bodyTries >= 4) return;
+            bodyTries++;
+            Transform found = null;
+            var farthest = 0f;
+            var named = 0;
+            foreach (var renderer in Object.FindObjectsOfType<Renderer>())
+            {
+                if (renderer == null || !renderer.enabled) continue;
+                var at = renderer.transform;
+                if (!Sunny(at.name) && (at.parent == null || !Sunny(at.parent.name))) continue;
+                var distance = (at.position - head.position).magnitude;
+                var off = Vector3.Angle(at.position - head.position, -sun.transform.forward);
+                if (named++ < 8 && logs < 60)
+                {
+                    logs++;
+                    Plugin.Log.LogInfo($"Visor glass: '{VrUtil.Path(at)}' ({renderer.GetType().Name}) could be the sun, {distance:0} m away, {off:0} degrees off the light");
+                }
+                if (distance > farthest)
+                {
+                    farthest = distance;
+                    found = at;
+                }
+            }
+            // Something a few meters away is no sun.
+            if (found != null && farthest < 200f * VrCamera.WorldScale) found = null;
+            sunBody = found;
+            if (logs++ < 60)
+                Plugin.Log.LogInfo(found != null
+                    ? $"Visor glass: the sun is seen at '{VrUtil.Path(found)}', {farthest:0} m away, {Vector3.Angle(found.position - head.position, -sun.transform.forward):0} degrees off the light"
+                    : $"Visor glass: no sun's body found (try {bodyTries} of 4, {named} named like one), the reflection stands where the light comes from");
+        }
+
+        private static bool Sunny(string name)
+        {
+            var at = name.IndexOf("sun", System.StringComparison.OrdinalIgnoreCase);
+            return at >= 0 && name.IndexOf("sunk", System.StringComparison.OrdinalIgnoreCase) < 0;
         }
 
         // The suit's points as cracks and holes; with VrSettings.GlassTest above 0 that many cracks instead, to look at
@@ -328,7 +415,7 @@ namespace ShipbreakerVR
         {
             made = true;
             BuildPanes();
-            quad = Quad();
+            for (var i = 0; i < Patches.Length; i++) Patches[i] = Patch();
             crackMesh = new Mesh { name = "ShipbreakerVR Visor Cracks", hideFlags = HideFlags.HideAndDontSave };
             crackMesh.MarkDynamic();
 
@@ -384,30 +471,55 @@ namespace ShipbreakerVR
             }
         }
 
-        // A square of the size 1 around its middle, facing along z.
-        private static Mesh Quad()
+        // A square of PatchCells x PatchCells fields with a picture laid over it once; where its corners lie is set
+        // each frame (Bend).
+        private static Mesh Patch()
         {
-            var mesh = new Mesh { name = "ShipbreakerVR Visor Quad", hideFlags = HideFlags.HideAndDontSave };
-            mesh.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f), new Vector3(0.5f, 0.5f, 0f) };
-            mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
-            mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
-            mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            var count = (PatchCells + 1) * (PatchCells + 1);
+            var uvs = new Vector2[count];
+            var white = new Color[count];
+            var triangles = new List<int>(PatchCells * PatchCells * 6);
+            var i = 0;
+            for (var row = 0; row <= PatchCells; row++)
+                for (var column = 0; column <= PatchCells; column++, i++)
+                {
+                    uvs[i] = new Vector2(column / (float)PatchCells, row / (float)PatchCells);
+                    white[i] = Color.white;
+                }
+            for (var row = 0; row < PatchCells; row++)
+                for (var column = 0; column < PatchCells; column++)
+                {
+                    var a = row * (PatchCells + 1) + column;
+                    var b = a + PatchCells + 1;
+                    triangles.Add(a); triangles.Add(b); triangles.Add(a + 1);
+                    triangles.Add(a + 1); triangles.Add(b); triangles.Add(b + 1);
+                }
+            var mesh = new Mesh { name = "ShipbreakerVR Visor Patch", hideFlags = HideFlags.HideAndDontSave };
+            mesh.MarkDynamic();
+            mesh.vertices = new Vector3[count];
+            mesh.uv = uvs;
+            mesh.colors = white;
+            mesh.SetTriangles(triangles, 0);
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 4f);
             return mesh;
         }
 
         // On unload (hot reload): what was made here is in no scene and would stay behind.
         public static void Release()
         {
-            foreach (var o in new Object[] { Panes[0], Panes[1], quad, crackMesh, dust, dustMaterial, crackMaterial })
+            foreach (var o in new Object[] { Panes[0], Panes[1], crackMesh, dust, dustMaterial, crackMaterial })
                 if (o != null) Object.Destroy(o);
             foreach (var picture in Pictures)
                 if (picture != null) Object.Destroy(picture);
             foreach (var material in PartMaterials)
                 if (material != null) Object.Destroy(material);
+            foreach (var patch in Patches)
+                if (patch != null) Object.Destroy(patch);
+            System.Array.Clear(Patches, 0, Patches.Length);
             System.Array.Clear(Panes, 0, Panes.Length);
             System.Array.Clear(Pictures, 0, Pictures.Length);
             System.Array.Clear(PartMaterials, 0, PartMaterials.Length);
-            quad = crackMesh = null;
+            crackMesh = null;
             dust = null;
             dustMaterial = crackMaterial = null;
             made = false;
@@ -415,6 +527,8 @@ namespace ShipbreakerVR
             shownCracks = shownHoles = -1;
             queryWorld = null;
             sun = null;
+            sunBody = null;
+            bodyTries = 0;
         }
     }
 }

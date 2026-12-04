@@ -2168,3 +2168,19 @@ the dust was far too coarse and too much and its light "looks like nothing"; the
 - Limits: `UI/Default` blends, it does not add light, and nothing here reads the game's picture, so there is no real
   glare, no light bending in the glass, no reflection of the helmet's inside. That would need a shader of our own,
   shipped in the AssetBundle of the Unity helper project.
+
+Raik's second look (2026-12-04): the reflection was cut off at some angles, looked flat instead of following the
+glass, and lay over the whole view "as through opal glass".
+- Cut off: the VR camera's near plane is 5 cm; a pane 8 cm from the head's middle is nearer than that to an eye in
+  places. Everything of the glass is now drawn 12 times as far from the eye as it is, each point on its own line of
+  sight (`Away`: a scale about the eye's place), so the eye's picture is the same and nothing is clipped.
+- Flat: the reflection's parts were flat squares touching the pane. Each is now a patch of 10 x 10 fields bent onto
+  the pane every frame (`Bend`).
+- Opal glass: the wide veil (2.6 pane distances) is gone, the glow around the sun is small, all parts are weaker and
+  the dust lights up only close around the sun.
+- Two suns: Raik's pictures show the reflection about 12 degrees beside the sun the game draws (which has a star and
+  a glare of its own). The eye's place was right (0.40 pane distances off the middle, by the log), so the bay's main
+  light does not shine from where the sun is drawn. `VrVisorGlass.FindBody` now looks for the sun's body, something
+  drawn with "sun" in its name or its parent's, far away, and the reflection stands where that is seen; without one it
+  stays with the light. The log names the candidates (`could be the sun`). Not seen yet whether the game has such an
+  object or paints its sun into the sky.
