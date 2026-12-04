@@ -121,6 +121,8 @@ namespace ShipbreakerVR
         private static int shownCracks = -1;
         private static int shownHoles = -1;
         private static int shownShift;
+        private static bool shownShattered;
+        private static float shownDistance;
 
         private static World queryWorld;
         private static EntityQuery player;
@@ -264,7 +266,7 @@ namespace ShipbreakerVR
                 nextState = Time.unscaledTime + StateEvery;
                 damage = Read();
             }
-            if (damage.Cracks != shownCracks || damage.Holes != shownHoles || VrHelmet.Shift != shownShift) Rebuild();
+            if (damage.Cracks != shownCracks || damage.Holes != shownHoles || damage.Shattered != shownShattered || VrHelmet.Shift != shownShift || VrSettings.GlassDistance.Value != shownDistance) Rebuild();
 
             if (Time.unscaledTime >= nextSun)
             {
@@ -340,11 +342,11 @@ namespace ShipbreakerVR
         }
 
         // The suit's points as cracks and holes; with VrSettings.GlassTest above 0 that many cracks instead, to look at
-        // them without flying into a wall (from the fourth on with a hole each).
+        // them without flying into a wall (from the fourth on with a hole each, from 7 on the pane shattered).
         private static VisorGlass.Damage Read()
         {
             var test = VrSettings.GlassTest != null ? VrSettings.GlassTest.Value : 0;
-            if (test > 0) return new VisorGlass.Damage { Cracks = Mathf.Min(test, VisorGlass.MaxCracks), Holes = Mathf.Clamp(test - 3, 0, VisorGlass.MaxCracks) };
+            if (test > 0) return new VisorGlass.Damage { Cracks = Mathf.Min(test, VisorGlass.MaxCracks), Holes = Mathf.Clamp(test - 3, 0, VisorGlass.MaxCracks), Shattered = test >= 7 };
             var world = World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated) return default;
             var manager = world.EntityManager;
@@ -359,8 +361,8 @@ namespace ShipbreakerVR
             var suit = manager.GetComponentData<SuitComponent>(entity);
             var danger = manager.HasComponent<SuitInformation>(entity) ? manager.GetComponentData<SuitInformation>(entity).DangerPipCount : 0;
             var read = VisorGlass.From(suit.Current, suit.Max, danger);
-            if ((read.Cracks != damage.Cracks || read.Holes != damage.Holes) && logs++ < 60)
-                Plugin.Log.LogInfo($"Visor glass: the suit has {suit.Current} of {suit.Max} points (loses its air below {danger}): {read.Cracks} crack(s), {read.Holes} with a hole");
+            if ((read.Cracks != damage.Cracks || read.Holes != damage.Holes || read.Shattered != damage.Shattered) && logs++ < 60)
+                Plugin.Log.LogInfo($"Visor glass: the suit has {suit.Current} of {suit.Max} points (loses its air below {danger}): {read.Cracks} crack(s), {read.Holes} with a hole{(read.Shattered ? ", the pane shattered" : "")}");
             return read;
         }
 
@@ -371,16 +373,19 @@ namespace ShipbreakerVR
             shownCracks = damage.Cracks;
             shownHoles = damage.Holes;
             shownShift = VrHelmet.Shift;
+            shownShattered = damage.Shattered;
+            shownDistance = VrSettings.GlassDistance.Value;
             Shown.Clear();
             Lines.Clear();
             Starts.Clear();
+            // The newest ones have the holes; a shattered pane has the main crack as its large hole.
+            for (var i = 0; i < shownCracks; i++)
+                Shown.Add(VisorGlass.Place(i, shownShift, i >= shownCracks - shownHoles, shownShattered));
+            var thick = VisorGlass.SeenThickness / Mathf.Max(shownDistance, 0.01f);
             for (var i = 0; i < shownCracks; i++)
             {
                 Starts.Add(Lines.Triangles.Count);
-                // The newest ones have the holes.
-                var crack = VisorGlass.Place(i, shownShift, i >= shownCracks - shownHoles);
-                Shown.Add(crack);
-                VisorGlass.Build(crack, Lines);
+                VisorGlass.Build(Shown[i], Lines, thick, Shown);
             }
             crackMesh.Clear();
             crackMesh.SetVertices(Lines.Vertices);

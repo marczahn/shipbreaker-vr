@@ -349,7 +349,7 @@ namespace ShipbreakerVR
                 "How far in front of the head the helmet glass (dust, reflection, cracks) is drawn, in meters. Raik, 2026-12-04: 0.3 was far too far away; 0.08 too close, the eyes cannot hold on to the scratches and cracks there; 0.12.",
                 Between(0.05f, 1f));
             GlassTest = Bind("Experimente", "GlasRisseTest", 0,
-                "Shows that many cracks on the helmet glass instead of the suit's damage, to look at them without getting hurt: from the fourth on with a hole each. 0: the suit's damage.",
+                "Shows that many cracks on the helmet glass instead of the suit's damage, to look at them without getting hurt: from the fourth on with a hole each, from 7 on the pane shattered with a large hole in the middle. 0: the suit's damage.",
                 new AcceptableValueRange<int>(0, 9));
 
             AntiAliasing = Bind("Bild", "Kantenglaettung", VrResolution.AntiAliasing.SMAA,

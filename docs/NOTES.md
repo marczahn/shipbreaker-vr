@@ -2245,3 +2245,13 @@ the pictures paint; the sun counts as hidden or not by one ray from the head. No
   stretches with sharp bends, most rays short and a few long, a split at a small angle far out, straight lines across
   at four distances (many close in, few far out), crushed glass at the middle, each stretch its own brightness.
   Not seen in the headset yet.
+- A shattered pane (`Damage.Shattered`: the suit at its last point and losing its air; `Experimente/GlasRisseTest`
+  7 or more): the main crack becomes one large hole in the middle of the view, about 20 degrees to each side, its
+  rim jagged (`LargeRimSteps` 30 corners, teeth standing in). The other cracks draw nothing inside another one's
+  hole (`Lines.All`).
+- The glass is thick (`GlassThickness` 6 mm, seen as 4 mm through the glass's bending of the light): lines and faces
+  on the pane's far side are corners farther from the head (`Lines.Segment(..., far)`, `Lines.Face`), so each eye
+  sees them at another place, as with a real pane; no shader does this, only depth. A hole's rim shows the broken
+  face between its near and far edge (far edge farther out, another measure at each corner, lines down the face, a
+  little green); a crack is a faint band to a second line on the far side, a little askew. Rebuilt when
+  `Anzeige/HelmglasAbstand` changes, as the thickness is in pane distances. Not seen in the headset yet.

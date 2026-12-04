@@ -93,6 +93,58 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
+        public void AThickPaneShowsItsFarSideToo()
+        {
+            var lines = new VisorGlass.Lines();
+            VisorGlass.Build(VisorGlass.Place(1, 5, true), lines, 0.05f);
+            var near = 0;
+            var far = 0;
+            foreach (var vertex in lines.Vertices)
+            {
+                if (Mathf.Abs(vertex.magnitude - 1f) < 1e-4f) near++;
+                else
+                {
+                    Assert.Equal(1.05f, vertex.magnitude, 4);
+                    far++;
+                }
+            }
+            Assert.True(near > 100);
+            Assert.True(far > 100);
+        }
+
+        [Fact]
+        public void AShatteredPaneHasALargeHoleInTheMiddleAndNothingInIt()
+        {
+            Assert.False(VisorGlass.From(2, 5, 3).Shattered);
+            Assert.True(VisorGlass.From(1, 5, 3).Shattered);
+            Assert.True(VisorGlass.From(0, 5, 3).Shattered);
+            Assert.False(VisorGlass.From(1, 5, 1).Shattered);
+            for (var seed = 1; seed < 20; seed++)
+            {
+                var all = new List<VisorGlass.Crack>();
+                for (var i = 0; i < VisorGlass.MaxCracks; i++) all.Add(VisorGlass.Place(i, seed, i >= 3, true));
+                var main = all[0];
+                Assert.True(main.Hole);
+                Assert.True(VisorGlass.InHole(main, Vector2.zero));
+                Assert.Equal(VisorGlass.LargeRimSteps, main.Rim.Length);
+                foreach (var rim in main.Rim) Assert.InRange(rim, 0.17f, 0.45f);
+                Assert.True(Mathf.Abs(main.At.y) + main.Size < VisorGlass.HalfHeight);
+                // Only the main crack is large.
+                Assert.Equal(VisorGlass.Place(4, seed, true).Rim, all[4].Rim);
+                var lines = new VisorGlass.Lines();
+                for (var i = 1; i < all.Count; i++) VisorGlass.Build(all[i], lines, 0.05f, all);
+                for (var t = 0; t < lines.Triangles.Count; t += 6)
+                {
+                    // Each line and face is two triangles of four corners; its middle is not in the large hole.
+                    var first = lines.Triangles[t];
+                    var middle = (lines.Vertices[first] + lines.Vertices[first + 1] + lines.Vertices[first + 2] + lines.Vertices[first + 3]) * 0.25f;
+                    var from = VisorGlass.Angles(middle) - main.At;
+                    Assert.True(from.magnitude > VisorGlass.RimAt(main, Mathf.Atan2(from.y, from.x)) * 0.85f);
+                }
+            }
+        }
+
+        [Fact]
         public void ACracksLinesStayInItsSize()
         {
             for (var seed = 1; seed < 30; seed++)

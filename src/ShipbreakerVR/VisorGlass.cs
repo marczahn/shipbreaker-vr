@@ -17,6 +17,8 @@ namespace ShipbreakerVR
         public const int MaxCracks = 6;
         // The points a hole's rim has around its crack's middle.
         public const int RimSteps = 12;
+        // A shattered pane's large hole has more, so its rim is jagged and not a ring of long straight edges.
+        public const int LargeRimSteps = 30;
 
         // A crack's lines: wide and clear at its middle, thin and faint at their ends.
         private const float WideAt = 0.0024f;
@@ -26,6 +28,14 @@ namespace ShipbreakerVR
         // Around each line a wider, far fainter one, as the glass lights up along a crack.
         private const float HaloWidth = 3.5f;
         private const float HaloAlpha = 0.18f;
+        // The glass is thick (Raik, 2026-12-04: one should sense a pane of 5 mm or more, above all at a hole): its
+        // far side lies that much farther from the head, in pane distances (GlassThickness by the pane's distance).
+        // What lies there each eye sees at another place, as with a real pane. Where the glass broke its face
+        // shows, a little green as a pane's edge is.
+        // Seen through glass its far side looks nearer than it is, by the glass's bending of the light (1.5).
+        public const float GlassThickness = 0.006f;
+        public const float SeenThickness = GlassThickness / 1.5f;
+        private static readonly Color EdgeTint = new Color(0.78f, 1f, 0.92f, 1f);
 
         // The direction from the head of a place on the pane (x right, y up, z ahead), and back.
         public static Vector3 Direction(float u, float v) => new Vector3(Mathf.Sin(u) * Mathf.Cos(v), Mathf.Sin(v), Mathf.Cos(u) * Mathf.Cos(v));
@@ -48,6 +58,9 @@ namespace ShipbreakerVR
         {
             public int Cracks;
             public int Holes;
+            // The pane is as good as gone: at the suit's last point, losing its air. The main crack then is one
+            // large hole in the middle of the view (Raik, 2026-12-04).
+            public bool Shattered;
         }
 
         public static Damage From(int current, int most, int danger)
@@ -55,7 +68,7 @@ namespace ShipbreakerVR
             if (most <= 0) return default;
             var cracks = Mathf.Clamp(most - current, 0, MaxCracks);
             var holes = current < danger ? Mathf.Clamp(danger - current, 0, cracks) : 0;
-            return new Damage { Cracks = cracks, Holes = holes };
+            return new Damage { Cracks = cracks, Holes = holes, Shattered = holes > 0 && current <= 1 };
         }
 
         public class Crack
@@ -63,7 +76,7 @@ namespace ShipbreakerVR
             public Vector2 At;
             public float Size;
             public int Seed;
-            // With a hole: how far its rim is from At, at RimSteps angles around it; else null.
+            // With a hole: how far its rim is from At, at as many angles around it as it has entries; else null.
             public float[] Rim;
             public bool Hole => Rim != null;
         }
@@ -71,19 +84,33 @@ namespace ShipbreakerVR
         // The crack with that number in a shift (seed). The first is the main one: larger and about in the middle of
         // the view, as one hits with the middle of the helmet (Raik, 2026-12-04). The others lie around the middle,
         // not in it, each one a good way round from the one before, so they spread over the pane.
-        public static Crack Place(int index, int seed, bool hole)
+        // large: the main crack as the large hole of a shattered pane.
+        public static Crack Place(int index, int seed, bool hole, bool large = false)
         {
             var random = new System.Random(unchecked(seed * 7919 + index * 104729 + 17));
             var angle = (index * 137.5f + (seed & 0xff) * 1.4f) * Mathf.Deg2Rad;
             var main = index == 0;
-            var away = main ? Between(random, 0.05f, 0.14f) : Between(random, 0.34f, 0.6f);
+            large &= main;
+            var away = large ? Between(random, 0.02f, 0.07f) : main ? Between(random, 0.05f, 0.14f) : Between(random, 0.34f, 0.6f);
             var crack = new Crack
             {
                 At = new Vector2(Mathf.Cos(angle) * away, Mathf.Sin(angle) * away * 0.75f),
-                Size = main ? Between(random, 0.32f, 0.42f) : Between(random, 0.2f, 0.3f),
+                Size = large ? Between(random, 0.56f, 0.64f) : main ? Between(random, 0.32f, 0.42f) : Between(random, 0.2f, 0.3f),
                 Seed = random.Next(),
             };
-            if (hole)
+            if (large)
+            {
+                // About 20 degrees to each side, its rim jagged.
+                // In and out from corner to corner, and here and there a tooth of glass standing into the hole.
+                crack.Rim = new float[LargeRimSteps];
+                var share = 0.95f;
+                for (var i = 0; i < LargeRimSteps; i++)
+                {
+                    share = Mathf.Lerp(share, Between(random, 0.78f, 1.12f), 0.55f);
+                    crack.Rim[i] = crack.Size * 0.6f * (random.NextDouble() < 0.2 ? share * Between(random, 0.72f, 0.86f) : share);
+                }
+            }
+            else if (hole)
             {
                 crack.Rim = new float[RimSteps];
                 for (var i = 0; i < RimSteps; i++) crack.Rim[i] = crack.Size * 0.22f * Between(random, 0.75f, 1.15f);
@@ -95,9 +122,10 @@ namespace ShipbreakerVR
         public static float RimAt(Crack crack, float angle)
         {
             if (!crack.Hole) return 0f;
-            var turn = Mathf.Repeat(angle, 2f * Mathf.PI) / (2f * Mathf.PI) * RimSteps;
-            var first = Mathf.FloorToInt(turn) % RimSteps;
-            return Mathf.Lerp(crack.Rim[first], crack.Rim[(first + 1) % RimSteps], turn - Mathf.Floor(turn));
+            var steps = crack.Rim.Length;
+            var turn = Mathf.Repeat(angle, 2f * Mathf.PI) / (2f * Mathf.PI) * steps;
+            var first = Mathf.FloorToInt(turn) % steps;
+            return Mathf.Lerp(crack.Rim[first], crack.Rim[(first + 1) % steps], turn - Mathf.Floor(turn));
         }
 
         public static bool InHole(Crack crack, Vector2 place)
@@ -121,6 +149,10 @@ namespace ShipbreakerVR
             public readonly List<Color> Colors = new List<Color>();
             public readonly List<int> Triangles = new List<int>();
 
+            // All the pane's cracks and the one being built: nothing of it is drawn in another one's hole.
+            public IList<Crack> All;
+            public Crack Own;
+
             public void Clear()
             {
                 Vertices.Clear();
@@ -128,26 +160,50 @@ namespace ShipbreakerVR
                 Triangles.Clear();
             }
 
-            // A line from a to b (places on the pane), as wide and as clear at each end as given.
-            public void Segment(Vector2 a, Vector2 b, float widthA, float widthB, float alphaA, float alphaB)
+            private bool Gone(Vector2 place)
+            {
+                if (All == null) return false;
+                for (var i = 0; i < All.Count; i++)
+                    if (All[i] != Own && InHole(All[i], place)) return true;
+                return false;
+            }
+
+            // A line from a to b (places on the pane), as wide and as clear at each end as given; far: on the
+            // glass's far side, that much farther from the head than the near side (0: on the near side).
+            public void Segment(Vector2 a, Vector2 b, float widthA, float widthB, float alphaA, float alphaB, float far = 0f)
             {
                 var along = b - a;
                 var length = along.magnitude;
-                if (length < 1e-6f) return;
+                if (length < 1e-6f || Gone((a + b) * 0.5f)) return;
                 var across = new Vector2(-along.y, along.x) / length;
+                var tint = far > 0f ? EdgeTint : Color.white;
                 var start = Vertices.Count;
-                Add(a + across * (widthA * 0.5f), alphaA);
-                Add(a - across * (widthA * 0.5f), alphaA);
-                Add(b + across * (widthB * 0.5f), alphaB);
-                Add(b - across * (widthB * 0.5f), alphaB);
+                Add(a + across * (widthA * 0.5f), alphaA, far, tint);
+                Add(a - across * (widthA * 0.5f), alphaA, far, tint);
+                Add(b + across * (widthB * 0.5f), alphaB, far, tint);
+                Add(b - across * (widthB * 0.5f), alphaB, far, tint);
                 Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 1);
                 Triangles.Add(start + 1); Triangles.Add(start + 2); Triangles.Add(start + 3);
             }
 
-            private void Add(Vector2 place, float alpha)
+            // The face where the glass broke, through its thickness: from a to b on the near side, to c (beside a)
+            // and d (beside b) on the far side.
+            public void Face(Vector2 a, Vector2 b, Vector2 c, Vector2 d, float far, float near, float farther)
             {
-                Vertices.Add(Direction(place.x, place.y));
-                Colors.Add(new Color(1f, 1f, 1f, alpha));
+                if (Gone((a + b) * 0.5f)) return;
+                var start = Vertices.Count;
+                Add(a, near, 0f, EdgeTint);
+                Add(b, near, 0f, EdgeTint);
+                Add(c, farther, far, EdgeTint);
+                Add(d, farther, far, EdgeTint);
+                Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 1);
+                Triangles.Add(start + 1); Triangles.Add(start + 2); Triangles.Add(start + 3);
+            }
+
+            private void Add(Vector2 place, float alpha, float far, Color tint)
+            {
+                Vertices.Add(Direction(place.x, place.y) * (1f + far));
+                Colors.Add(new Color(tint.r, tint.g, tint.b, alpha));
             }
         }
 
@@ -160,9 +216,13 @@ namespace ShipbreakerVR
         // and not in curves, a few of them long and most short; a ray splits at a small angle far out; straight lines
         // across between neighboring rays, many close to the middle and few far out, so the pane breaks into
         // wedges; crushed glass at the middle; and each stretch of a line as bright as its face happens to stand to
-        // the light. With a hole its rim, the rays starting there and nothing inside it.
-        public static void Build(Crack crack, Lines into)
+        // the light. With a hole its rim, the rays starting there and nothing inside it. thick: the glass's
+        // thickness in pane distances; a crack then is a narrow band through the glass, standing a little askew,
+        // and a hole's rim the broken face of the pane. all: the pane's cracks, to keep out of the others' holes.
+        public static void Build(Crack crack, Lines into, float thick = 0f, IList<Crack> all = null)
         {
+            into.All = all;
+            into.Own = crack;
             var random = new System.Random(crack.Seed);
             var rays = 8 + random.Next(5);
             var marks = new Vector2?[rays][];
@@ -173,8 +233,10 @@ namespace ShipbreakerVR
                 var reach = Between(random, 0f, 1f);
                 var length = crack.Size * Mathf.Lerp(0.35f, 1f, reach * reach);
                 var from = crack.Hole ? RimAt(crack, angle) : crack.Size * 0.015f;
+                // From a hole every ray runs on a good way.
+                if (crack.Hole) length = Mathf.Max(length, from + crack.Size * Between(random, 0.12f, 0.3f));
                 marks[i] = new Vector2?[AcrossAt.Length];
-                Ray(crack, random, into, crack.At + Along(angle) * from, angle, length - from, 1f, marks[i]);
+                Ray(crack, random, into, crack.At + Along(angle) * from, angle, length - from, 1f, marks[i], thick);
             }
             for (var i = 0; i < rays; i++)
             {
@@ -195,21 +257,43 @@ namespace ShipbreakerVR
                 }
                 return;
             }
-            for (var i = 0; i < RimSteps; i++)
+            // The hole's rim. With a thick pane the broken face between its near and its far edge: the far edge
+            // lies farther out, by another measure at each corner, as glass breaks in shells and not straight
+            // through; each stretch of the face as bright as it happens to stand, and lines down it.
+            var steps = crack.Rim.Length;
+            var out_ = new float[steps];
+            for (var i = 0; i < steps; i++) out_[i] = thick * Between(random, 0.25f, 1.1f);
+            for (var i = 0; i < steps; i++)
             {
+                var j = (i + 1) % steps;
                 var a = RimPoint(crack, i);
-                var b = RimPoint(crack, (i + 1) % RimSteps);
+                var b = RimPoint(crack, j);
                 into.Segment(a, b, WideAt * 1.8f, WideAt * 1.8f, 0.75f, 0.75f);
                 into.Segment(a, b, WideAt * 1.8f * HaloWidth, WideAt * 1.8f * HaloWidth, 0.75f * HaloAlpha, 0.75f * HaloAlpha);
+                if (thick <= 0f) continue;
+                var c = a + (a - crack.At).normalized * out_[i];
+                var d = b + (b - crack.At).normalized * out_[j];
+                var face = Between(random, 0.1f, 0.32f);
+                into.Face(a, b, c, d, thick, face, face * 0.55f);
+                into.Segment(c, d, WideAt * 1.1f, WideAt * 1.1f, 0.5f, 0.5f, thick);
+                var down = 1 + random.Next(3);
+                for (var k = 0; k < down; k++)
+                {
+                    var share = Between(random, 0.1f, 0.9f);
+                    var near = Vector2.Lerp(a, b, share);
+                    var farther = Vector2.Lerp(c, d, Mathf.Clamp01(share + Between(random, -0.12f, 0.12f)));
+                    var across = (b - a).normalized * (ThinAt * 0.8f);
+                    into.Face(near - across, near + across, farther - across, farther + across, thick, 0.4f, 0.2f);
+                }
             }
         }
 
-        public static Vector2 RimPoint(Crack crack, int step) => crack.At + Along(step * 2f * Mathf.PI / RimSteps) * crack.Rim[step % RimSteps];
+        public static Vector2 RimPoint(Crack crack, int step) => crack.At + Along(step * 2f * Mathf.PI / crack.Rim.Length) * crack.Rim[step % crack.Rim.Length];
 
         // A ray of a crack: stretches of several steps, each straight, with a sharp bend between them. width is its
         // share of a full ray's width (a branch is thinner); marks takes the places at the shares AcrossAt, or is
         // null for a branch, which also does not split again.
-        private static void Ray(Crack crack, System.Random random, Lines into, Vector2 from, float angle, float length, float width, Vector2?[] marks)
+        private static void Ray(Crack crack, System.Random random, Lines into, Vector2 from, float angle, float length, float width, Vector2?[] marks, float thick)
         {
             if (length <= 0f) return;
             var step = crack.Size * 0.05f;
@@ -218,6 +302,8 @@ namespace ShipbreakerVR
             var gone = 0f;
             var straight = 0;
             var facet = Between(random, 0.55f, 1.3f);
+            // How far to its side the crack comes out on the glass's far side.
+            var lean = thick * Between(random, -0.35f, 0.35f);
             var split = false;
             while (gone < length)
             {
@@ -227,6 +313,7 @@ namespace ShipbreakerVR
                     heading = Mathf.Lerp(heading + Between(random, -0.42f, 0.42f), angle, 0.45f);
                     straight = 2 + random.Next(4);
                     facet = Between(random, 0.55f, 1.3f);
+                    lean = Mathf.Lerp(lean, thick * Between(random, -0.35f, 0.35f), 0.5f);
                 }
                 straight--;
                 var stride = Mathf.Min(step, length - gone);
@@ -239,6 +326,13 @@ namespace ShipbreakerVR
                 var alphaB = Mathf.Lerp(ClearAt, FaintAt, shareNext) * facet;
                 into.Segment(at, next, widthA, widthB, alphaA, alphaB);
                 into.Segment(at, next, widthA * HaloWidth, widthB * HaloWidth, alphaA * HaloAlpha, alphaB * HaloAlpha);
+                if (thick > 0f)
+                {
+                    // The crack through the glass: a faint band to its line on the far side.
+                    var side = new Vector2(-Mathf.Sin(heading), Mathf.Cos(heading)) * lean;
+                    into.Face(at, next, at + side, next + side, thick, alphaA * 0.14f, alphaB * 0.05f);
+                    into.Segment(at + side, next + side, widthA * 0.6f, widthB * 0.6f, alphaA * 0.3f, alphaB * 0.3f, thick);
+                }
                 at = next;
                 gone += stride;
                 if (marks != null)
@@ -250,7 +344,7 @@ namespace ShipbreakerVR
                     {
                         split = true;
                         var side = random.Next(2) == 0 ? -1f : 1f;
-                        Ray(crack, random, into, at, heading + side * Between(random, 0.22f, 0.5f), (length - gone) * Between(random, 0.5f, 0.95f), width * Mathf.Lerp(1f, 0.6f, shareNext), null);
+                        Ray(crack, random, into, at, heading + side * Between(random, 0.22f, 0.5f), (length - gone) * Between(random, 0.5f, 0.95f), width * Mathf.Lerp(1f, 0.6f, shareNext), null, thick);
                     }
                 }
             }
@@ -262,6 +356,9 @@ namespace ShipbreakerVR
             var clear = Between(random, 0.2f, 0.42f);
             if (!drawn || a == null || b == null) return;
             if (InHole(crack, a.Value) || InHole(crack, b.Value) || InHole(crack, (a.Value + b.Value) * 0.5f)) return;
+            // Not far across, and not straight through a large hole's corner.
+            if ((b.Value - a.Value).magnitude > crack.Size * 0.5f) return;
+            if (InHole(crack, Vector2.Lerp(a.Value, b.Value, 0.25f)) || InHole(crack, Vector2.Lerp(a.Value, b.Value, 0.75f))) return;
             into.Segment(a.Value, b.Value, ThinAt * 1.3f * wide, ThinAt * 1.3f * wide, clear, clear);
         }
 
