@@ -2359,3 +2359,11 @@ turn back to it (`ClimbSwing.Back`) over 0.6 s, eased in over 0.35 s, at most 1.
 is left out while it swings (`VrClimb.Swings`). The turn ends as the hand lets go. Left for later: the same with
 both hands by the trigger (Raik: "one could"). Not yet seen in the headset; the log says "Climbing: the body swings
 round ..." and "... is fixed as it is".
+Raik's first test of Hachimaki (2026-12-05): it works in principle, but standing at a ship with one hand on it "the
+physics freak out and tip me over". The log shows why: the swing ran at 0.2 to 1.9 m/s, the speeds his own arm gives
+the body, so every move of the arm turned him. His rule: the body is carried round the hand only by the way one
+comes with; once it is down to a speed the hand holds, the control is his, and the body's turn at the hold changes
+only with both hands or by the trigger. So the swing now begins only in the step a hand takes hold at 0.8 m/s or
+more (`ClimbSwing.Begins`; not with the other hand off a hold less than 0.3 s ago, when the speed is the arms'), and
+is over for that hold once the body is slower than 0.4 m/s. Still to come, by his word: a function for both hands on
+the wall with the triggers.

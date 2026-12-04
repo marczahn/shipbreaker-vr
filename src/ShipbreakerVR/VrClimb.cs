@@ -1507,7 +1507,15 @@ namespace ShipbreakerVR
         //     way round until the hand is as it was, slowly and with inertia (TurnTime, TurnInertia).
         // The turn ends when the hand lets go: the suit holds the body steady, the way it has it keeps.
         private const float SwingMost = 4f;
-        private const float SwingLeastSpeed = 0.15f;
+        // The swing is for the way one comes flying with (Raik, 2026-12-05: standing at the hull with one hand on it,
+        // every move of the arm tipped him over): it begins only as a hand takes hold at SwingFrom m/s or more, with
+        // the other hand not just off a hold, and is over for that hold once the body is slower than SwingUntil. From
+        // then on the hold is his: the body turns only by the trigger, or with both hands.
+        private const float SwingFrom = 0.8f;
+        private const float SwingUntil = 0.4f;
+        private const float BothHandsAgo = 0.3f;
+        private static bool swinging;
+        private static float bothHeldAt = -10f;
         private const float SwingLeastArm = 0.2f;
         private const float TurnTime = 0.6f;
         private const float TurnInertia = 0.35f;
@@ -1529,10 +1537,12 @@ namespace ShipbreakerVR
                 if (TwistsFixed(LeftHand) && !RightHand.Holding) one = LeftHand;
                 else if (TwistsFixed(RightHand) && !LeftHand.Holding) one = RightHand;
             }
+            if (LeftHand.Holding && RightHand.Holding) bothHeldAt = Time.time;
             if (one == null)
             {
                 fixedHand = null;
                 turnSpin = Vector3.zero;
+                swinging = false;
                 return;
             }
             var scale = VrCamera.WorldScale;
@@ -1540,7 +1550,14 @@ namespace ShipbreakerVR
             var holdSpeed = (one.Body != null ? one.Body.GetPointVelocity(hold) : Vector3.zero) + one.GlideVelocity;
             var way = player.velocity - holdSpeed;
             var swing = Vector3.zero;
-            if (way.magnitude > SwingLeastSpeed * scale) swing = ClimbSwing.Spin(player.position - hold, way, SwingLeastArm * scale);
+            // OffsetKnown is false in the step a hand took hold (Pull sets it after this).
+            if (!one.OffsetKnown) swinging = ClimbSwing.Begins(way.magnitude / scale, SwingFrom, Time.time - bothHeldAt < BothHandsAgo);
+            else if (swinging && way.magnitude < SwingUntil * scale)
+            {
+                swinging = false;
+                if (gagarinLogs++ < 40) Plugin.Log.LogInfo($"Climbing: the swing round the {one.Name} hand is over at {way.magnitude / scale:0.0} m/s, the hold is the hand's");
+            }
+            if (swinging) swing = ClimbSwing.Spin(player.position - hold, way, SwingLeastArm * scale);
 
             var turn = Vector3.zero;
             var rig = VrCamera.Instance != null ? VrCamera.Instance.transform.parent : null;

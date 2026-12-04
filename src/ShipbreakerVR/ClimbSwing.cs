@@ -15,6 +15,10 @@ namespace ShipbreakerVR
             return Vector3.Cross(arm, way) / length;
         }
 
+        // Whether a hand that takes hold now begins a swing: only coming at speed, and not with the other hand just
+        // off a hold (then the speed is the arms' own).
+        public static bool Begins(float speed, float from, bool otherJustHeld) => !otherJustHeld && speed >= from;
+
         // The turn (radians, about which axis) that brings a hand turned to now back to as it was fixed, the short way.
         public static Vector3 Back(Quaternion asFixed, Quaternion now)
         {

@@ -20,6 +20,15 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
+        public void ASwingBeginsOnlyComingAtSpeed()
+        {
+            Assert.True(ClimbSwing.Begins(1.5f, 0.8f, false));
+            // Standing at the hull, or the arms' own speed after the other hand let go: none.
+            Assert.False(ClimbSwing.Begins(0.3f, 0.8f, false));
+            Assert.False(ClimbSwing.Begins(1.5f, 0.8f, true));
+        }
+
+        [Fact]
         public void TheWayAlongTheArmTurnsNothing()
         {
             Assert.Equal(0f, ClimbSwing.Spin(new Vector3(0f, -1f, 0f), new Vector3(0f, -3f, 0f), 0.2f).magnitude, 4);
