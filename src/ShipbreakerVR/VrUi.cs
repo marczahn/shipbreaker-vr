@@ -668,6 +668,8 @@ namespace ShipbreakerVR
                 if (VrUi.Instance == null) return;
                 VrAim.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
                 VrToolLine.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
+                // The helmet's glass under the visor display, which stays readable on top of it.
+                VrVisorGlass.Draw(ctx, VrCamera.Instance != null ? VrCamera.Instance.Camera : null);
                 VrUi.Instance.Draw(ctx);
                 VrUi.Instance.DrawFade(ctx);
             }

@@ -2120,3 +2120,29 @@ shoulder; it is to come about 3 cm nearer the head. `VrToolBelt.ZoneAt` gave the
 for first, so that shell took hands reaching back for the cutter. The scanner now has its own `ScannerReach` of 19 cm;
 the flashlight keeps 22 cm. The 3 cm given up are the cutter's where the body-measured cutter zone reaches them, and
 nothing otherwise. Headset test open.
+
+## The helmet's glass: dust, the sun's reflection, cracks and holes (0.34.0)
+Raik (2026-12-04): damage to the helmet must show in VR with the helmet's frame shown or hidden (he uses the frame as a
+vignette at most), and one should always see that there is glass in front of the face: a little dust, a little lens
+flare. Where a crack's picture shows a hole, the pane should have a hole in fact.
+- The game's cracks are `FXElement`s spawned as children of the helmet's model
+  (`PlayerFXActionVitalityCountHelmetVFX.VFXParentTransform` = `HelmetObjectContainer.MeshGameObject`), their number by
+  a vitality. `VrHelmet` hid the frame by switching that object off, which took the cracks along. It now leaves the
+  object on and switches off only the renderers that are not under an `FXElement`; hidden, the helmet follows the head
+  as in "Kopf" (the lamp with it), so the cracks stay in front of the face. The log names the model's renderers and
+  materials once per helmet (`Helmet model '...'`), to tell how the game builds its glass.
+- `VrVisorGlass` draws a pane of its own in the UI pass, under the visor display: a part of a sphere around the head
+  (`VisorGlass`, 60 degrees to each side, 50 up and down, `Anzeige/HelmglasAbstand` 0.3 m out, fading at its rim), with
+  `UI/Default` as the other overlays. Nothing of it is a file: the dust (specks, smears, scratches, 512 x 512) and the
+  glow are made at run time.
+- Dust and reflection follow the brightest directional light: faint in the shade, strong when one looks into the sun
+  and a ray from the head towards it meets nothing. `Anzeige/Helmglas` (VR options, 0 to 1, 0.5) is their strength.
+- Cracks of the mod's own: the player's `SuitComponent` against its `Max` and `SuitInformation.DangerPipCount` (below
+  it the game counts the helmet as shattered, `GameOverMessageController`). A crack for each point lost (at most 6), at
+  a place of its own for the shift, around the middle of the view; for each point below the danger count the newest
+  cracks have a hole. Inside a hole nothing is drawn: no dust (cut out of the picture), no reflection while the sun
+  stands in it. `Anzeige/Glasschaeden`: the mod's cracks (default; the game's effects on the model are then not
+  shown), the game's, or both. `Experimente/GlasRisseTest` shows 1 to 9 cracks without damage, to look at them.
+- Open, not seen in the headset: the pane's distance (too near cannot be looked at, too far and it is no visor), the
+  dust against the stars, how the game's own cracks look in VR, where an impact struck (the cracks' places are not
+  where one hit something), sound and a jolt as a crack comes.

@@ -125,6 +125,8 @@ namespace ShipbreakerVR
                 new SliderRow { Label = L("Head sideways (cm)", "Kopf seitlich (cm)"), Entry = VrSettings.HeadSideways, Format = "0", Step = 1f },
                 new SliderRow { Label = L("World scale", "Weltmaßstab"), Entry = VrSettings.WorldScale, Format = "0.00" },
                 EnumRow(L("Helmet", "Helm"), VrSettings.Helmet),
+                new SliderRow { Label = L("Helmet glass", "Helmglas"), Entry = VrSettings.VisorGlass, Format = "0.00", Step = 0.05f },
+                EnumRow(L("Glass damage", "Glasschäden"), VrSettings.GlassCracks),
                 Sub(L("Hands", "Hände")),
                 new SliderRow { Label = L("Hand tilt (°)", "Handneigung (°)"), Entry = VrSettings.HandTilt, Format = "0", Step = 1f },
                 new SliderRow { Label = L("Hand smoothing", "Handglättung"), Entry = VrSettings.HandSmoothing, Format = "0.0", Step = 0.5f },
