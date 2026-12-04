@@ -37,11 +37,13 @@ namespace ShipbreakerVR
         // The veil at the sun, in the shade, and the rim's sheen with the sun on its side and in the shade.
         // Raik's second look at the glass drawn with UI/Default: light over the whole view was far too much, "as
         // through opal glass", one should see the sun well. So the veil is weak and close around the sun.
-        private const float VeilAtSun = 0.12f;
+        private const float VeilAtSun = 0.09f;
         private const float InShade = 0.0015f;
         private const float SheenInSun = 0.05f;
         private const float SheenInShade = 0.004f;
-        private const float GlintAtSun = 0.9f;
+        // Raik, first look at the added light: fewer and fainter scratches ("looks too scuffed"), the glare around the
+        // sun weaker and a little smaller, so that it does not dazzle.
+        private const float GlintAtSun = 0.65f;
         // The cracks: laid over the picture as before, and the light added along them in the shade and at the sun.
         private const float CrackOver = 0.5f;
         private const float CrackInShade = 0.08f;
@@ -75,10 +77,10 @@ namespace ShipbreakerVR
         private static readonly Shine[] Shines =
         {
             // The glare with its needles, a bloom on the sun, a thin streak and the halo, its colors apart.
-            Lit(GlareRegion, -1f, 0.9f, 0.9f, 1f, 0.97f, 0.92f, 0.6f),
-            Lit(GlowRegion, -1f, 0.45f, 0.45f, 1f, 0.96f, 0.88f, 0.12f),
-            Lit(GlowRegion, -1f, 1.8f, 0.02f, 0.75f, 0.87f, 1f, 0.15f),
-            Lit(RingRegion, -1f, 0.57f, 0.57f, 1f, 1f, 1f, 0.05f),
+            Lit(GlareRegion, -1f, 0.7f, 0.7f, 1f, 0.97f, 0.92f, 0.42f),
+            Lit(GlowRegion, -1f, 0.36f, 0.36f, 1f, 0.96f, 0.88f, 0.09f),
+            Lit(GlowRegion, -1f, 1.5f, 0.02f, 0.75f, 0.87f, 1f, 0.11f),
+            Lit(RingRegion, -1f, 0.45f, 0.45f, 1f, 1f, 1f, 0.035f),
             // Reflections across the middle of the view.
             Lit(HexagonRegion, 0.25f, 0.09f, 0.09f, 0.55f, 0.8f, 1f, 0.06f),
             Lit(GlowRegion, 0.45f, 0.05f, 0.05f, 1f, 0.9f, 0.7f, 0.1f),
