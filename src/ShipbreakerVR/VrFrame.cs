@@ -68,6 +68,7 @@ namespace ShipbreakerVR
             ("intercom light", VrHabStations.SpeakerLight),
             ("vr options entry", VrOptionsMenu.Update),
             ("vr options tab", VrOptionsTab.Update),
+            ("menu title", VrMenuTitle.Update),
         };
 
         private static readonly (string Name, System.Action Step)[] FixedSteps =

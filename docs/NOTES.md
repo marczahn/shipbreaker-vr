@@ -2271,3 +2271,7 @@ the pictures paint; the sun counts as hidden or not by one ray from the head. No
   0 points = the large hole.
 - The small holes of a leaking helmet are a little more than pinheads now (`SmallHole`: rim 0.06 of the crack's size,
   3 to 4 mm across at 12 cm, before 1 to 1.6 cm), their rim's line and broken face narrower to fit.
+
+## "VR MOD" under the game's title (0.34.0)
+
+Raik, 2026-12-04: the main menu shows "VR MOD" under the game's title as the mod's videos do, while VR runs. The title is the image `Canvas - FrontEnd/View - Logos/Logo` (455 x 100, left, its lower edge 3 units below the top of the button column; read from the frontend scene's bundle). `VrMenuTitle` hangs the lettering under it as a child and moves the title up by what the lettering needs; with VR off both are as the game has them. The picture (`Menu/VrMod.png`) is cut from the title card of Raik's videos and is the mod's own; the game's logo is neither changed nor shipped. Not yet seen in the headset: the log line "Menu title, ..." gives the sizes it found.
