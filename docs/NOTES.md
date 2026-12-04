@@ -2184,3 +2184,50 @@ glass, and lay over the whole view "as through opal glass".
   drawn with "sun" in its name or its parent's, far away, and the reflection stands where that is seen; without one it
   stays with the light. The log names the candidates (`could be the sun`). Not seen yet whether the game has such an
   object or paints its sun into the sky.
+
+### The glass lit: light added to the picture (2026-12-04)
+Raik asked for "a really good, realistic effect where the glass itself is lit". What was checked first:
+- No Unity editor is installed on Raik's machine (no Hub, no editor on any drive), so no shader of our own can be
+  built there; the `xrmanager` bundle comes from Marc's build of `unity/ShipbreakerVRUnity` (menu *ShipbreakerVR →
+  Build for the game*). A shader would go into a bundle the same way, built with 2020.3.35f1.
+- Shaders the game always has loaded (names in `Resources/unity_builtin_extra`, `unity default resources`,
+  `globalgamemanagers.assets`, `resources.assets`): `UI/Default`, `Sprites/Default` and `Legacy
+  Shaders/Particles/Alpha Blended` only lay a picture over the image; `Hidden/Internal-Colored` takes any blend but no
+  picture; `HDRP/Unlit` can add, but draws through HDRP's own camera constants, not the matrices our pass sets. The one
+  that fits is the engine's own lens flare shader, `Hidden/Internal-Flare`: `Blend One One`, no depth, no culling, the
+  picture `_FlareTexture` times the corners' colors. It names no properties, so `_FlareTexture_ST` has to be set by
+  hand (1, 1, 0, 0), else every corner reads the picture's first point.
+- Whether it does that here is tried once when the glass is made (`VrVisorGlass.Tried`): a grey square in the colors
+  (1, 0.5, 0) onto black, once and twice, read back. The log line `Visor glass: light is added to the picture with
+  ...` has the values read; if they are off, or the shader is missing, everything is drawn with `UI/Default` as before
+  (`Visor glass: ... drawn with UI/Default`).
+
+What is drawn with it (`VrVisorGlassLight.cs`, the other part of `VrVisorGlass`; pictures and falloffs in
+`VisorGlass`):
+- The pane: its picture is a haze (`VisorGlass.Haze`, 0.3) with a fine grain and the dust's specks; the corners' colors
+  are the light in the glass for the eye drawn. In the shade next to nothing (0.0015 of white), around where that eye
+  sees the sun a veil (`VisorGlass.Veil`, 0.12 at the sun, a fifth of that 11 degrees off), and a sheen towards the
+  rim on the sun's side, also with the sun beside the view (the ray towards the sun is now cast up to about 107
+  degrees off the view). The grain is what keeps the wide, faint light from showing steps.
+- Scratches: three pictures of hair-thin scratches, each running one way (0, 60, 120 degrees), fixed on the glass;
+  around the sun a small mesh of rings lights each where its scratches run around the sun (a scratch shines when the
+  light comes from across it). The sun's place only chooses which scratches shine, so nothing swims with the head.
+- The glare: ten parts from one picture (an atlas 1024 x 512: a glare with needles, the halo with its colors apart, a
+  glow, a hexagon), each a patch bent onto the pane, all in one mesh per eye and one draw.
+- Cracks: laid over as before, plus light added along each (`Hidden/Internal-Colored` set to add), by how near the sun
+  stands to that crack for the eye drawn; the strength goes with the draw as a property block, so the eyes do not
+  share it. Each crack is a part of the cracks' mesh for that.
+- A hole has none of it: the pane's corners in a hole are black, the scratches' corners too, and with the sun seen
+  through a hole there is no glare.
+- The amounts are shares of white added after the game's post-processing, where the picture is not yet in the
+  screen's steps: 0.01 is already a clear grey on black space. Raik's "opal glass" came from light of that kind over
+  the whole view, so the veil is weak and close.
+
+Cost per frame: on the main thread the pane's 6035 corners are written for each eye only while the sun reaches the
+glass (in the shade once), plus about 1300 corners of scratches and glare while one looks towards the sun. For the
+graphics card one pass over the view per eye that adds one picture (as the dust before), and near the sun four small
+draws more. Video memory about 12 MB of pictures (before: 6 MB).
+
+Limits, as before without a shader of our own: nothing reads the game's picture, so the glass does not bend what is
+seen through it and mirrors nothing; the light is added after the game's bloom, so it has none of its own beyond what
+the pictures paint; the sun counts as hidden or not by one ray from the head. Not seen in the headset yet.

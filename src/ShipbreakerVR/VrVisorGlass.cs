@@ -25,9 +25,12 @@ namespace ShipbreakerVR
     //   danger count, where the suit loses its air, the newest cracks have a hole. Where the glass has a hole there is
     //   no glass: the pane is clear there (its corners inside a hole are see-through), and the sun seen through a
     //   hole has no reflection (Raik: "the pane has a hole in fact"). The suit patched, the newest cracks go again.
+    // Since 2026-12-04 the light is added to the picture where the engine's flare shader is there and does it
+    // (VrVisorGlassLight.cs, the other part of this class); what is drawn here with UI/Default is then only the
+    // cracks' lines, and all of it when that shader is missing.
     // VrSettings.VisorGlassOn switches all of it on or off, VrSettings.VisorGlass is the strength of dust and
     // reflection. VrSettings.GlassCracks: the mod's cracks, the game's own (on the helmet's model, VrHelmet) or both.
-    internal static class VrVisorGlass
+    internal static partial class VrVisorGlass
     {
         static VrVisorGlass() => VrSession.OnUnload("visor glass", Release);
 
@@ -47,6 +50,8 @@ namespace ShipbreakerVR
         // How fast the sun's light on the glass comes and goes as something moves in front of the sun (per second).
         private const float SunFade = 6f;
         private const float SunReach = 600f;
+        // The sun still reaches the glass from a little behind the side (the cosine of its angle to the view).
+        private const float SunFromBeside = -0.3f;
         private const float StateEvery = 0.25f;
 
         private enum Picture { Glow, Star, Ring, Hexagon }
@@ -111,6 +116,8 @@ namespace ShipbreakerVR
 
         private static readonly List<VisorGlass.Crack> Shown = new List<VisorGlass.Crack>();
         private static readonly VisorGlass.Lines Lines = new VisorGlass.Lines();
+        // Where each crack's triangles begin in Lines: each crack is a part of the cracks' mesh of its own.
+        private static readonly List<int> Starts = new List<int>();
         private static int shownCracks = -1;
         private static int shownHoles = -1;
         private static int shownShift;
@@ -170,17 +177,19 @@ namespace ShipbreakerVR
             cmd.SetRenderTarget(context.cameraColorBuffer, 0, CubemapFace.Unknown, -1);
             cmd.SetViewport(new Rect(0, 0, context.hdCamera.actualWidth, context.hdCamera.actualHeight));
             cmd.SetViewProjectionMatrices(view, proj);
-            if (strength > 0f)
+            if (strength > 0f && adds) DrawLit(cmd, eye & 1, frame, sunPoint, sunInHead, strength * 2f, gain, sunSeen);
+            else if (strength > 0f)
             {
                 var paneOfEye = Panes[eye & 1];
                 Light(paneOfEye, sunPoint, strength, gain);
                 cmd.DrawMesh(paneOfEye, frame, dustMaterial, 0, 0);
                 if (gain > 0.002f && !VisorGlass.InHole(Shown, VisorGlass.Angles(sunPoint))) Flare(cmd, frame, eye & 1, sunPoint, strength * gain);
             }
-            if (cracks && crackMesh.vertexCount > 0)
+            if (cracks && crackMesh.vertexCount > 0 && adds) DrawLitCracks(cmd, frame, sunPoint, gain);
+            else if (cracks && crackMesh.vertexCount > 0)
             {
                 crackMaterial.color = new Color(1f, 1f, 1f, Mathf.Clamp01(CrackShade + CrackSun * gain));
-                cmd.DrawMesh(crackMesh, frame, crackMaterial, 0, 0);
+                for (var i = 0; i < crackMesh.subMeshCount; i++) cmd.DrawMesh(crackMesh, frame, crackMaterial, i, 0);
             }
             context.renderContext.ExecuteCommandBuffer(cmd);
             cmd.Clear();
@@ -189,7 +198,7 @@ namespace ShipbreakerVR
             if ((drawnEyes & (1 << eye)) == 0)
             {
                 drawnEyes |= 1 << eye;
-                Plugin.Log.LogInfo($"Visor glass drawn (eye {eye}, strength {strength:0.00}, {VrSettings.GlassDistance.Value:0.00} m from the head, the eye {eyeInHead.magnitude:0.00} pane distances off its middle, cracks: {VrSettings.GlassCracks.Value})");
+                Plugin.Log.LogInfo($"Visor glass drawn (eye {eye}, {(adds ? "light added" : "laid over")}, strength {strength:0.00}, {VrSettings.GlassDistance.Value:0.00} m from the head, the eye {eyeInHead.magnitude:0.00} pane distances off its middle, cracks: {VrSettings.GlassCracks.Value})");
             }
         }
 
@@ -272,8 +281,8 @@ namespace ShipbreakerVR
             {
                 // Where one sees the sun: its body in the sky if the game has one, else where the light comes from.
                 toSun = sunBody != null && sunBody.gameObject.activeInHierarchy ? (sunBody.position - head.position).normalized : -sun.transform.forward;
-                // Asked only when one looks towards it at all.
-                if (Vector3.Dot(head.forward, toSun) > 0f
+                // Asked only when it can reach the glass: from ahead, or from the side for the sheen at the pane's rim.
+                if (Vector3.Dot(head.forward, toSun) > SunFromBeside
                     && !Physics.Raycast(head.position, toSun, SunReach * VrCamera.WorldScale, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) seen = 1f;
             }
             else toSun = Vector3.zero;
@@ -364,8 +373,10 @@ namespace ShipbreakerVR
             shownShift = VrHelmet.Shift;
             Shown.Clear();
             Lines.Clear();
+            Starts.Clear();
             for (var i = 0; i < shownCracks; i++)
             {
+                Starts.Add(Lines.Triangles.Count);
                 // The newest ones have the holes.
                 var crack = VisorGlass.Place(i, shownShift, i >= shownCracks - shownHoles);
                 Shown.Add(crack);
@@ -374,7 +385,12 @@ namespace ShipbreakerVR
             crackMesh.Clear();
             crackMesh.SetVertices(Lines.Vertices);
             crackMesh.SetColors(Lines.Colors);
-            crackMesh.SetTriangles(Lines.Triangles, 0);
+            crackMesh.subMeshCount = Mathf.Max(1, Starts.Count);
+            for (var i = 0; i < Starts.Count; i++)
+            {
+                var end = i + 1 < Starts.Count ? Starts[i + 1] : Lines.Triangles.Count;
+                crackMesh.SetTriangles(Lines.Triangles, Starts[i], end - Starts[i], i, false);
+            }
             crackMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 4f);
             Glaze();
         }
@@ -383,6 +399,7 @@ namespace ShipbreakerVR
         // could see, none in a hole.
         private static void Glaze()
         {
+            ShadeWritten[0] = ShadeWritten[1] = -1f;
             var i = 0;
             for (var row = 0; row <= Rows; row++)
                 for (var column = 0; column <= Columns; column++, i++)
@@ -415,10 +432,14 @@ namespace ShipbreakerVR
         {
             made = true;
             BuildPanes();
-            for (var i = 0; i < Patches.Length; i++) Patches[i] = Patch();
             crackMesh = new Mesh { name = "ShipbreakerVR Visor Cracks", hideFlags = HideFlags.HideAndDontSave };
             crackMesh.MarkDynamic();
+            crackMaterial = Overlay("Cracks", null);
+            // With light added to the picture (VrVisorGlassLight.cs) nothing of what follows is needed.
+            CreateLight();
+            if (adds) return;
 
+            for (var i = 0; i < Patches.Length; i++) Patches[i] = Patch();
             dust = Paint("Dust", DustSize, VisorGlass.Dust(DustSize, 20261204), TextureWrapMode.Repeat);
             Pictures[(int)Picture.Glow] = Paint("Glow", 128, VisorGlass.Glow(128), TextureWrapMode.Clamp);
             Pictures[(int)Picture.Star] = Paint("Star", 512, VisorGlass.Star(512, 7), TextureWrapMode.Clamp);
@@ -426,7 +447,6 @@ namespace ShipbreakerVR
             Pictures[(int)Picture.Hexagon] = Paint("Hexagon", 128, VisorGlass.Hexagon(128), TextureWrapMode.Clamp);
 
             dustMaterial = Overlay("Dust", dust);
-            crackMaterial = Overlay("Cracks", null);
             for (var i = 0; i < Parts.Length; i++) PartMaterials[i] = Overlay("Flare", Pictures[(int)Parts[i].Picture]);
             Plugin.Log.LogInfo($"Visor glass made: pane {Columns}x{Rows}, dust {DustSize}x{DustSize} laid {DustTiles:0} times across, {Parts.Length} parts of the sun's reflection, shader '{dustMaterial.shader.name}'");
         }
@@ -507,6 +527,7 @@ namespace ShipbreakerVR
         // On unload (hot reload): what was made here is in no scene and would stay behind.
         public static void Release()
         {
+            ReleaseLight();
             foreach (var o in new Object[] { Panes[0], Panes[1], crackMesh, dust, dustMaterial, crackMaterial })
                 if (o != null) Object.Destroy(o);
             foreach (var picture in Pictures)

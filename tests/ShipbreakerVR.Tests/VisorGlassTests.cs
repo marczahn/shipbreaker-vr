@@ -200,5 +200,114 @@ namespace ShipbreakerVR.Tests
             Assert.True(ghost.x < 0f && ghost.y < 0f && ghost.z > 0f);
             Assert.Equal(1f, ghost.magnitude, 5);
         }
+
+        [Fact]
+        public void TheLitGlassIsBrightestAtTheSunAndNeverQuiteDark()
+        {
+            var sun = VisorGlass.Direction(0.2f, 0.1f);
+            Assert.Equal(1f, VisorGlass.Veil(sun, sun), 3);
+            var last = 1f;
+            for (var off = 0.05f; off < 1.6f; off += 0.05f)
+            {
+                var veil = VisorGlass.Veil(VisorGlass.Direction(0.2f + off, 0.1f), sun);
+                Assert.True(veil < last && veil > 0f);
+                last = veil;
+            }
+            // A few degrees off the sun most of it is gone, half the view away nearly all.
+            Assert.True(VisorGlass.Veil(VisorGlass.Direction(0.4f, 0.1f), sun) < 0.4f);
+            Assert.True(VisorGlass.Veil(VisorGlass.Direction(1.2f, 0.1f), sun) < 0.03f);
+        }
+
+        [Fact]
+        public void TheSheenIsAtThePanesRimOnly()
+        {
+            Assert.Equal(1f, VisorGlass.Rim(0f, 0f), 5);
+            Assert.Equal(0f, VisorGlass.Rim(VisorGlass.HalfWidth, 0f), 5);
+            Assert.True(VisorGlass.Rim(0f, VisorGlass.HalfHeight + 0.1f) < 0f);
+            Assert.Equal(0f, VisorGlass.Sheen(1f));
+            Assert.Equal(0f, VisorGlass.Sheen(0.5f));
+            Assert.True(VisorGlass.Sheen(0.1f) > VisorGlass.Sheen(0.3f));
+            Assert.Equal(1f, VisorGlass.Sheen(0f));
+            // The pane itself fades out there.
+            Assert.Equal(0f, VisorGlass.Pane(0f));
+            Assert.Equal(1f, VisorGlass.Pane(0.5f));
+        }
+
+        [Fact]
+        public void TheGlasssPictureIsAHazeWithSpecks()
+        {
+            const int size = 256;
+            var glass = VisorGlass.Glass(size, 5);
+            var bright = 0;
+            long sum = 0;
+            foreach (var value in glass)
+            {
+                // Haze everywhere, so the lit glass is a surface.
+                Assert.True(value > 40);
+                if (value > 180) bright++;
+                sum += value;
+            }
+            Assert.True(bright > 10);
+            Assert.True(bright < size * size / 50);
+            Assert.InRange(sum / (float)glass.Length / 255f, VisorGlass.Haze - 0.03f, VisorGlass.Haze + 0.05f);
+            Assert.Equal(glass, VisorGlass.Glass(size, 5));
+        }
+
+        [Fact]
+        public void ScratchesRunTheirWay()
+        {
+            const int size = 256;
+            // Along a scratch the picture changes little, across it much: compare neighbors each way.
+            var level = VisorGlass.Scratches(size, 9, 0f);
+            long along = 0, across = 0;
+            var some = 0;
+            for (var y = 0; y < size - 1; y++)
+                for (var x = 0; x < size - 1; x++)
+                {
+                    var here = level[y * size + x];
+                    if (here > 0) some++;
+                    along += Mathf.Abs(here - level[y * size + x + 1]);
+                    across += Mathf.Abs(here - level[(y + 1) * size + x]);
+                }
+            Assert.True(some > 100);
+            Assert.True(some < size * size / 8);
+            Assert.True(across > along * 2);
+            var upright = VisorGlass.Scratches(size, 9, Mathf.PI / 2f);
+            along = across = 0;
+            for (var y = 0; y < size - 1; y++)
+                for (var x = 0; x < size - 1; x++)
+                {
+                    along += Mathf.Abs(upright[y * size + x] - upright[(y + 1) * size + x]);
+                    across += Mathf.Abs(upright[y * size + x] - upright[y * size + x + 1]);
+                }
+            Assert.True(across > along * 2);
+        }
+
+        [Fact]
+        public void TheGlareEndsAtItsEdgesAndHasNeedles()
+        {
+            const int size = 128;
+            var glare = VisorGlass.Glare(size, 11);
+            Assert.Equal(0, glare[0]);
+            for (var i = 0; i < size; i++)
+            {
+                Assert.True(glare[i] < 12);
+                Assert.True(glare[i * size] < 12);
+            }
+            Assert.Equal(255, glare[size / 2 * size + size / 2]);
+            // Around the middle at one distance the light differs: needles, not a disc.
+            var least = 255;
+            var most = 0;
+            for (var step = 0; step < 360; step++)
+            {
+                var angle = step * Mathf.Deg2Rad;
+                var value = glare[(size / 2 + Mathf.RoundToInt(Mathf.Sin(angle) * size * 0.2f)) * size + size / 2 + Mathf.RoundToInt(Mathf.Cos(angle) * size * 0.2f)];
+                least = Mathf.Min(least, value);
+                most = Mathf.Max(most, value);
+            }
+            Assert.True(most > least + 20);
+            // The halo's colors lie apart.
+            Assert.NotEqual(VisorGlass.Ring(size, 0.76f), VisorGlass.Ring(size, 0.84f));
+        }
     }
 }

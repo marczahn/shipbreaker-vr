@@ -338,13 +338,13 @@ namespace ShipbreakerVR
         }
 
         // A thin ring of light, as the halo around the sun.
-        public static byte[] Ring(int size)
+        public static byte[] Ring(int size, float middle = 0.82f)
         {
             var alpha = new float[size * size];
             Each(size, (i, far, angle) =>
             {
-                var off = (far - 0.82f) / 0.045f;
-                alpha[i] = Mathf.Exp(-off * off) + (far < 0.82f ? 0.06f * far : 0f);
+                var off = (far - middle) / 0.045f;
+                alpha[i] = Mathf.Exp(-off * off) + (far < middle ? 0.06f * far : 0f);
             });
             return Bytes(alpha);
         }
@@ -364,6 +364,133 @@ namespace ShipbreakerVR
                     alpha[y * size + x] = (0.3f + 0.7f * rim) * Mathf.Clamp01((1f - far) * 14f);
                 }
             return Bytes(alpha);
+        }
+
+        // The glass lit by the sun, for drawing that adds light to the picture (VrVisorGlass, with a shader that adds).
+        // Glass scatters a little of the light that goes through it: most of it close around the sun, less and less
+        // far from it, but never quite nothing, so the whole pane lifts a little as one looks towards the sun. 1 on
+        // the sun. Made of two fractions over 1 - cos of the angle, as it runs for every corner of the pane each frame.
+        public static float Veil(Vector3 direction, Vector3 sunPoint)
+        {
+            var off = Mathf.Max(0f, 1f - Vector3.Dot(direction, sunPoint));
+            var wide = 1f + off / 0.04f;
+            return 0.85f / (1f + off / 0.004f) + 0.15f / (wide * wide);
+        }
+
+        // The sheen towards the pane's rim, where one looks through the glass at a flat angle: none over the middle
+        // of the pane, rising to its rim. rim: how far a place is from the nearest edge, 0 at it and 1 in the middle.
+        public static float Sheen(float rim)
+        {
+            var share = 1f - Mathf.Clamp01(rim / 0.4f);
+            return share * share;
+        }
+
+        // How far a place on the pane is from its nearest edge: 0 at the edge, 1 in the middle, below 0 off the pane.
+        public static float Rim(float u, float v) => Mathf.Min(1f - Mathf.Abs(u) / HalfWidth, 1f - Mathf.Abs(v) / HalfHeight);
+
+        // How much glass a place of the pane has by its edge alone: all of it, fading out to the rim so the pane has
+        // no edge one could see.
+        public static float Pane(float rim) => Mathf.Clamp01(rim * 6f);
+
+        // The share of light the glass's own haze has in its picture (Glass), 0 to 1.
+        public const float Haze = 0.3f;
+
+        // The glass's picture for adding light: a haze with a fine grain everywhere (what makes the lit glass a
+        // surface and keeps wide, faint light from showing steps), the dust's specks far brighter in it, and a few
+        // hair-thin short scratches. Laid over the pane several times, so it meets itself at its edges.
+        public static byte[] Glass(int size, int seed)
+        {
+            var random = new System.Random(seed);
+            var alpha = new float[size * size];
+            for (var i = 0; i < alpha.Length; i++) alpha[i] = Haze + Between(random, -0.07f, 0.07f);
+            var specks = size * size / 700;
+            for (var i = 0; i < specks; i++)
+                Blot(alpha, size, Between(random, 0f, size), Between(random, 0f, size), Between(random, 0.2f, 0.75f), Between(random, 0.25f, 1f));
+            for (var i = 0; i < 8; i++)
+                Scratch(alpha, size, random, Between(random, 0f, 2f * Mathf.PI), 0.01f, 0.03f, 0.3f);
+            return Bytes(alpha);
+        }
+
+        // Fine scratches that run about one way (angle, 15 degrees to either side), on nothing. A scratch lights up
+        // when the light comes from across it, so the pane has several of these pictures, each for its own way, and
+        // around the sun those light up whose scratches run around it (VrVisorGlass): the rings of fine lines one
+        // sees around a light through a used pane. Meets itself at its edges.
+        public static byte[] Scratches(int size, int seed, float angle)
+        {
+            var random = new System.Random(seed);
+            var alpha = new float[size * size];
+            var count = size * size / 1500;
+            for (var i = 0; i < count; i++)
+            {
+                var peak = Between(random, 0.3f, 1f);
+                Scratch(alpha, size, random, angle + Between(random, -0.26f, 0.26f), 0.02f, 0.12f, peak * peak);
+            }
+            return Bytes(alpha);
+        }
+
+        // A hair-thin line added to the picture, fading out at both ends.
+        private static void Scratch(float[] alpha, int size, System.Random random, float angle, float shortest, float longest, float peak)
+        {
+            var x = Between(random, 0f, size);
+            var y = Between(random, 0f, size);
+            var way = Along(angle);
+            var length = size * Between(random, shortest, longest);
+            for (var gone = 0f; gone < length; gone += 0.5f)
+            {
+                var end = Mathf.Clamp01(Mathf.Min(gone, length - gone) / (length * 0.3f));
+                Blot(alpha, size, x + way.x * gone, y + way.y * gone, 0.2f, peak * end * 0.5f);
+            }
+        }
+
+        // The sun's glare in the glass: a core, a bloom with a long tail, and a great many fine needles of light of
+        // different length and strength outwards from it, a few wide soft ones under them. The needles are as many
+        // as fit a point of the picture apart only away from the middle, so they come in from there.
+        public static byte[] Glare(int size, int seed)
+        {
+            var random = new System.Random(seed);
+            var wide = Needles(random, 72, 2f);
+            var fine = Needles(random, 360, 4f);
+            var wideReach = Reaches(random, 72);
+            var fineReach = Reaches(random, 360);
+            var alpha = new float[size * size];
+            Each(size, (i, far, angle) =>
+            {
+                if (far >= 1f) return;
+                var core = Mathf.Exp(-(far / 0.035f) * (far / 0.035f));
+                var bloom = 0.35f / (1f + (far / 0.06f) * (far / 0.06f));
+                var turn = Mathf.Repeat(angle / (2f * Mathf.PI), 1f);
+                var rays = 0.35f * Ray(wide, wideReach, turn, far)
+                    + Mathf.Clamp01((far - 0.18f) / 0.2f) * Ray(fine, fineReach, turn, far);
+                // Out to nothing at the picture's edge without a rim one could see.
+                var inside = 1f - far;
+                alpha[i] = (core + bloom + rays) * inside * inside * (3f - 2f * inside);
+            });
+            return Bytes(alpha);
+        }
+
+        private static float[] Needles(System.Random random, int count, float power)
+        {
+            var needles = new float[count];
+            for (var i = 0; i < count; i++) needles[i] = Mathf.Pow((float)random.NextDouble(), power);
+            return needles;
+        }
+
+        private static float[] Reaches(System.Random random, int count)
+        {
+            var reaches = new float[count];
+            for (var i = 0; i < count; i++) reaches[i] = Between(random, 0.3f, 1f);
+            return reaches;
+        }
+
+        // The needles' light at a turn around the middle (0 to 1) and a distance from it.
+        private static float Ray(float[] needles, float[] reaches, float turn, float far)
+        {
+            var at = turn * needles.Length;
+            var first = Mathf.FloorToInt(at) % needles.Length;
+            var next = (first + 1) % needles.Length;
+            var share = at - Mathf.Floor(at);
+            var along = Mathf.Clamp01(1f - far / Mathf.Lerp(reaches[first], reaches[next], share));
+            return Mathf.Lerp(needles[first], needles[next], share) * along * along;
         }
 
         // Every point of a square picture: its number, how far it is from the middle (1 at the middle of an edge) and
