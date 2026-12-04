@@ -2374,3 +2374,18 @@ across, which the hands' places cannot ask for. `VrClimb.BothTurn`: a hand with 
 at the press; the mean of the turns back (`ClimbSwing.Back`), only its part about the line through the two hands
 (`ClimbSwing.About`), eased as with one hand, added to the twist. Without a trigger `Twist` returns before it turns
 anything and the hands pull as ever. Realistic climbing is unchanged.
+Raik's second test of Hachimaki (2026-12-05): going hand over hand with one hand, pushing off again and again, the
+body still tipped over without the trigger; and floating along the wall at 3 to 4 m/s and taking hold, the body was
+not drawn at all. "The force still acts in the wrong places." The log shows both: each new hold at the arm's own
+1.2 to 2 m/s began a swing, and from 3 to 4 m/s the hand "glides to a stop" (above `HoldsUpTo` the hold goes along
+with the body and the glove brakes it to rest), so by the time the hand held there was no speed left to ask about.
+Now:
+- A swing is for a hold out of a free flight: no hand pulling at anything for 1.2 s before (`freeFlight`, kept in
+  `Twist`), and not with the other hand just off a hold. Hand over hand is half a second off the wall: none.
+- While the hand glides, the glove's braking draws the body on past the hand: a pendulum about the hold under that
+  braking along the way (`ClimbSwing.Spin` of the arm and the pull, 0.75 of it for the body's own inertia, 1.5 of the
+  turn lost each second), so the body comes to rest stretched out ahead of the hand, as hanging from a bar.
+- Coming to hold, it goes on with the turn the glide gave it, or begins from 1.2 m/s as before, and the way across
+  the arm dies down over 1.2 s (`SwingCalm`), so a swing ends.
+All of it by reckoning, not yet seen in the headset; the log says "glides at ... the body is drawn round it" and
+"holds at ... : the body swings round it / no swing".

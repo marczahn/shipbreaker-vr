@@ -32,10 +32,12 @@ namespace ShipbreakerVR.Tests
         [Fact]
         public void ASwingBeginsOnlyComingAtSpeed()
         {
-            Assert.True(ClimbSwing.Begins(1.5f, 0.8f, false));
+            Assert.True(ClimbSwing.Begins(1.9f, 1.2f, 5f, 1.2f, false));
             // Standing at the hull, or the arms' own speed after the other hand let go: none.
-            Assert.False(ClimbSwing.Begins(0.3f, 0.8f, false));
-            Assert.False(ClimbSwing.Begins(1.5f, 0.8f, true));
+            Assert.False(ClimbSwing.Begins(0.3f, 1.2f, 5f, 1.2f, false));
+            Assert.False(ClimbSwing.Begins(1.9f, 1.2f, 5f, 1.2f, true));
+            // Hand over hand, pushing off again and again: half a second off the wall is no free flight.
+            Assert.False(ClimbSwing.Begins(1.9f, 1.2f, 0.5f, 1.2f, false));
         }
 
         [Fact]

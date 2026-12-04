@@ -15,9 +15,11 @@ namespace ShipbreakerVR
             return Vector3.Cross(arm, way) / length;
         }
 
-        // Whether a hand that takes hold now begins a swing: only coming at speed, and not with the other hand just
-        // off a hold (then the speed is the arms' own).
-        public static bool Begins(float speed, float from, bool otherJustHeld) => !otherJustHeld && speed >= from;
+        // Whether a hand that comes to hold now begins a swing: only coming at speed out of a free flight (no hand on
+        // anything for a while before: going hand over hand the speed is the arms' own), and not with the other hand
+        // just off a hold.
+        public static bool Begins(float speed, float from, float flew, float flewAtLeast, bool otherJustHeld) =>
+            !otherJustHeld && speed >= from && flew >= flewAtLeast;
 
         // The part of a turn that goes about a line (the line through two hands); none without a line.
         public static Vector3 About(Vector3 turn, Vector3 line)
