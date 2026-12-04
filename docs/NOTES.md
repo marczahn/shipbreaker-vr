@@ -2255,3 +2255,5 @@ the pictures paint; the sun counts as hidden or not by one ray from the head. No
   face between its near and far edge (far edge farther out, another measure at each corner, lines down the face, a
   little green); a crack is a faint band to a second line on the far side, a little askew. Rebuilt when
   `Anzeige/HelmglasAbstand` changes, as the thickness is in pane distances. Not seen in the headset yet.
+- Second round of fine tuning (Raik: "the right direction"): the glare thinner and smaller again (0.6 rad, light 0.32;
+  glow, streak, ring and veil with it), a fifth fewer scratches (one per 3250 points of a sheet).

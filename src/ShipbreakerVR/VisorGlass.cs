@@ -557,7 +557,7 @@ namespace ShipbreakerVR
         {
             var random = new System.Random(seed);
             var alpha = new float[size * size];
-            var count = size * size / 2600;
+            var count = size * size / 3250;
             for (var i = 0; i < count; i++)
             {
                 var peak = Between(random, 0.3f, 1f);
