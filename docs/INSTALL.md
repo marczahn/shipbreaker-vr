@@ -37,7 +37,7 @@ By installing you accept the [disclaimer](../DISCLAIMER.md). Back up your save g
 ### Flying with the controllers
 ![Flying controls](images/flying.svg)
 
-Switch it in the options row "Controller flying" in the VR options. Hold the left trigger, then:
+Switch it in the options row "Thrust control type" in the VR options. Hold the left trigger, then:
 - move the controller away from where it was when you pressed it to fly that way,
 - tilt it sideways to roll; the further, the faster.
 
@@ -53,8 +53,8 @@ With controller flying you keep flying and braking as usual; the rope keeps pull
 away than the grapple reaches.
 
 A small globe at the bottom of the visor shows where the left controller is while you hold the trigger: its center is
-where you pressed it, its surface full thrust, the small inner globe the deadzone, and a small cross in it moves and turns with your hand. The row
-"Flight globe" shows it always, only while flying, or never.
+where you pressed it, its surface full thrust, the small inner globe the deadzone, and a small cross in it moves and turns with your hand. It is
+always shown while you fly.
 
 ### Tools in the hand
 ![Hands](images/hands.svg)
@@ -91,10 +91,11 @@ flat game.
   mouse button in the flat game), and the line also turns with your wrist. That hand's A then does not use things;
   the other hand's A or X does.
 - The suit's hands follow your controllers and close while you squeeze the grip.
-- The flat game never showed the cutter's right side, which is coarse and plain. The mod copies the detailed left side
-  onto it, mirrored (small print there reads backwards). `CutterSpiegeln = false` under `[Bild]` in the config file
-  switches this off.
-- If the cutter, the grapple or the detonator does not sit right in your hand, switch on "Fit tools in the hand" in the
+- The flat game never showed the cutter's right side, which is coarse and plain. With "New cutter model" on in the VR
+  options (the default), the mod builds a cutter with the left side's detail on both sides, its own paint on the right
+  and a grip that leans forward. With it off, the mod copies the detailed left side onto the right, mirrored (small
+  print there reads backwards); `CutterSpiegeln = false` under `[Bild]` in the config file switches that off too.
+- If the cutter, the grapple or the detonator does not sit right in your hand, switch on "Adjust tool grip" in the
   VR options. While one hand holds the tool, squeeze the grip of the other hand at the tool to grab it, then move and
   turn it into place; letting go stores it, separately for each tool and hand (the detonator once, mirrored for the
   other hand). A demo charge placed by hand is passed from hand to hand until it lies right; when the other hand lets

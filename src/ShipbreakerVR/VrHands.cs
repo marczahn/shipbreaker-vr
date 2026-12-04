@@ -601,6 +601,9 @@ namespace ShipbreakerVR
         // end into the grip. The hinge is the middle of the lever's head, found once from the mesh: the end of the
         // lever towards the body's middle, as wide across as the lever is there. The lever is put back before the
         // next frame's posing if nothing has set it since; the fingers through their own bookkeeping (Base, Set).
+        // The lever is looked for on each detonator anew (leverOf): a new shift builds the player and its detonator
+        // anew, and the lever found once in the first shift was gone with it, so the lever stayed still under the
+        // trigger from then on while the fingers still closed (Raik, 2026-12-01: "sometimes it does not move").
         private const float LeverTurn = 12f;
         // The head is looked for within HeadSlice of the lever's end; HeadRadius if the mesh cannot be read (meters).
         private const float HeadSlice = 0.02f;
@@ -616,7 +619,9 @@ namespace ShipbreakerVR
         private static Vector3 leverHinge, leverAxis;
         private static Vector3 leverRest, leverSetAt;
         private static Quaternion leverRestTurn, leverSetTurn;
-        private static bool leverLooked, leverSet;
+        // The detonator the lever was looked for on.
+        private static Transform leverOf;
+        private static bool leverSet;
 
         private static void RestoreLever()
         {
@@ -706,9 +711,11 @@ namespace ShipbreakerVR
             var pulled = Mathf.Clamp01(arm.Input.TriggerValue);
             Squeeze(arm, left, pulled);
             if (pulled <= 0.01f) return;
-            if (!leverLooked)
+            if (leverOf != detonatorProp)
             {
-                leverLooked = true;
+                leverOf = detonatorProp;
+                leverPart = null;
+                leverSet = false;
                 MeshFilter lever = null, body = null;
                 foreach (var filter in detonatorProp.GetComponentsInChildren<MeshFilter>(true))
                 {
@@ -3717,6 +3724,8 @@ namespace ShipbreakerVR
             Charges(false);
             chargePieces.Clear();
             chargesOn = null;
+            leverOf = leverPart = null;
+            leverSet = false;
         }
     }
 }

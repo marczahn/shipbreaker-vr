@@ -307,7 +307,7 @@ def body_page():
 def main():
     body_page()
     page("flying.svg", "ShipbreakerVR flying controls", "Flying in VR",
-         "Controller flying (VR tab: Controller flying). Left hand: thrust, roll and brake. Right stick: turn and pitch.", [
+         "Controller flying (VR tab: Thrust control type). Left hand: thrust, roll and brake. Right stick: turn and pitch.", [
              (controller(ghost=True, dx=-8, dy=8) + controller(dx=8, dy=-6) + arrow("M24 60 L56 22"),
               "Thrust", "Hold the left trigger and move the controller.", "Thrust goes where you move it; farther = stronger."),
              (controller(tilt=-25) + f'<path d="M8 20 A36 36 0 0 0 8 58" stroke="{ACCENT}" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>',
@@ -389,7 +389,7 @@ def main():
               "The heat bar shows it; let go before it overheats."),
              (two_tools(), "Cutter and grapple", "Hold the grapple in the other hand.",
               "Each hand's trigger and buttons work its own tool."),
-             (grip(), "Fit it into the hand", "VR tab: Fit tools in the hand.",
+             (grip(), "Fit it into the hand", "VR tab: Adjust tool grip.",
               "The other hand's grip moves it; switch the row off when done."),
          ])
 
