@@ -290,6 +290,51 @@ namespace ShipbreakerVR
                 name.fontSizeMax *= scale;
             }
             name.fontSize *= scale;
+            Rule((RectTransform)row, name);
+        }
+
+        // A thin yellow line from just after the heading's name to the row's right end (Raik, 2026-12-04: "to set it
+        // apart better"). Laid out by hand, outside the row's own layout (LayoutElement.ignoreLayout): from where the
+        // name's text ends (its preferred width at the heading's size, from where the name's rect puts the text) plus
+        // RuleGap, to RuleMargin before the row's right edge; in the row's own units, so it scales with the menu.
+        private static readonly Color RuleColor = new Color(1f, 0.78f, 0.1f, 0.9f);
+        private const float RuleThickness = 3f;
+        private const float RuleGap = 14f;
+        private const float RuleMargin = 10f;
+        private static int ruleLogs;
+
+        private static void Rule(RectTransform row, TextMeshProUGUI name)
+        {
+            try
+            {
+                var corners = new Vector3[4];
+                name.rectTransform.GetWorldCorners(corners);
+                var left = row.InverseTransformPoint(corners[0]).x;
+                var right = row.InverseTransformPoint(corners[3]).x;
+                var text = name.GetPreferredValues(name.text).x;
+                var start = name.horizontalAlignment == HorizontalAlignmentOptions.Center ? (left + right + text) / 2f
+                    : name.horizontalAlignment == HorizontalAlignmentOptions.Right ? right
+                    : left + text;
+                start += RuleGap;
+                var end = row.rect.xMax - RuleMargin;
+                if (end - start < RuleGap) return;
+                var line = new GameObject("ShipbreakerVR Heading Line", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+                line.layer = row.gameObject.layer;
+                line.GetComponent<LayoutElement>().ignoreLayout = true;
+                var rect = (RectTransform)line.transform;
+                rect.SetParent(row, false);
+                rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+                rect.pivot = new Vector2(0f, 0.5f);
+                // The line's middle at the height of the name's middle.
+                var middle = row.InverseTransformPoint((corners[0] + corners[1]) / 2f).y - (0.5f - row.pivot.y) * row.rect.height;
+                rect.anchoredPosition = new Vector2(start - row.rect.xMin, middle);
+                rect.sizeDelta = new Vector2(end - start, RuleThickness);
+                var image = line.GetComponent<Image>();
+                image.color = RuleColor;
+                image.raycastTarget = false;
+                if (ruleLogs++ < 3) Plugin.Log.LogInfo($"Options: heading '{name.text}' ruled from {start:0} to {end:0} (row {row.rect.xMin:0}..{row.rect.xMax:0}, text {text:0} wide, {name.horizontalAlignment})");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning($"Options: heading line: {e.Message}"); }
         }
 
         private static void HideAllBut(Transform parent, Transform keep)
