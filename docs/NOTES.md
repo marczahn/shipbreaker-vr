@@ -2034,7 +2034,8 @@ sub-headings (`Sub` in `VrOptions.CreateRows`): an `ActionRow` with `Silent` and
 bold. Since 2026-12-04 (Raik: they should read as breaks) a heading keeps only its name: every part of the row that does
 not hold it is switched off (`VrOptions.Heading`, so no box beside it), and the name is larger, a group's 1.3 times, a
 sub-heading's 1.15 times, and a thin yellow line runs from a little after the name to the row's right end
-(`VrOptions.Rule`, outside the row's layout; log "Options: heading ... ruled from"). Keyboard and gamepad pass over headings (`VrOptions.IsHeading` in `VrOptionsNavigation`), the tab selects its
+(`VrOptions.Rule`, a 6-unit yellow bar laid out each frame by `HeadingRule` once the row has its size: made when the
+row was copied, a first 3-unit line had no width yet and never showed; log "Options: heading ... ruled from"). Keyboard and gamepad pass over headings (`VrOptions.IsHeading` in `VrOptionsNavigation`), the tab selects its
 first real row, and only that row is the list's top item (scroll reset). The mouse can still point at a heading; it
 does nothing there and shows no hint.
 Step 3 (Raik, same day): Helmet to "Body and head", Stow over the shoulder to "Tools" (so "Climbing and hands" is only
