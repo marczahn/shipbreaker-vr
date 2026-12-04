@@ -2262,3 +2262,6 @@ the pictures paint; the sun counts as hidden or not by one ray from the head. No
   corner by corner (`ShineCells` 20, so a hole over a third of the glare takes that third away; before, the whole
   glare went when the sun stood in a hole). And as the glass keeps some light off the eye, the sun seen through a hole
   has a glow of its own that shows only in holes (`Shine.Through`).
+- Raik in the headset (2026-12-04, late evening): the glass's thickness at holes and cracks is "quite cool" and stays
+  as it is for now; glass, scratches, sun and halo look good. Not yet reported on: the cut of the glare at a hole's rim
+  and the brighter sun in a hole.
