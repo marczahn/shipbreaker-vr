@@ -1444,8 +1444,19 @@ namespace ShipbreakerVR
             var both = onFixed && IsGagarin;
             if (!both) turnSpin = Vector3.zero;
             if (onFixed && !Realistic) return;
-            // Hachimaki with both hands on fixed holds: nothing turns the body without a trigger (BothTurn).
-            if (both && !BothTurn(dt)) return;
+            // Hachimaki with both hands on fixed holds: the wrists with a trigger (BothTurn), and a little of the
+            // glide's pull (BothGlide); the twist of the hands against each other as with realistic climbing.
+            bothExtra = Vector3.zero;
+            if (both)
+            {
+                BothTurn(dt);
+                bothExtra = turnSpin + BothGlide(dt);
+                if (bothExtra.magnitude >= 0.02f)
+                {
+                    bodySpin = bothExtra;
+                    spinAt = Time.time;
+                }
+            }
             var scale = VrCamera.WorldScale;
             var a = PullPoint(LeftHand);
             var b = PullPoint(RightHand);
@@ -1465,7 +1476,7 @@ namespace ShipbreakerVR
                 left = twisted * cut;
                 right = -left;
                 // With Hachimaki also what the wrists ask for (BothTurn, about the line through the hands).
-                bodySpin = Vector3.ClampMagnitude(turn * cut / Mathf.Max(dt, PartPullTime), TwistMost) + (both ? turnSpin : Vector3.zero);
+                bodySpin = Vector3.ClampMagnitude(turn * cut / Mathf.Max(dt, PartPullTime), TwistMost) + bothExtra;
                 spinAt = Time.time;
                 if (twistLogs < 40 && Time.time >= twistLogAt && bodySpin.magnitude > 0.05f)
                 {
@@ -1527,7 +1538,6 @@ namespace ShipbreakerVR
         // anything for FreeFor seconds before, and it is decided when the hand first really holds (no longer gliding),
         // at SwingFrom m/s or more.
         private const float SwingFrom = 1.2f;
-        private const float SwingUntil = 0.4f;
         private const float BothHandsAgo = 0.3f;
         private const float FreeFor = 1.2f;
         private static bool swinging;
@@ -1537,7 +1547,13 @@ namespace ShipbreakerVR
         // own inertia), what of the turn is lost each second, and over how long a swing at a hold dies down.
         private const float GlideShare = 0.75f;
         private const float GlideLoss = 1.5f;
-        private const float SwingCalm = 1.2f;
+        // Raik's fourth test (2026-12-05): on a thin antenna the body went round ten times. The swing at a hold was
+        // read from the body's speed each step, which the pull in turn set from the swing: fed by itself, it stayed at
+        // its most. Now it is a turn of its own (holdSpin), begun with what the body came with and dying down over
+        // SwingCalm whatever else happens: at SwingMost that is a little over half a turn in all, slower less.
+        private const float SwingCalm = 0.9f;
+        private const float SwingEnds = 0.15f;
+        private static Vector3 holdSpin;
         private static Vector3 glideSpin;
         private static bool glideLogged;
         // Raik's third test (2026-12-05): gliding and taking hold, the body is swung round, bumps into the wall, and
@@ -1548,6 +1564,18 @@ namespace ShipbreakerVR
         private const float SwingTear = 3f;
         private const float WallStops = 0.08f;
         private static float swingHeldUntil = -1f;
+
+        // The swing at a hold is over: the body is drawn back softly to where hand and controller meet (as after a
+        // catch on an edge), and the hand's motion against the body is measured anew, without the turn in it (Raik's
+        // fourth test: after being drawn long and stopping, the hand at times went wild until he took hold again).
+        private static void EndSwing(Hand hand, string why)
+        {
+            swinging = false;
+            holdSpin = Vector3.zero;
+            hand.SoftUntil = Time.time + PullBack;
+            hand.MotionKnown = false;
+            if (gagarinLogs++ < 60) Plugin.Log.LogInfo($"Climbing: the swing round the {hand.Name} hand {why}, the hold is the hand's");
+        }
 
         private static bool SwingHolds(Hand hand) => hand == swingHand && Time.time < swingHeldUntil && IsGagarin;
         private static Hand swingHand;
@@ -1565,9 +1593,10 @@ namespace ShipbreakerVR
         private static int gagarinLogs;
         private static float gagarinLogAt;
 
-        // Hachimaki with both hands on fixed holds (Raik, 2026-12-05): the body turns only while at least one trigger
-        // is held; without one the hands hold and pull as ever. With one, the hands twisted against each other turn it
-        // as with realistic climbing (Twist), and the wrists turn it about the line through the two hands, which the
+        // Hachimaki with both hands on fixed holds (Raik, 2026-12-05): the hands twisted against each other turn the
+        // body as with realistic climbing (Twist), trigger or not (at first only with a trigger; his next test: the
+        // twisting and swivelling may come without, only the tipping at the wrists needs it). With at least one
+        // trigger held the wrists turn it too, about the line through the two hands, which the
         // hands' places cannot: each hand with its trigger held is taken as fixed as it was at the press, and the
         // body follows what it is turned from there about that line (hands level side by side, both wrists tipped
         // over: the body tips about the axis across), slowly and with inertia as with one hand.
@@ -1609,12 +1638,43 @@ namespace ShipbreakerVR
             var about = count > 0 ? ClimbSwing.About(sum / count, line) : Vector3.zero;
             var turn = Vector3.ClampMagnitude(about / TurnTime, TurnMost);
             turnSpin = Vector3.Lerp(turnSpin, turn, 1f - Mathf.Exp(-dt / TurnInertia));
-            if (turnSpin.magnitude >= 0.02f)
-            {
-                bodySpin = turnSpin;
-                spinAt = Time.time;
-            }
             return true;
+        }
+
+        // Both hands gliding along the hull out of a free flight (Raik, 2026-12-05: "with both hands the pull is not
+        // there; the two arms are probably too strong, but a little of it"): the gloves' braking draws the body on as
+        // with one hand, BothShare of it, and only about the line through the hands, which two holds leave free.
+        private const float BothShare = 0.4f;
+        private static Vector3 bothGlideSpin;
+        private static Vector3 bothExtra;
+        private static bool bothGlided;
+
+        private static Vector3 BothGlide(float dt)
+        {
+            var scale = VrCamera.WorldScale;
+            var gliding = LeftHand.GlideVelocity != Vector3.zero && RightHand.GlideVelocity != Vector3.zero;
+            if (gliding && freeFlight >= FreeFor)
+            {
+                bothGlided = true;
+                var holdL = Hold(LeftHand);
+                var holdR = Hold(RightHand);
+                var arm = player.position - (holdL + holdR) * 0.5f;
+                var drawn = (LeftHand.GlideVelocity + RightHand.GlideVelocity).normalized * ClimbContact.GloveBrake(VrSettings.GloveBrake.Value, 2, scale);
+                var pull = ClimbSwing.About(ClimbSwing.Spin(arm, drawn, SwingLeastArm * scale), holdL - holdR) * (GlideShare * BothShare);
+                bothGlideSpin += (pull - bothGlideSpin * GlideLoss) * dt;
+                bothGlideSpin = Vector3.ClampMagnitude(bothGlideSpin, SwingMost * 0.5f);
+            }
+            else
+            {
+                // The glide is over: its turn dies down, and that free flight is used up.
+                if (bothGlided && !gliding)
+                {
+                    bothGlided = false;
+                    freeFlight = 0f;
+                }
+                bothGlideSpin *= Mathf.Exp(-dt / 0.3f);
+            }
+            return bothGlideSpin;
         }
 
         // True while the body swings or turns by Hachimaki: nothing levels it meanwhile (VrBody).
@@ -1648,11 +1708,7 @@ namespace ShipbreakerVR
             if (blocked && (swinging || glideSpin != Vector3.zero))
             {
                 glideSpin *= Mathf.Exp(-dt / WallStops);
-                if (swinging)
-                {
-                    swinging = false;
-                    if (gagarinLogs++ < 60) Plugin.Log.LogInfo($"Climbing: the swing round the {one.Name} hand ends at a wall, the hand keeps its hold");
-                }
+                if (swinging) EndSwing(one, "ends at a wall");
             }
             // OffsetKnown is false in the step a hand took hold (Pull sets it after this).
             if (!one.OffsetKnown || swingHand != one)
@@ -1689,26 +1745,25 @@ namespace ShipbreakerVR
                 {
                     swingDecided = true;
                     glideLogged = false;
-                    // Coming to hold at speed, or with the turn the glide gave the body.
-                    swinging = glideSpin.magnitude > 0.2f ? swingArmed
+                    // Coming to hold with the turn the glide gave the body, or at speed.
+                    var fromGlide = glideSpin.magnitude > 0.2f;
+                    var begins = fromGlide ? swingArmed
                         : ClimbSwing.Begins(way.magnitude / scale, SwingFrom, freeFlight, FreeFor, Time.time - bothHeldAt < BothHandsAgo);
+                    holdSpin = !begins ? Vector3.zero : fromGlide ? glideSpin : Vector3.ClampMagnitude(ClimbSwing.Spin(arm, way, SwingLeastArm * scale), SwingMost);
+                    swinging = holdSpin.magnitude >= SwingEnds;
                     if (gagarinLogs++ < 60)
-                        Plugin.Log.LogInfo($"Climbing: the {one.Name} hand holds at {way.magnitude / scale:0.0} m/s after {Mathf.Min(freeFlight, 99f):0.0} s without a hold: {(swinging ? "the body swings round it" : "no swing")}");
-                }
-                else if (swinging && way.magnitude < SwingUntil * scale)
-                {
-                    swinging = false;
-                    if (gagarinLogs++ < 60) Plugin.Log.LogInfo($"Climbing: the swing round the {one.Name} hand is over at {way.magnitude / scale:0.0} m/s, the hold is the hand's");
+                        Plugin.Log.LogInfo($"Climbing: the {one.Name} hand holds at {way.magnitude / scale:0.0} m/s after {Mathf.Min(freeFlight, 99f):0.0} s without a hold: "
+                            + (swinging ? $"the body swings round it, {holdSpin.magnitude * Mathf.Rad2Deg:0} °/s at first, {holdSpin.magnitude * SwingCalm * Mathf.Rad2Deg:0}° in all" : "no swing"));
+                    // That free flight is used up: what follows on this hold and the next is the arms' own.
+                    freeFlight = 0f;
                 }
                 glideSpin = Vector3.zero;
-                if (swinging && arm.sqrMagnitude > 1e-6f)
+                if (swinging)
                 {
-                    // The arm and the suit take the swing away over SwingCalm: the way across the arm dies down.
-                    var across = Vector3.ProjectOnPlane(way, arm.normalized);
-                    var lost = across * (1f - Mathf.Exp(-dt / SwingCalm));
-                    player.velocity -= lost;
-                    way -= lost;
-                    swing = ClimbSwing.Spin(arm, way, SwingLeastArm * scale);
+                    // The arm and the suit take the swing away over SwingCalm.
+                    holdSpin *= Mathf.Exp(-dt / SwingCalm);
+                    if (holdSpin.magnitude < SwingEnds) EndSwing(one, "has died down");
+                    else swing = holdSpin;
                 }
             }
 

@@ -2396,3 +2396,16 @@ may move the body, and the wall holds the body back besides. Now the hand the bo
 it swings and 0.8 s after, up to three times as far from the hold (`SwingHolds`), and the wall ends the swing (the
 body stopped short of something by `KeepClear`: the glide's turn dies within 0.08 s, a swing at a hold is over), so
 the body is not pressed on against it.
+Raik's fourth test of Hachimaki (2026-12-05), four things:
+- Drawn long on a hold and come to rest, the hand at times went wild until he let go and took hold again. And on a
+  thin antenna (in effect an edge) the body went round and round, ten times. Both from the swing at a hold being read
+  from the body's speed each step while the pull set that speed from the swing: fed by itself, it stayed at its
+  most (the 1 % a step that was taken off could not win), and when it stopped the hand's measured motion still had
+  the turn in it. Now the swing at a hold is a turn of its own (`holdSpin`): begun with what the body came with,
+  dying down over 0.9 s whatever else happens, so at the most (4 rad/s) a little over half a turn in all, as he
+  asked ("at most one turn, rather a half or three quarters"); and when it is over the body is drawn back softly
+  and the hand's motion measured anew (`EndSwing`). A free flight is used up by the hold it led to.
+- With both hands gliding along the wall there was no pull: now a little of it (`BothGlide`, 0.4 of one hand's,
+  only about the line through the hands).
+- With both hands on the wall and no motion, the twisting and swivelling may come without a trigger again; only the
+  tipping at the wrists needs one.
