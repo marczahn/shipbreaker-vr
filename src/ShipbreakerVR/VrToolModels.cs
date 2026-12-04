@@ -86,7 +86,8 @@ namespace ShipbreakerVR
             }
             // The cutter's plain right side gets its left side's detail (VrToolMirror); checked once a second, since the
             // game may swap the model.
-            if (point != null && hand.CurrentEquipmentType == EquipmentController.Equipment.CuttingTool && Time.unscaledTime >= nextMirror)
+            // Only in VR: with VR off the cutter is the game's own (VrToolMirror.Off, from VrCamera as VR stops).
+            if (VrXr.IsRunning && point != null && hand.CurrentEquipmentType == EquipmentController.Equipment.CuttingTool && Time.unscaledTime >= nextMirror)
             {
                 nextMirror = Time.unscaledTime + 1f;
                 VrToolMirror.Apply(point);
@@ -267,7 +268,7 @@ namespace ShipbreakerVR
             // With the charges put on by hand the right hand follows its controller like the left one (VrHands), also
             // after letting go: blending back into the game's stow animation swung the arm round in a wide circle and
             // knocked the charge away (Raik, 2026-11-18).
-            if (VrChargeByHand.Decoupled) weight = 0f;
+            if (VrChargeByHand.Decoupled || !VrXr.IsRunning) weight = 0f;
             PosesRightArm = weight > 0f;
             if (weight <= 0f || vr == null || hand == null || !rigKnown) return;
             var camera = vr.GameCamera;

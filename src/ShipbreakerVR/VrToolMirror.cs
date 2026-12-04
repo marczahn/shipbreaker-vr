@@ -174,6 +174,13 @@ namespace ShipbreakerVR
             replaced.Clear();
         }
 
+        // VR stops (F3): the game's own cutter in the hand and on the workbench, until VR runs again.
+        public static void Off()
+        {
+            if (replaced.Count > 0) Restore();
+            if (VrCutterModel.Shown) VrCutterModel.Restore();
+        }
+
         public static void Release()
         {
             Restore();

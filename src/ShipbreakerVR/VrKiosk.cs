@@ -18,31 +18,33 @@ namespace ShipbreakerVR
         private static readonly Dictionary<int, bool> Known = new Dictionary<int, bool>();
         private static readonly Dictionary<int, bool> KnownFixture = new Dictionary<int, bool>();
         private static readonly HashSet<int> Fitted = new HashSet<int>();
-        // The housings made not convex here, convex again when the mod is unloaded (F3, a reload).
+        // The housings made not convex here, convex again when VR stops or the mod is unloaded (Off).
         private static readonly List<MeshCollider> Unconvexed = new List<MeshCollider>();
         private static int logs;
 
         static VrKiosk()
         {
-            VrSession.OnUnload("kiosk shape", () =>
+            VrSession.OnUnload("kiosk", Off);
+        }
+
+        // VR stops (F3, from VrCamera) or the mod is unloaded: the kiosk's housing and its platform are the game's
+        // again; in VR they are fitted anew the next time a hand comes near.
+        public static void Off()
+        {
+            foreach (var each in Unconvexed)
+                if (each != null) each.convex = true;
+            Unconvexed.Clear();
+            foreach (var (collider, shape, lowered) in Lowered)
             {
-                foreach (var each in Unconvexed)
-                    if (each != null) each.convex = true;
-                Unconvexed.Clear();
-            });
-            VrSession.OnUnload("kiosk platform", () =>
-            {
-                foreach (var (collider, shape, lowered) in Lowered)
-                {
-                    if (collider != null && collider.sharedMesh == lowered) collider.sharedMesh = shape;
-                    if (lowered != null) Object.Destroy(lowered);
-                }
-                Lowered.Clear();
-                foreach (var each in Added)
-                    if (each != null) Object.Destroy(each);
-                Added.Clear();
-                Fitted.Clear();
-            });
+                if (collider != null && collider.sharedMesh == lowered) collider.sharedMesh = shape;
+                if (lowered != null) Object.Destroy(lowered);
+            }
+            Lowered.Clear();
+            foreach (var each in Added)
+                if (each != null) Object.Destroy(each);
+            Added.Clear();
+            Fitted.Clear();
+            KnownFixture.Clear();
         }
 
         // Whether this interactable belongs to the kiosk.

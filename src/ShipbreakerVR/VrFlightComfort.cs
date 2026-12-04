@@ -188,7 +188,7 @@ namespace ShipbreakerVR
     [HarmonyPatch(typeof(PlayerMotion), "HandleAutoBrake")]
     internal static class NoAutoBrakePatch
     {
-        private static bool Prefix() => VrSettings.ThrustMode.Value != VrFlightComfort.Thrust.Realistisch;
+        private static bool Prefix() => !VrXr.IsRunning || VrSettings.ThrustMode.Value != VrFlightComfort.Thrust.Realistisch;
     }
 
     // Raik (2026-11-20): with Realistic, straightening up costs fuel as the maneuvering thrusters do: while it turns, as

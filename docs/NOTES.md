@@ -2303,3 +2303,27 @@ length (the distance at taking hold, or when the reel is let go), a pull of 4 m/
 of 0.3 m/s² per m/s, 40 m/s² at most (`GrappleSpring`, tested), and the same force the other way on what is held if
 it can move. The game's own pull is kept out by raising its rope length to how far apart the ends are. Not yet seen
 in the headset; the log says "Grapple swing: ...".
+## F3: with VR off, as the flat game (0.34.0)
+
+Raik, 2026-12-04: F3 is not an unload. The mod stays loaded and has two states it switches between at once, both
+ways; with VR off everything of play is the game's: HUD, aim dots, tools as the game shows them, prompts for keyboard
+or gamepad, the whole control. What stays with VR off, by his word: the "VR options" entry, the mod's mails, the own
+posters (shown and selectable), the radio and the AI nodes (in the station and to be found in ships), and the two
+plain fixes (the grapple's reel, the option lists' scrolling).
+How the mod runs: `Plugin.cs` attaches the rig (`VrCamera`) to every game camera, VR or not, so every step of
+`VrFrame` runs always and has to ask `VrXr.IsRunning` itself; `VrXr.Stop` tears nothing down, `VrCamera.LateUpdate`
+does on the change. An audit of all 140 files found most steps going back by themselves and these that did not, now
+closed:
+- the new or mirrored cutter in the hand and on the workbench (`VrToolMirror.Off`, applied only in VR);
+- arms and fingers: `VrHands.KeepLength`, `Shorten` (undone by `Unshorten`) and `AtControl` only in VR, and
+  `VrToolModels.PosesRightArm`;
+- the game's UI camera stayed on the mod's texture with its size and aspect (`VrUi.Late` gives it back);
+- the station: walking went on when F3 came while walking (`VrCamera.FollowGameCamera`, `VrHabWalk.AtBed`), the
+  extra way to the terminal stayed (`VrHab.TerminalTurn`);
+- a second tool stayed out (`VrDualTools.PutAway` on the change, `Check`), thrust mode Realistisch switched the
+  game's auto brake off in the flat game too (`NoAutoBrakePatch`), the kiosk's housing and platform stayed fitted
+  (`VrKiosk.Off`), `ChargeMarkerPatch`.
+Left as they are, small: the Hab's base post-processing volume stays off until the next Hab state event; a part
+flying into the hand at the moment of F3 stays where it is (`VrPullOff.Reset`); charges let go at the limit stay
+without their hold until the count drops; the controllers stay listed as a gamepad that sends nothing; AI nodes laid
+out and radio music started in VR stay (content). Not yet seen in the game.

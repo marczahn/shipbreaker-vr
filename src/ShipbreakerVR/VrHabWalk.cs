@@ -38,7 +38,7 @@ namespace ShipbreakerVR
         public static bool Walking { get; private set; }
 
         // With walking on the spots are out of use: from the bed one only stands up.
-        private static bool AtBed => VrSettings.FreeWalking.Value && !Walking && VrHab.ActiveSpot == SitSpot;
+        private static bool AtBed => VrXr.IsRunning && VrSettings.FreeWalking.Value && !Walking && VrHab.ActiveSpot == SitSpot;
 
         // True while the game's frames and prompts of its spots stay away.
         public static bool HidesPrompts => Walking || AtBed;

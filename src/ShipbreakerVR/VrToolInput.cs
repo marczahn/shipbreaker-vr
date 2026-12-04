@@ -832,7 +832,7 @@ namespace ShipbreakerVR
 
         private static void Postfix(DemoChargeController __instance)
         {
-            if (Target(__instance) == null) return;
+            if (!VrXr.IsRunning || Target(__instance) == null) return;
             var equipment = GameRefs.Equipment;
             if (equipment == null || (!equipment.IsNothingEquipped && equipment.CurrentEquipment == EquipmentController.Equipment.DemoCharge)) return;
             Clear.Invoke(__instance, null);

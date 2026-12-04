@@ -360,7 +360,8 @@ namespace ShipbreakerVR
         // was straight (Raik). The mod's own stretch (VrToolModels.Reach) comes on top afterwards, as before.
         public static void KeepLength()
         {
-            if (!Find()) return;
+            // With VR off the arms are the game's (F3: as the flat game).
+            if (!VrXr.IsRunning || !Find()) return;
             KeepLength(LeftArm);
             KeepLength(RightArm);
         }
@@ -549,8 +550,19 @@ namespace ShipbreakerVR
         public static void LateUpdate()
         {
             if (!Find()) return;
-            Shorten(LeftArm);
-            Shorten(RightArm);
+            // With VR off the fingers have the game's length again (F3: as the flat game).
+            var vr = VrXr.IsRunning;
+            if (vr)
+            {
+                Shorten(LeftArm);
+                Shorten(RightArm);
+            }
+            else if (shortened)
+            {
+                Unshorten(LeftArm);
+                Unshorten(RightArm);
+            }
+            shortened = vr;
             var leftWasDriven = LeftArm.Driven;
             var rightWasDriven = RightArm.Driven;
             var active = VrAim.Active;
@@ -573,8 +585,11 @@ namespace ShipbreakerVR
             Fingers(RightArm, rightWasDriven);
             Pose(LeftArm, active && chargeLeft && !VrChargeByHand.Decoupled && Mirrored(out var hold) ? hold : Quaternion.identity);
             Pose(RightArm, Quaternion.identity);
-            AtControl(LeftArm);
-            AtControl(RightArm);
+            if (vr)
+            {
+                AtControl(LeftArm);
+                AtControl(RightArm);
+            }
             MirrorThumb(active && !VrHand.Right.HoldsTool);
             var detonator = active && equipment == EquipmentController.Equipment.DemoCharge
                 && grab.RightHand.CurrentHandState == HandGrab.HandState.Equipped && VrChargeByHand.DetonatorOut;
@@ -3445,6 +3460,20 @@ namespace ShipbreakerVR
             }
             if (arm.Thumb[0] != null) arm.Thumb[0].localScale = Vector3.one;
             if (arm.Thumb[1] != null) arm.Thumb[1].localScale = Vector3.one * ThumbLength;
+        }
+
+        private static bool shortened;
+
+        // The fingers at the game's size again.
+        private static void Unshorten(Arm arm)
+        {
+            for (var finger = 0; finger < arm.Joints.Length / 3; finger++)
+            {
+                var root = arm.Joints[finger * 3];
+                if (root != null) root.localScale = Vector3.one;
+            }
+            if (arm.Thumb[0] != null) arm.Thumb[0].localScale = Vector3.one;
+            if (arm.Thumb[1] != null) arm.Thumb[1].localScale = Vector3.one;
         }
 
         // A finger's length from its base joint to the tip of its last bone, as the skeleton has it.

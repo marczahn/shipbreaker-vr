@@ -137,6 +137,8 @@ namespace ShipbreakerVR
         }
 
         public bool Active => VrXr.IsRunning && VrSettings.UiInVr.Value && vr != null;
+        // Whether the UI camera draws into our texture now.
+        private bool bound;
 
         // For the F8 dump (VrDiagnostics).
         public RenderTexture Texture => texture;
@@ -177,6 +179,18 @@ namespace ShipbreakerVR
             if (!Active)
             {
                 canvases.Restore();
+                // The game's UI camera draws to the screen again, at the screen's size (F3: as the flat game).
+                if (bound)
+                {
+                    bound = false;
+                    if (uiCamera != null && uiCamera != ownUiCamera)
+                    {
+                        uiCamera.targetTexture = null;
+                        uiCamera.rect = new Rect(0f, 0f, 1f, 1f);
+                        uiCamera.ResetAspect();
+                        Plugin.Log.LogInfo($"UI camera '{uiCamera.name}' given back to the screen");
+                    }
+                }
                 return;
             }
 
@@ -255,6 +269,7 @@ namespace ShipbreakerVR
             uiCamera.SetTargetBuffers(texture.colorBuffer, texture.depthBuffer);
             uiCamera.pixelRect = new Rect(0, 0, width, height);
             uiCamera.aspect = (float)width / height;
+            bound = true;
 
             canvases.HideFades = menuMode;
             canvases.Update(uiCamera);
