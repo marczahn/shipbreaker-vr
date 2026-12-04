@@ -128,7 +128,9 @@ namespace ShipbreakerVR
         // and hang around the head in the player's quarters.
         private bool InSuit => VrXr.IsRunning && vr != null && vr.GameCamera != null && vr.GameCamera == LynxCameraController.MainCamera;
 
-        private Mode CurrentMode => InSuit ? VrSettings.Helmet.Value : Mode.Spiel;
+        // In the suit the frame follows the head or is hidden (VrSettings.HelmetShown); out of it, and with VR off, the
+        // helmet is the game's.
+        private Mode CurrentMode => InSuit ? (VrSettings.HelmetShown.Value ? Mode.Kopf : Mode.Aus) : Mode.Spiel;
 
         private void Follow()
         {

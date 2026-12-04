@@ -48,6 +48,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<VrGrappleSwing.Mode> GrappleMode;
         public static ConfigEntry<bool> FreeWalking;
         public static ConfigEntry<VrHelmet.Mode> Helmet;
+        public static ConfigEntry<bool> HelmetShown;
         public static ConfigEntry<bool> VisorGlassOn;
         public static ConfigEntry<float> VisorGlass;
         public static ConfigEntry<VrVisorGlass.Cracks> GlassCracks;
@@ -339,10 +340,16 @@ namespace ShipbreakerVR
                 ("On: the station's computer screens show on their monitors in the room. Large screens: each screen shows as large as the menus, in front of you where the monitor is, so every detail is easy to read with any headset or glasses.",
                     "Ein: die Computerscreens der Station erscheinen auf ihren Monitoren im Raum. Große Screens: jeder Screen erscheint so groß wie die Menüs vor dir, dort wo der Monitor ist, damit man alle Details mit jedem Headset und jeder Brille gut lesen kann."),
                 (new[] { "On", "Large screens" }, new[] { "Ein", "Große Screens" }));
+            // Until 0.33.1 a choice of three; "Game default" left the helmet on the body, a thing hanging over it in
+            // VR (Raik, 2026-12-05: "total nonsense"). Now on or off (HelmetShown), which takes its first value from
+            // this one; no longer in the options.
             Helmet = Bind("Anzeige", "Helm", VrHelmet.Mode.Kopf,
-                ("Follows head: the helmet frame moves with the headset. Hidden: a clear view without the frame. Game default: the helmet stays on the body.",
-                    "Folgt dem Kopf: der Helmrahmen bewegt sich mit dem Headset. Ausgeblendet: freie Sicht ohne Rahmen. Spielstandard: der Helm bleibt am Körper."),
+                ("Replaced by Anzeige/HelmEinblenden and no longer used; kept so an older setting carries over.",
+                    "Ersetzt durch Anzeige/HelmEinblenden und nicht mehr benutzt; bleibt, damit eine ältere Einstellung übernommen wird."),
                 (new[] { "Follows head", "Hidden", "Game default" }, new[] { "Folgt dem Kopf", "Ausgeblendet", "Spielstandard" }));
+            HelmetShown = Bind("Anzeige", "HelmEinblenden", Helmet.Value != VrHelmet.Mode.Aus,
+                ("On: the helmet's frame around your view, moving with your head. Off: a clear view without the frame.",
+                    "An: der Helmrahmen um dein Sichtfeld, er bewegt sich mit deinem Kopf. Aus: freie Sicht ohne Rahmen."));
             VisorGlassOn = Bind("Anzeige", "HelmglasAn", true,
                 ("Shows the glass of your helmet in front of your face, with the helmet frame shown or hidden: a trace of dust that lights up around the sun, the sun's reflection on the glass, and the VR mod's cracks and holes when your suit is damaged. Off: none of it; damage then shows as the game's own cracks.",
                     "Zeigt das Glas deines Helms vor dem Gesicht, mit eingeblendetem oder ausgeblendetem Helmrahmen: ein Hauch Staub, der rund um die Sonne aufleuchtet, der Lichtreflex der Sonne auf dem Glas und die Risse und Löcher der VR-Mod, wenn dein Anzug beschädigt ist. Aus: nichts davon; Schaden erscheint dann als die Risse des Spiels."));
