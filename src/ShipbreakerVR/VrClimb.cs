@@ -1436,8 +1436,11 @@ namespace ShipbreakerVR
                 return;
             }
             fixedHand = null;
-            turnSpin = Vector3.zero;
+            var both = onFixed && IsGagarin;
+            if (!both) turnSpin = Vector3.zero;
             if (onFixed && !Realistic) return;
+            // Hachimaki with both hands on fixed holds: nothing turns the body without a trigger (BothTurn).
+            if (both && !BothTurn(dt)) return;
             var scale = VrCamera.WorldScale;
             var a = PullPoint(LeftHand);
             var b = PullPoint(RightHand);
@@ -1456,7 +1459,8 @@ namespace ShipbreakerVR
                 // The pulls leave out what the body turns away; the rest they pull as ever.
                 left = twisted * cut;
                 right = -left;
-                bodySpin = Vector3.ClampMagnitude(turn * cut / Mathf.Max(dt, PartPullTime), TwistMost);
+                // With Hachimaki also what the wrists ask for (BothTurn, about the line through the hands).
+                bodySpin = Vector3.ClampMagnitude(turn * cut / Mathf.Max(dt, PartPullTime), TwistMost) + (both ? turnSpin : Vector3.zero);
                 spinAt = Time.time;
                 if (twistLogs < 40 && Time.time >= twistLogAt && bodySpin.magnitude > 0.05f)
                 {
@@ -1525,6 +1529,58 @@ namespace ShipbreakerVR
         private static Vector3 turnSpin;
         private static int gagarinLogs;
         private static float gagarinLogAt;
+
+        // Hachimaki with both hands on fixed holds (Raik, 2026-12-05): the body turns only while at least one trigger
+        // is held; without one the hands hold and pull as ever. With one, the hands twisted against each other turn it
+        // as with realistic climbing (Twist), and the wrists turn it about the line through the two hands, which the
+        // hands' places cannot: each hand with its trigger held is taken as fixed as it was at the press, and the
+        // body follows what it is turned from there about that line (hands level side by side, both wrists tipped
+        // over: the body tips about the axis across), slowly and with inertia as with one hand.
+        // False without a trigger.
+        private static readonly Quaternion[] bothFixed = new Quaternion[2];
+        private static readonly bool[] bothKnown = new bool[2];
+
+        private static bool BothTurn(float dt)
+        {
+            if (!LeftHand.Input.Trigger.Down && !RightHand.Input.Trigger.Down)
+            {
+                bothKnown[0] = bothKnown[1] = false;
+                turnSpin = Vector3.zero;
+                return false;
+            }
+            var rig = VrCamera.Instance != null ? VrCamera.Instance.transform.parent : null;
+            var sum = Vector3.zero;
+            var count = 0;
+            for (var i = 0; i < 2; i++)
+            {
+                var hand = i == 0 ? LeftHand : RightHand;
+                if (rig == null || !hand.Input.Trigger.Down || !hand.Input.TryGetGripPose(out _, out var local))
+                {
+                    bothKnown[i] = false;
+                    continue;
+                }
+                var now = rig.rotation * local;
+                if (!bothKnown[i])
+                {
+                    bothKnown[i] = true;
+                    bothFixed[i] = now;
+                    hand.Input.Buzz(0.3f, 0.04f);
+                    if (gagarinLogs++ < 40) Plugin.Log.LogInfo($"Climbing: both hands hold, the {hand.Name} hand is fixed as it is (trigger), the body turns with the hands");
+                }
+                sum += ClimbSwing.Back(bothFixed[i], now);
+                count++;
+            }
+            var line = PullPoint(LeftHand) - PullPoint(RightHand);
+            var about = count > 0 ? ClimbSwing.About(sum / count, line) : Vector3.zero;
+            var turn = Vector3.ClampMagnitude(about / TurnTime, TurnMost);
+            turnSpin = Vector3.Lerp(turnSpin, turn, 1f - Mathf.Exp(-dt / TurnInertia));
+            if (turnSpin.magnitude >= 0.02f)
+            {
+                bodySpin = turnSpin;
+                spinAt = Time.time;
+            }
+            return true;
+        }
 
         // True while the body swings or turns by Hachimaki: nothing levels it meanwhile (VrBody).
         public static bool Swings => IsGagarin && bodySpin != Vector3.zero && Time.time - spinAt <= 0.1f;

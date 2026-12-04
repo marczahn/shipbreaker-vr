@@ -2367,3 +2367,10 @@ only with both hands or by the trigger. So the swing now begins only in the step
 more (`ClimbSwing.Begins`; not with the other hand off a hold less than 0.3 s ago, when the speed is the arms'), and
 is over for that hold once the body is slower than 0.4 m/s. Still to come, by his word: a function for both hands on
 the wall with the triggers.
+Hachimaki with both hands (Raik, 2026-12-05, after the trigger turn with one hand worked): with both hands on the
+wall the twisting and swivelling of realistic climbing happens only while at least one trigger is held, and the
+wrists turn the body as well: hands level side by side, both wrists tipped over, the body tips about the axis
+across, which the hands' places cannot ask for. `VrClimb.BothTurn`: a hand with its trigger held is fixed as it was
+at the press; the mean of the turns back (`ClimbSwing.Back`), only its part about the line through the two hands
+(`ClimbSwing.About`), eased as with one hand, added to the twist. Without a trigger `Twist` returns before it turns
+anything and the hands pull as ever. Realistic climbing is unchanged.

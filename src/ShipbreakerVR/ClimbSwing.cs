@@ -19,6 +19,13 @@ namespace ShipbreakerVR
         // off a hold (then the speed is the arms' own).
         public static bool Begins(float speed, float from, bool otherJustHeld) => !otherJustHeld && speed >= from;
 
+        // The part of a turn that goes about a line (the line through two hands); none without a line.
+        public static Vector3 About(Vector3 turn, Vector3 line)
+        {
+            var length = line.sqrMagnitude;
+            return length < 1e-8f ? Vector3.zero : line * (Vector3.Dot(turn, line) / length);
+        }
+
         // The turn (radians, about which axis) that brings a hand turned to now back to as it was fixed, the short way.
         public static Vector3 Back(Quaternion asFixed, Quaternion now)
         {

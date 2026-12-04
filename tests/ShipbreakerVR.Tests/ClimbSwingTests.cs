@@ -20,6 +20,16 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
+        public void OfTheWristsTurnOnlyWhatGoesAboutTheHandsLineCounts()
+        {
+            // Hands side by side along x: tipping the wrists about x counts, twisting about y does not.
+            var about = ClimbSwing.About(new Vector3(0.5f, 0.3f, 0f), new Vector3(0.4f, 0f, 0f));
+            Assert.Equal(0.5f, about.x, 4);
+            Assert.Equal(0f, about.y, 4);
+            Assert.Equal(Vector3.zero, ClimbSwing.About(new Vector3(0.5f, 0.3f, 0f), Vector3.zero));
+        }
+
+        [Fact]
         public void ASwingBeginsOnlyComingAtSpeed()
         {
             Assert.True(ClimbSwing.Begins(1.5f, 0.8f, false));
