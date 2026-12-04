@@ -2286,3 +2286,18 @@ boxes, with 6 m/s² up to 2 m/s along the axis (parts: 2.5 m/s² up to 0.8 m/s) 
 line (`VrLooseTools.Tighten`) passes that on to the body by the masses, and not at all while a hand holds on to
 something. A 5 kg tool pulls with about 30 N: gentle on the body, the suit's thrust is stronger. Not yet seen in the
 headset; the log says "Shaft pull: ... the player's tool ...".
+## The grapple's function: Spider-Man (0.34.0)
+
+Raik, 2026-12-04: an option "Grappler-Funktion" in the VR options under Physics, Normal or Spider-Man (an "extended"
+step with a weak recoil from light parts is put off). His three pictures of Spider-Man: pulled to a wall at speed, he
+turns and fixes the beam where he came from, and it brakes him and snaps him back; letting go at the turning point
+he stands still; flying past a ship and fixing the beam to it, he swings around it.
+What the game does (`LaserRope`, `GrapplingHook`, read from the decompiled code): by the mass of what is held
+against the grapple's range (100 to 3000 kg, each strength upgrade adds 1000 kg to the upper end) only the part moves,
+both move, or only the player (mass ratio 1). In that last case the rope pulls the player only when the ends are
+farther apart than its length, with a soft spring that grows over 5 m of stretch; reeling shortens the length at
+15 m/s. `VrGrappleSwing` (`Steuerung/GrapplerFunktion`) takes that case over while the reel is not held: its own
+length (the distance at taking hold, or when the reel is let go), a pull of 4 m/s² per metre of stretch with a loss
+of 0.3 m/s² per m/s, 40 m/s² at most (`GrappleSpring`, tested), and the same force the other way on what is held if
+it can move. The game's own pull is kept out by raising its rope length to how far apart the ends are. Not yet seen
+in the headset; the log says "Grapple swing: ...".

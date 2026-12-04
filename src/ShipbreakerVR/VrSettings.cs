@@ -45,6 +45,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> BodyPhysics;
         public static ConfigEntry<bool> ShaftPull;
         public static ConfigEntry<bool> ShaftPullTools;
+        public static ConfigEntry<VrGrappleSwing.Mode> GrappleMode;
         public static ConfigEntry<bool> FreeWalking;
         public static ConfigEntry<VrHelmet.Mode> Helmet;
         public static ConfigEntry<bool> VisorGlassOn;
@@ -305,7 +306,12 @@ namespace ShipbreakerVR
             ShaftPullTools = Bind("Steuerung", "SogErfasstWerkzeuge", false,
                 ("The processor's and the furnace's pull also takes your tools afloat on their lines (with extended tool physics), anywhere in the shaft, and by the line it draws you in after them: get the tool back or hold on to something. Needs the pull up to the shaft walls. Off: the pull leaves your tools alone.",
                     "Der Sog von Processor und Furnace erfasst auch deine Werkzeuge, die an ihrer Leine schweben (mit erweiterter Werkzeugphysik), überall im Schacht, und zieht dich über die Leine hinterher: Hol das Werkzeug zurück oder halt dich fest. Braucht den Sog bis zur Schachtwand. Aus: Der Sog lässt deine Werkzeuge in Ruhe."));
-            ToolPhysics = Bind("Steuerung", "ErweiterteWerkzeugphysik", false,                ("Extended tool physics. On: the cutter and the grapple bump into things instead of going through them and have weight (Tool weight); let go away from their place on the body they float on a line to the hip, and a demo charge let go floats where it is, until you put them back by hand. Off: as in the game, and a tool or a demo charge let go is back at its place on the body.",
+            GrappleMode = Bind("Steuerung", "GrapplerFunktion", VrGrappleSwing.Mode.Normal,
+                ("What the grapple's beam does on things too heavy to pull in. Normal: as in the game. Spider-Man: the beam is a spring. It keeps the length it had when it took hold or when you let go of the reel; fly away from where it holds and it brakes you, stops you and snaps you back, let go at the turning point and you stand still, fly past and you swing around it.",
+                    "Was der Strahl des Grapplers an Dingen tut, die zu schwer zum Heranziehen sind. Normal: wie im Spiel. Spider-Man: Der Strahl ist eine Feder. Er behält die Länge, die er beim Festmachen oder beim Loslassen der Rolle hatte; fliegst du von seinem Haltepunkt weg, bremst er dich, hält dich an und schnellt dich zurück, lässt du am Umkehrpunkt los, stehst du still, fliegst du vorbei, schwingst du darum herum."),
+                (new[] { "Normal", "Spider-Man" }, new[] { "Normal", "Spider-Man" }));
+            ToolPhysics = Bind("Steuerung", "ErweiterteWerkzeugphysik", false,
+                ("Extended tool physics. On: the cutter and the grapple bump into things instead of going through them and have weight (Tool weight); let go away from their place on the body they float on a line to the hip, and a demo charge let go floats where it is, until you put them back by hand. Off: as in the game, and a tool or a demo charge let go is back at its place on the body.",
                     "Erweiterte Werkzeugphysik. An: Cutter und Grappler stoßen an, statt durch Dinge hindurchzugehen, und haben Gewicht (Werkzeuggewicht); abseits ihres Platzes am Körper losgelassen schweben sie an einer Leine zur Hüfte, und ein losgelassener Sprengsatz schwebt, wo er ist, bis du sie von Hand zurücksteckst. Aus: wie im Spiel, und ein losgelassenes Werkzeug oder ein losgelassener Sprengsatz ist wieder an seinem Platz am Körper."));
             BodyPhysics = Bind("Steuerung", "ErweiterteKoerperphysik", false,
                 ("Extended body physics. On: what you throw pushes your body back as much as it takes along (your body weighs 100 kg, with suit, in everything that pushes or pulls it: throwing, the tool's line, climbing, pushing parts): a tool thrown forward pushes you gently back, and its line catching it pulls you forward again. While a hand holds on to something, the hold takes the push. Off: throwing does not move you, and your body weighs the game's 50 kg.",

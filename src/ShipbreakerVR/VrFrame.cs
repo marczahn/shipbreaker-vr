@@ -77,6 +77,7 @@ namespace ShipbreakerVR
             ("climbing", VrClimb.FixedUpdate),
             ("loose tools", VrLooseTools.FixedUpdate),
             ("shaft pull", VrShaftPull.FixedUpdate),
+            ("grapple swing", VrGrappleSwing.FixedUpdate),
             ("frame statistics", VrPerformance.FixedStep),
         };
 
