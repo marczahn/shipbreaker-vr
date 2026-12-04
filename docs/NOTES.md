@@ -2146,3 +2146,25 @@ flare. Where a crack's picture shows a hole, the pane should have a hole in fact
 - Open, not seen in the headset: the pane's distance (too near cannot be looked at, too far and it is no visor), the
   dust against the stars, how the game's own cracks look in VR, where an impact struck (the cracks' places are not
   where one hit something), sound and a jolt as a crack comes.
+
+Raik after the first look in the headset (2026-12-04): the pane and its round shape work, the cracks are all right;
+the dust was far too coarse and too much and its light "looks like nothing"; the pane at 0.3 m is far too far away
+(0.08 m to try); the sun's reflection should be a real lens flare; and a switch for the glass next to the helmet's.
+- The log of that test names the helmet's model: the frame is the model's own renderer `Helmet_visor_shell`
+  (`M_HelmetProxy`); below it are the game's damaged glass (`polySurface3` with `M_Glass_Cracked_HelmetVisor`,
+  `Sprite_Visor_Crack2`, `FX_Helmet`, a `Quad` with `M_FX_VisorCrack`) and six `FXElement`s. So the frame is now the
+  renderer on the model's object itself, and all below it counts as the game's cracks. The suit had 7 points and
+  loses its air below 2, so holes come at 1 and 0.
+- Dust: only specks about a texel wide and five hair-thin scratches, a picture of 1024 laid three times across the
+  pane (about a pixel of the headset per texel). Next to nothing in the shade; it lights up around where the sun is
+  seen through the pane (`VisorGlass.Lit`), written into the pane's corners (84 x 70) every frame. A hole is no longer
+  cut out of the picture but out of the pane: its corners inside a hole are clear.
+- The sun's reflection: thirteen parts (`VrVisorGlass.Parts`) from four pictures made at run time: a veil over the
+  glass, a star with rays, a streak, a halo in three colors, six-sided reflections across the middle of the view.
+- Each eye its own: at 8 cm the eyes are 0.4 pane distances off the pane's middle, so each sees the sun through
+  another place of it (`VisorGlass.SunPoint`); the dust's light has a pane per eye and the reflection is placed for
+  the eye drawn, else it would stand beside the sun for both.
+- `Anzeige/HelmglasAn` (VR options "Helmet glass") switches all of it; off, the game's cracks show whatever is chosen.
+- Limits: `UI/Default` blends, it does not add light, and nothing here reads the game's picture, so there is no real
+  glare, no light bending in the glass, no reflection of the helmet's inside. That would need a shader of our own,
+  shipped in the AssetBundle of the Unity helper project.

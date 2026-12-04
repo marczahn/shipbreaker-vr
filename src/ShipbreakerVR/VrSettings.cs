@@ -46,6 +46,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> ShaftPull;
         public static ConfigEntry<bool> FreeWalking;
         public static ConfigEntry<VrHelmet.Mode> Helmet;
+        public static ConfigEntry<bool> VisorGlassOn;
         public static ConfigEntry<float> VisorGlass;
         public static ConfigEntry<VrVisorGlass.Cracks> GlassCracks;
         public static ConfigEntry<float> GlassDistance;
@@ -333,17 +334,20 @@ namespace ShipbreakerVR
                 ("Follows head: the helmet frame moves with the headset. Hidden: a clear view without the frame. Game default: the helmet stays on the body.",
                     "Folgt dem Kopf: der Helmrahmen bewegt sich mit dem Headset. Ausgeblendet: freie Sicht ohne Rahmen. Spielstandard: der Helm bleibt am Körper."),
                 (new[] { "Follows head", "Hidden", "Game default" }, new[] { "Folgt dem Kopf", "Ausgeblendet", "Spielstandard" }));
+            VisorGlassOn = Bind("Anzeige", "HelmglasAn", true,
+                ("Shows the glass of your helmet in front of your face, with the helmet frame shown or hidden: a trace of dust that lights up around the sun, the sun's reflection on the glass, and the VR mod's cracks and holes when your suit is damaged. Off: none of it; damage then shows as the game's own cracks.",
+                    "Zeigt das Glas deines Helms vor dem Gesicht, mit eingeblendetem oder ausgeblendetem Helmrahmen: ein Hauch Staub, der rund um die Sonne aufleuchtet, der Lichtreflex der Sonne auf dem Glas und die Risse und Löcher der VR-Mod, wenn dein Anzug beschädigt ist. Aus: nichts davon; Schaden erscheint dann als die Risse des Spiels."));
             VisorGlass = Bind("Anzeige", "Helmglas", 0.5f,
-                ("How clearly you see the glass of your helmet in front of your face, with the helmet frame shown or hidden: a little dust on it that lights up when you look towards the sun, and the sun's reflection. 0 switches both off.",
-                    "Wie deutlich du das Glas deines Helms vor dem Gesicht siehst, mit eingeblendetem oder ausgeblendetem Helmrahmen: etwas Staub darauf, der aufleuchtet, wenn du zur Sonne schaust, und der Lichtreflex der Sonne. 0 schaltet beides aus."),
+                ("How strong the dust and the sun's reflection on the helmet glass are. 0 switches both off; cracks still show.",
+                    "Wie stark Staub und Lichtreflex der Sonne auf dem Helmglas sind. 0 schaltet beides aus; Risse bleiben sichtbar."),
                 "Strength, from 0 to 1.", Between(0f, 1f));
             GlassCracks = Bind("Anzeige", "Glasschaeden", VrVisorGlass.Cracks.Eigene,
                 ("How damage to your suit shows on the helmet glass. VR mod: a crack for every point your suit has lost, and holes in the glass once the suit loses its air; where the glass has a hole there is no dust and no reflection. Game: the game's own cracks, now also with the helmet frame hidden. Both: the two together.",
                     "Wie Schaden an deinem Anzug am Helmglas erscheint. VR-Mod: ein Riss für jeden Punkt, den dein Anzug verloren hat, und Löcher im Glas, sobald der Anzug Luft verliert; wo das Glas ein Loch hat, gibt es keinen Staub und keinen Lichtreflex. Spiel: die Risse des Spiels, jetzt auch bei ausgeblendetem Helmrahmen. Beide: beides zusammen."),
                 (new[] { "VR mod", "Game", "Both" }, new[] { "VR-Mod", "Spiel", "Beide" }));
-            GlassDistance = Bind("Anzeige", "HelmglasAbstand", 0.3f,
-                "How far in front of the head the helmet glass (dust, reflection, cracks) is drawn. A real visor is nearer, but eyes cannot look at something a hand's width away.",
-                Between(0.12f, 1f));
+            GlassDistance = Bind("Anzeige", "HelmglasAbstand", 0.08f,
+                "How far in front of the head the helmet glass (dust, reflection, cracks) is drawn, in meters. Raik, 2026-12-04: 0.3 was far too far away, 0.08 to try.",
+                Between(0.05f, 1f));
             GlassTest = Bind("Experimente", "GlasRisseTest", 0,
                 "Shows that many cracks on the helmet glass instead of the suit's damage, to look at them without getting hurt: from the fourth on with a hole each. 0: the suit's damage.",
                 new AcceptableValueRange<int>(0, 9));

@@ -262,7 +262,8 @@ The ones you are most likely to need:
 - **Head height** and **Head sideways:** move your view if you seem to sit too low or off to one side in the suit.
 - **Hand tilt:** tips the hands and tools forward or back against the controllers, if aiming feels bent.
 - **Helmet:** the helmet frame follows your head, is hidden, or stays as in the game.
-- **Helmet glass:** how clearly you see the glass in front of your face (a little dust and the sun's reflection; 0 is off).
+- **Helmet glass:** shows the glass in front of your face, with or without the helmet frame: a trace of dust, the sun's reflection, and cracks and holes when your suit is damaged.
+- **Glass dust and glare:** how strong the dust and the sun's reflection are (0 is off; cracks still show).
 - **Glass damage:** damage to your suit shows as cracks and holes of the VR mod, as the game's own cracks, or both.
 - **Visor size**, **Visor distance** and **Visor height:** where and how large the display in your visor appears.
 - **Thrust control type:** set it to *Off* if you fly with mouse and keyboard or a gamepad.

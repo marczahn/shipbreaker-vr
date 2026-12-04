@@ -224,91 +224,183 @@ namespace ShipbreakerVR
             into.Segment(a.Value, b.Value, ThinAt * 1.3f, ThinAt * 1.3f, 0.3f, 0.3f);
         }
 
-        // The dust on the glass as a picture's alpha (size x size, row by row from the bottom left): a few large soft
-        // smears, many fine specks and some short scratches. Made here, from no file.
+        // The dust on the glass as a picture's alpha (size x size, row by row from the bottom left), laid over the
+        // pane several times (VrVisorGlass), so it has to meet itself at its edges. Raik, 2026-12-04, after the first
+        // look: far finer and far less of it. So only specks about a point of the picture wide, few of them, and a
+        // handful of hair-thin short scratches; no smears. Made here, from no file.
         public static byte[] Dust(int size, int seed)
         {
             var random = new System.Random(seed);
             var alpha = new float[size * size];
-            for (var i = 0; i < 22; i++)
-                Blot(alpha, size, Between(random, 0f, size), Between(random, 0f, size), size * Between(random, 0.04f, 0.12f), Between(random, 0.06f, 0.14f));
-            var specks = size * size / 300;
+            var specks = size * size / 900;
             for (var i = 0; i < specks; i++)
-                Blot(alpha, size, Between(random, 0f, size), Between(random, 0f, size), Between(random, 0.7f, 2.4f), Between(random, 0.15f, 0.6f));
-            for (var i = 0; i < 22; i++)
+                Blot(alpha, size, Between(random, 0f, size), Between(random, 0f, size), Between(random, 0.2f, 0.75f), Between(random, 0.25f, 1f));
+            for (var i = 0; i < 5; i++)
             {
                 var x = Between(random, 0f, size);
                 var y = Between(random, 0f, size);
                 var way = Along(Between(random, 0f, 2f * Mathf.PI));
-                var length = size * Between(random, 0.015f, 0.05f);
-                for (var gone = 0f; gone < length; gone += 0.7f)
-                    Blot(alpha, size, x + way.x * gone, y + way.y * gone, 0.9f, 0.18f);
+                var length = size * Between(random, 0.01f, 0.03f);
+                for (var gone = 0f; gone < length; gone += 0.6f)
+                    Blot(alpha, size, x + way.x * gone, y + way.y * gone, 0.25f, 0.2f);
             }
-            var bytes = new byte[size * size];
-            for (var i = 0; i < bytes.Length; i++) bytes[i] = (byte)Mathf.RoundToInt(Mathf.Clamp01(alpha[i]) * 255f);
-            return bytes;
+            return Bytes(alpha);
         }
 
-        // The dust with nothing where the glass has a hole: no glass, no dust on it.
-        public static byte[] WithHoles(byte[] dust, int size, IList<Crack> cracks)
+        // Where the sun is seen on the pane from an eye (both in the head's frame, the pane's distance from the head
+        // as 1): where the eye's line towards the sun goes through the pane. The eyes sit off the pane's middle, so on
+        // a near pane that is a different place for each eye; drawn at one place for both, the reflection would stand
+        // beside the sun for both of them.
+        public static Vector3 SunPoint(Vector3 eye, Vector3 toSun)
         {
-            var cut = (byte[])dust.Clone();
-            for (var i = 0; i < cracks.Count; i++)
-            {
-                var crack = cracks[i];
-                if (!crack.Hole) continue;
-                var reach = 0f;
-                foreach (var rim in crack.Rim) reach = Mathf.Max(reach, rim);
-                var low = Pixel(crack.At - Vector2.one * reach, size);
-                var high = Pixel(crack.At + Vector2.one * reach, size);
-                for (var y = Mathf.Max(0, low.y); y <= Mathf.Min(size - 1, high.y); y++)
-                    for (var x = Mathf.Max(0, low.x); x <= Mathf.Min(size - 1, high.x); x++)
-                        if (InHole(crack, PlaceOf(x, y, size))) cut[y * size + x] = 0;
-            }
-            return cut;
+            var length = toSun.magnitude;
+            if (length < 1e-6f) return Vector3.forward;
+            toSun /= length;
+            var along = Vector3.Dot(eye, toSun);
+            var inside = along * along - (eye.sqrMagnitude - 1f);
+            if (inside <= 0f) return toSun;
+            return (eye + toSun * (-along + Mathf.Sqrt(inside))).normalized;
         }
 
-        // The place on the pane of a point of its picture, and the point of a place.
-        public static Vector2 PlaceOf(int x, int y, int size) =>
-            new Vector2(((x + 0.5f) / size * 2f - 1f) * HalfWidth, ((y + 0.5f) / size * 2f - 1f) * HalfHeight);
-
-        public static Vector2Int Pixel(Vector2 place, int size)
+        // How brightly the dust at a place of the pane lights up for the sun seen at another: strongly close around
+        // it, a little in a wide ring, nothing far from it. Dust scatters light mostly onwards, so it shines where
+        // one looks nearly into the light.
+        public static float Lit(Vector3 direction, Vector3 sunPoint)
         {
-            var uv = Uv(place.x, place.y);
-            return new Vector2Int(Mathf.FloorToInt(uv.x * size), Mathf.FloorToInt(uv.y * size));
+            var angle = Mathf.Acos(Mathf.Clamp(Vector3.Dot(direction, sunPoint), -1f, 1f));
+            var near = angle / 0.22f;
+            var wide = angle / 0.7f;
+            return Mathf.Min(1f, Mathf.Exp(-near * near) + 0.2f * Mathf.Exp(-wide * wide));
         }
 
-        // How strongly the sun lights the glass up: fully when one looks into it, not at all from the side on or behind.
+        // How much of the sun's reflection shows for where the sun stands (in the head's frame): all of it ahead,
+        // fading out as it goes to the side, none from behind.
         public static float SunGain(Vector3 sunInHead)
         {
             var length = sunInHead.magnitude;
             if (length < 1e-6f) return 0f;
-            var ahead = sunInHead.z / length;
-            return ahead <= 0f ? 0f : ahead * ahead * ahead;
+            return Mathf.Clamp01(sunInHead.z / length * 2.5f);
         }
 
         // Where a reflection of the sun lies on the pane: across the middle of the view from it, as far out as given
-        // (1: as far as the sun itself).
-        public static Vector3 Ghost(Vector3 sunInHead, float share) => new Vector3(-sunInHead.x * share, -sunInHead.y * share, sunInHead.z).normalized;
+        // (1: as far as the sun itself; below 0: on the sun's own side).
+        public static Vector3 Ghost(Vector3 sunPoint, float share) => new Vector3(-sunPoint.x * share, -sunPoint.y * share, Mathf.Max(sunPoint.z, 0.2f)).normalized;
 
+        // The pictures the sun's reflection is made of, each a square's alpha, bright in the middle and nothing at its
+        // edge. A soft glow.
+        public static byte[] Glow(int size)
+        {
+            var alpha = new float[size * size];
+            Each(size, (i, far, angle) =>
+            {
+                var share = Mathf.Clamp01(1f - far);
+                alpha[i] = share * share;
+            });
+            return Bytes(alpha);
+        }
+
+        // The sun's star: a bright core, a bloom around it and rays of different length and strength, as a lens or a
+        // scratched pane draws them.
+        public static byte[] Star(int size, int seed)
+        {
+            var random = new System.Random(seed);
+            const int rays = 18;
+            var at = new float[rays];
+            var width = new float[rays];
+            var reach = new float[rays];
+            var strength = new float[rays];
+            for (var k = 0; k < rays; k++)
+            {
+                at[k] = (k + Between(random, -0.35f, 0.35f)) * 2f * Mathf.PI / rays;
+                width[k] = Between(random, 0.012f, 0.04f);
+                reach[k] = Between(random, 0.35f, 1f);
+                strength[k] = Between(random, 0.25f, 1f);
+            }
+            var alpha = new float[size * size];
+            Each(size, (i, far, angle) =>
+            {
+                if (far >= 1f) return;
+                var core = Mathf.Exp(-(far / 0.05f) * (far / 0.05f));
+                var bloom = 0.3f * Mathf.Exp(-(far / 0.22f) * (far / 0.22f));
+                var beams = 0f;
+                for (var k = 0; k < rays; k++)
+                {
+                    var off = Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, at[k] * Mathf.Rad2Deg)) * Mathf.Deg2Rad;
+                    // A ray keeps its width in the picture, so it is a wider angle near the middle.
+                    var across = off * Mathf.Max(far, 0.02f) / width[k];
+                    if (across > 3f || far > reach[k]) continue;
+                    var along = 1f - far / reach[k];
+                    beams += strength[k] * Mathf.Exp(-across * across) * along * along;
+                }
+                alpha[i] = (core + bloom + 0.55f * beams) * Mathf.Clamp01((1f - far) * 6f);
+            });
+            return Bytes(alpha);
+        }
+
+        // A thin ring of light, as the halo around the sun.
+        public static byte[] Ring(int size)
+        {
+            var alpha = new float[size * size];
+            Each(size, (i, far, angle) =>
+            {
+                var off = (far - 0.82f) / 0.045f;
+                alpha[i] = Mathf.Exp(-off * off) + (far < 0.82f ? 0.06f * far : 0f);
+            });
+            return Bytes(alpha);
+        }
+
+        // A six-sided disc, brighter at its rim: the shape a lens's aperture gives its reflections.
+        public static byte[] Hexagon(int size)
+        {
+            var alpha = new float[size * size];
+            for (var y = 0; y < size; y++)
+                for (var x = 0; x < size; x++)
+                {
+                    var px = Mathf.Abs((x + 0.5f) / size * 2f - 1f);
+                    var py = Mathf.Abs((y + 0.5f) / size * 2f - 1f);
+                    var far = Mathf.Max(px, px * 0.5f + py * 0.8660254f) / 0.86f;
+                    if (far >= 1f) continue;
+                    var rim = far * far * far * far;
+                    alpha[y * size + x] = (0.3f + 0.7f * rim) * Mathf.Clamp01((1f - far) * 14f);
+                }
+            return Bytes(alpha);
+        }
+
+        // Every point of a square picture: its number, how far it is from the middle (1 at the middle of an edge) and
+        // its angle around the middle.
+        private static void Each(int size, System.Action<int, float, float> point)
+        {
+            for (var y = 0; y < size; y++)
+                for (var x = 0; x < size; x++)
+                {
+                    var dx = (x + 0.5f) / size * 2f - 1f;
+                    var dy = (y + 0.5f) / size * 2f - 1f;
+                    point(y * size + x, Mathf.Sqrt(dx * dx + dy * dy), Mathf.Atan2(dy, dx));
+                }
+        }
+
+        private static byte[] Bytes(float[] alpha)
+        {
+            var bytes = new byte[alpha.Length];
+            for (var i = 0; i < bytes.Length; i++) bytes[i] = (byte)Mathf.RoundToInt(Mathf.Clamp01(alpha[i]) * 255f);
+            return bytes;
+        }
+
+        // A soft dot added to the picture; what falls over an edge comes in again at the other side.
         private static void Blot(float[] alpha, int size, float x, float y, float radius, float peak)
         {
             var reach = Mathf.CeilToInt(radius + 1f);
             var left = Mathf.FloorToInt(x);
             var bottom = Mathf.FloorToInt(y);
             for (var py = bottom - reach; py <= bottom + reach; py++)
-            {
-                if (py < 0 || py >= size) continue;
                 for (var px = left - reach; px <= left + reach; px++)
                 {
-                    if (px < 0 || px >= size) continue;
                     var dx = px + 0.5f - x;
                     var dy = py + 0.5f - y;
                     var share = 1f - (dx * dx + dy * dy) / ((radius + 0.5f) * (radius + 0.5f));
                     if (share <= 0f) continue;
-                    alpha[py * size + px] += peak * share * share;
+                    alpha[((py % size + size) % size) * size + (px % size + size) % size] += peak * share * share;
                 }
-            }
         }
 
         private static Vector2 Along(float angle) => new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));

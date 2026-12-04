@@ -102,45 +102,99 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
-        public void NoDustWhereTheGlassHasAHole()
+        public void TheDustIsFineAndSparse()
         {
-            const int size = 128;
+            const int size = 256;
             var dust = VisorGlass.Dust(size, 3);
             var some = 0;
-            foreach (var value in dust) if (value > 0) some++;
-            Assert.True(some > size * size / 20);
-            // Mostly clear glass: the dust is faint.
             long sum = 0;
-            foreach (var value in dust) sum += value;
-            Assert.True(sum / (float)dust.Length < 40f);
-
-            var cracks = new List<VisorGlass.Crack> { VisorGlass.Place(0, 9, true), VisorGlass.Place(1, 9, false) };
-            var cut = VisorGlass.WithHoles(dust, size, cracks);
-            var emptied = 0;
-            for (var y = 0; y < size; y++)
-                for (var x = 0; x < size; x++)
-                {
-                    var inHole = VisorGlass.InHole(cracks, VisorGlass.PlaceOf(x, y, size));
-                    if (inHole)
-                    {
-                        emptied++;
-                        Assert.Equal(0, cut[y * size + x]);
-                    }
-                    else Assert.Equal(dust[y * size + x], cut[y * size + x]);
-                }
-            Assert.True(emptied > 0);
-            // The crack without a hole cuts nothing out.
-            Assert.False(VisorGlass.InHole(cracks[1], cracks[1].At));
-            Assert.True(VisorGlass.InHole(cracks[0], cracks[0].At));
+            foreach (var value in dust)
+            {
+                if (value > 0) some++;
+                sum += value;
+            }
+            // Specks, but nearly all of the glass is clear.
+            Assert.True(some > 30);
+            Assert.True(some < size * size / 50);
+            Assert.True(sum / (float)dust.Length < 2f);
+            Assert.Equal(dust, VisorGlass.Dust(size, 3));
         }
 
         [Fact]
-        public void TheSunLightsTheGlassOnlyFromAhead()
+        public void AHoleIsOnlyWhereACrackHasOne()
+        {
+            var cracks = new List<VisorGlass.Crack> { VisorGlass.Place(0, 9, true), VisorGlass.Place(1, 9, false) };
+            Assert.True(VisorGlass.InHole(cracks, cracks[0].At));
+            Assert.False(VisorGlass.InHole(cracks, cracks[1].At));
+            Assert.False(VisorGlass.InHole(cracks, Vector2.zero));
+            Assert.False(VisorGlass.InHole(cracks, cracks[0].At + Vector2.right * cracks[0].Size));
+        }
+
+        [Fact]
+        public void EachEyeSeesTheSunThroughItsOwnPlaceOfThePane()
+        {
+            // From the pane's middle: straight towards the sun.
+            var sun = new Vector3(0.2f, 0.1f, 1f).normalized;
+            var middle = VisorGlass.SunPoint(Vector3.zero, sun);
+            Assert.Equal(sun.x, middle.x, 4);
+            Assert.Equal(sun.y, middle.y, 4);
+            // An eye to the left of the middle sees it further left on the pane, the right one further right; both
+            // points lie on the pane, and on the eye's line towards the sun.
+            var left = new Vector3(-0.4f, 0f, 0f);
+            var right = new Vector3(0.4f, 0f, 0f);
+            var forLeft = VisorGlass.SunPoint(left, sun);
+            var forRight = VisorGlass.SunPoint(right, sun);
+            Assert.True(forLeft.x < middle.x && middle.x < forRight.x);
+            Assert.Equal(1f, forLeft.magnitude, 4);
+            Assert.True(Vector3.Cross((forLeft - left).normalized, sun).magnitude < 1e-3f);
+            Assert.True(Vector3.Cross((forRight - right).normalized, sun).magnitude < 1e-3f);
+        }
+
+        [Fact]
+        public void TheDustLightsUpAroundTheSun()
+        {
+            var sun = Vector3.forward;
+            Assert.Equal(1f, VisorGlass.Lit(sun, sun), 3);
+            var near = VisorGlass.Lit(VisorGlass.Direction(0.15f, 0f), sun);
+            var further = VisorGlass.Lit(VisorGlass.Direction(0.5f, 0f), sun);
+            var far = VisorGlass.Lit(VisorGlass.Direction(1.4f, 0f), sun);
+            Assert.True(near > further && further > far);
+            Assert.True(near > 0.5f);
+            Assert.True(far < 0.02f);
+        }
+
+        [Fact]
+        public void TheReflectionsPicturesEndAtTheirEdges()
+        {
+            const int size = 64;
+            foreach (var picture in new[] { VisorGlass.Glow(size), VisorGlass.Star(size, 7), VisorGlass.Ring(size), VisorGlass.Hexagon(size) })
+            {
+                Assert.Equal(size * size, picture.Length);
+                // Nothing in the corners and next to nothing at the edges, so no square shows; something inside.
+                Assert.Equal(0, picture[0]);
+                Assert.Equal(0, picture[size * size - 1]);
+                for (var i = 0; i < size; i++)
+                {
+                    Assert.True(picture[i] < 12);
+                    Assert.True(picture[i * size] < 12);
+                }
+                var most = 0;
+                foreach (var value in picture) most = Mathf.Max(most, value);
+                Assert.True(most > 150);
+            }
+            // The star is brightest in its middle.
+            var star = VisorGlass.Star(size, 7);
+            Assert.Equal(255, star[size / 2 * size + size / 2]);
+        }
+
+        [Fact]
+        public void TheSunsReflectionShowsOnlyFromAhead()
         {
             Assert.Equal(1f, VisorGlass.SunGain(Vector3.forward), 5);
             Assert.Equal(0f, VisorGlass.SunGain(Vector3.back));
             Assert.Equal(0f, VisorGlass.SunGain(Vector3.right), 5);
-            Assert.True(VisorGlass.SunGain(new Vector3(1f, 0f, 1f)) < 0.5f);
+            Assert.Equal(1f, VisorGlass.SunGain(new Vector3(1f, 0f, 1f)), 5);
+            Assert.True(VisorGlass.SunGain(new Vector3(1f, 0f, 0.2f)) < 0.6f);
             // Its reflections lie across the middle of the view from it.
             var ghost = VisorGlass.Ghost(new Vector3(0.3f, 0.2f, 0.9f).normalized, 0.7f);
             Assert.True(ghost.x < 0f && ghost.y < 0f && ghost.z > 0f);

@@ -13,7 +13,7 @@ namespace ShipbreakerVR
     // Raik, 2026-12-04: damage to the glass must show with the frame hidden too. The game spawns its cracks as
     // children of the helmet's model (PlayerFXActionVitalityCountHelmetVFX: FXElements under
     // HelmetObjectContainer.MeshGameObject), so switching that object off took them along. Now the model stays on and
-    // only its own renderers are switched off, those not under an FXElement; and hidden, the helmet follows the head
+    // only the renderer of the model itself is switched off, not those below it; and hidden, the helmet follows the head
     // as in "Kopf", so the cracks stay in front of the face (the lamp comes along, as it does in "Kopf").
     // The game's cracks themselves show or not by VrSettings.GlassCracks (VrVisorGlass draws the mod's own).
     internal class VrHelmet : MonoBehaviour
@@ -141,9 +141,10 @@ namespace ShipbreakerVR
             container.localScale = originalLocalScale * VrCamera.WorldScale;
         }
 
-        // Checked every frame: a new shift brings a new helmet. The frame's renderers are those the model has that are
-        // not part of an effect the game hung onto it; the game's cracks are the renderers of those effects, looked
-        // for now and then, as the game spawns them when it likes.
+        // Checked every frame: a new shift brings a new helmet. The frame is the model's own renderer
+        // ('Helmet_visor_shell'); everything below it is the game's damaged glass: parts of the model (the cracked
+        // glass 'polySurface3', crack sprites, 'FX_Helmet') and the effects the game hangs onto it (FXElements), by
+        // the log of 2026-12-04. Those are looked for now and then, as the game spawns them when it likes.
         private void Show(bool frameShown, bool cracksShown)
         {
             var mesh = controller != null && controller.CurrentHelment != null ? controller.CurrentHelment.MeshGameObject : null;
@@ -154,7 +155,7 @@ namespace ShipbreakerVR
                 if (mesh != null)
                 {
                     foreach (var renderer in mesh.GetComponentsInChildren<Renderer>(true))
-                        if (renderer.GetComponentInParent<FXElement>() == null) frame.Add(renderer);
+                        if (renderer.gameObject == mesh) frame.Add(renderer);
                     LogModel(mesh);
                 }
             }
@@ -173,14 +174,13 @@ namespace ShipbreakerVR
             else if (Time.unscaledTime >= nextCracks)
             {
                 nextCracks = Time.unscaledTime + 0.25f;
-                foreach (var effect in mesh.GetComponentsInChildren<FXElement>(true))
-                    foreach (var renderer in effect.GetComponentsInChildren<Renderer>(true))
-                        if (renderer.enabled)
-                        {
-                            renderer.enabled = false;
-                            hiddenCracks.Add(renderer);
-                            if (logs++ < 20) Plugin.Log.LogInfo($"Helmet: the game's effect '{effect.name}' on the glass is not shown ('{renderer.name}', {renderer.GetType().Name})");
-                        }
+                foreach (var renderer in mesh.GetComponentsInChildren<Renderer>(true))
+                    if (renderer.gameObject != mesh && renderer.enabled)
+                    {
+                        renderer.enabled = false;
+                        hiddenCracks.Add(renderer);
+                        if (logs++ < 20) Plugin.Log.LogInfo($"Helmet: the game's '{renderer.name}' on the glass is not shown ({renderer.GetType().Name})");
+                    }
             }
         }
 
