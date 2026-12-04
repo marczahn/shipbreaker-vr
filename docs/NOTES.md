@@ -2389,3 +2389,10 @@ Now:
   the arm dies down over 1.2 s (`SwingCalm`), so a swing ends.
 All of it by reckoning, not yet seen in the headset; the log says "glides at ... the body is drawn round it" and
 "holds at ... : the body swings round it / no swing".
+Raik's third test of Hachimaki (2026-12-05): gliding and taking hold, the body is swung round, bumps into the wall,
+and by that knock the hand lets go; it should keep its hold through this kind of bump. The log had the hand torn
+off 0.53 m from the hold (`TearOff`): swung round, the hand's place against the body goes round faster than the arms
+may move the body, and the wall holds the body back besides. Now the hand the body swings round keeps its hold while
+it swings and 0.8 s after, up to three times as far from the hold (`SwingHolds`), and the wall ends the swing (the
+body stopped short of something by `KeepClear`: the glide's turn dies within 0.08 s, a swing at a hold is over), so
+the body is not pressed on against it.

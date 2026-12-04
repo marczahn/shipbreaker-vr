@@ -1260,7 +1260,9 @@ namespace ShipbreakerVR
                 var error = Hold(hand) - (Pushes(hand) ? HandWorld(hand) : PullPoint(hand));
                 // A part that moves follows the hand softly (PartPullTime), so it lags further in a quick swing: torn off
                 // only at twice the distance, as a firmly held one. Not while the body is drawn back after a catch on an edge.
-                if ((!blocked || Pushes(hand)) && Time.time >= hand.SoftUntil && error.magnitude > (hand.Firm || hand.Follower || hand.Movable ? 2f : 1f) * TearOff * VrCamera.WorldScale) LetGo(hand, false, $"held back {error.magnitude:0.00} m from the hold");
+                // Swung round the hand (Hachimaki) the body may bump into the wall and be thrown back: the hand keeps its
+                // hold through that, up to SwingTear times as far (SwingHolds).
+                if ((!blocked || Pushes(hand)) && Time.time >= hand.SoftUntil && error.magnitude > (SwingHolds(hand) ? SwingTear : hand.Firm || hand.Follower || hand.Movable ? 2f : 1f) * TearOff * VrCamera.WorldScale) LetGo(hand, false, $"held back {error.magnitude:0.00} m from the hold");
                 else holding++;
             }
             // A firmly held part goes with the hand and pulls at nothing.
@@ -1538,6 +1540,16 @@ namespace ShipbreakerVR
         private const float SwingCalm = 1.2f;
         private static Vector3 glideSpin;
         private static bool glideLogged;
+        // Raik's third test (2026-12-05): gliding and taking hold, the body is swung round, bumps into the wall, and
+        // by that knock the hand lets go. The hand that the body swings round keeps its hold while it swings and for
+        // SwingGrace after, up to SwingTear times the usual way from the hold; and the wall ends the swing (the turn
+        // dies within WallStops), so the body is not pressed on against it.
+        private const float SwingGrace = 0.8f;
+        private const float SwingTear = 3f;
+        private const float WallStops = 0.08f;
+        private static float swingHeldUntil = -1f;
+
+        private static bool SwingHolds(Hand hand) => hand == swingHand && Time.time < swingHeldUntil && IsGagarin;
         private static Hand swingHand;
         private static float bothHeldAt = -10f;
         // When a hand last pulled at something, and how long none had before the holding now began.
@@ -1632,6 +1644,16 @@ namespace ShipbreakerVR
             var way = player.velocity - holdSpeed;
             var swing = Vector3.zero;
             var arm = player.position - hold;
+            // The body stopped short of something in the last step (KeepClear): the wall takes the swing.
+            if (blocked && (swinging || glideSpin != Vector3.zero))
+            {
+                glideSpin *= Mathf.Exp(-dt / WallStops);
+                if (swinging)
+                {
+                    swinging = false;
+                    if (gagarinLogs++ < 60) Plugin.Log.LogInfo($"Climbing: the swing round the {one.Name} hand ends at a wall, the hand keeps its hold");
+                }
+            }
             // OffsetKnown is false in the step a hand took hold (Pull sets it after this).
             if (!one.OffsetKnown || swingHand != one)
             {
@@ -1707,6 +1729,7 @@ namespace ShipbreakerVR
             else fixedHand = null;
             turnSpin = Vector3.Lerp(turnSpin, turn, 1f - Mathf.Exp(-dt / TurnInertia));
 
+            if (swing != Vector3.zero) swingHeldUntil = Time.time + SwingGrace;
             var spin = Vector3.ClampMagnitude(swing + turnSpin, SwingMost);
             if (spin.magnitude < 0.02f) return;
             bodySpin = spin;
