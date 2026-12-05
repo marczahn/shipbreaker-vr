@@ -112,6 +112,7 @@ namespace ShipbreakerVR
                 return;
             }
             if (!VrToolBelt.BodyFrame(out var neck, out var heading)) return;
+            giveCore = vr.transform.position - vr.transform.parent.up * (GiveCore * VrCamera.WorldScale);
 
             // The grapple: muzzle down along the leg and a little forward, the grip to the back, hung by its body.
             var gunModel = Gun(gun);
@@ -123,6 +124,7 @@ namespace ShipbreakerVR
             if (gunModel != null && rest != null && !VrLooseTools.IsLoose(EquipmentController.Equipment.GrappleHook)
                 && VrToolModels.TrackingToWorld(neck + heading * (VrToolBelt.Sided(bodyAt) - VrToolBelt.HipRef), hanging, out var at, out var rotation))
             {
+                at += Give(0, at);
                 var modelInGun = Quaternion.Inverse(gunModel.rotation) * model.rotation;
                 Hang(gunModel, rest, Shadow(gun), ShadowRest(gun), at, rotation * Quaternion.Inverse(modelInGun),
                     gunModel.InverseTransformPoint(body.TransformPoint(bodyCenter)));
@@ -136,7 +138,7 @@ namespace ShipbreakerVR
             var onBack = heading * Quaternion.Euler(0f, 0f, VrToolBelt.LeftHanded ? CutterSlant : -CutterSlant) * Quaternion.LookRotation(Vector3.down, Vector3.back);
             if (cutterModel != null && cutterRest != null && !VrLooseTools.IsLoose(EquipmentController.Equipment.CuttingTool)
                 && VrToolModels.TrackingToWorld(neck + heading * (VrToolBelt.Sided(CutterGripAt) - VrToolBelt.ShoulderRef), onBack, out var cutterAt, out var cutterRotation))
-                Hang(cutterModel, cutterRest, CutterShadow(cutter), CutterShadowRest(cutter), cutterAt, cutterRotation, Vector3.zero);
+                Hang(cutterModel, cutterRest, CutterShadow(cutter), CutterShadowRest(cutter), cutterAt + Give(1, cutterAt), cutterRotation, Vector3.zero);
 
             HangDetonator(neck, heading);
         }
@@ -178,6 +180,7 @@ namespace ShipbreakerVR
             }
             // Turned as in a hand there, its middle at the place.
             var turned = frame * inHandTurn;
+            wrist += Give(2, wrist);
             detonatorShown.transform.SetPositionAndRotation(wrist - turned * detonatorMiddle, turned);
             if (detonatorShown.activeSelf != shows) detonatorShown.SetActive(shows);
         }
@@ -245,6 +248,53 @@ namespace ShipbreakerVR
             middle = root.transform.InverseTransformPoint(sum / parts);
             root.SetActive(false);
             return root;
+        }
+
+        // The tools on the body give way to a wall (Raik, 2026-12-05; with extended body physics): coming close to one,
+        // the tool hanging there is pushed aside a little, away from the wall, "not flying about, the movement limited;
+        // very close they still slip into the wall a little, that is not bad, it is about what one sees". From the
+        // chest's middle out through where the tool hangs and GiveReach beyond (about half the tool): what lies within
+        // that pushes the tool back along its own surface's outward direction by as much as it is in the way, at most
+        // GiveMost, eased so it does not jump. In meters at world scale 1.
+        private const float GiveCore = 0.45f;
+        private const float GiveReach = 0.14f;
+        private const float GiveMost = 0.08f;
+        private const float GiveTime = 0.08f;
+        private static Vector3 giveCore;
+        private static readonly Vector3[] given = new Vector3[3];
+        private static readonly RaycastHit[] GiveHits = new RaycastHit[8];
+        private static int giveLogs;
+
+        private static Vector3 Give(int tool, Vector3 at)
+        {
+            var wanted = Vector3.zero;
+            var player = VrToolCollide.Player();
+            var out_ = at - giveCore;
+            var far = out_.magnitude;
+            if (VrRecoil.On && player != null && far > 1e-3f)
+            {
+                var scale = VrCamera.WorldScale;
+                var way = out_ / far;
+                var length = far + GiveReach * scale;
+                var count = Physics.RaycastNonAlloc(giveCore, way, GiveHits, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                var nearest = -1;
+                for (var i = 0; i < count; i++)
+                {
+                    var collider = GiveHits[i].collider;
+                    if (collider == null || VrToolCollide.Own(collider, player) || VrLooseTools.Owns(collider)) continue;
+                    if (nearest < 0 || GiveHits[i].distance < GiveHits[nearest].distance) nearest = i;
+                }
+                if (nearest >= 0)
+                {
+                    var hit = GiveHits[nearest];
+                    wanted = hit.normal * Mathf.Min(length - hit.distance, GiveMost * scale);
+                    if (given[tool] == Vector3.zero && giveLogs++ < 20)
+                        Plugin.Log.LogInfo($"Belt grapple: the {(tool == 0 ? "grapple" : tool == 1 ? "cutter" : "detonator")} on the body gives way to '{hit.collider.name}', {(length - hit.distance) / scale * 100f:0} cm in its way");
+                }
+            }
+            given[tool] = Vector3.Lerp(given[tool], wanted, 1f - Mathf.Exp(-Time.unscaledDeltaTime / GiveTime));
+            if (given[tool].sqrMagnitude < 1e-8f) given[tool] = Vector3.zero;
+            return given[tool];
         }
 
         // Moves a tool's rest points so that the tool, once it lies on them, has its anchor (in its own axes) at the point

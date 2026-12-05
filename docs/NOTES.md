@@ -2467,3 +2467,24 @@ Raik, right after: the index finger held out should be stiff as well, unlike the
 The blow's sound on everything (Raik, 2026-12-05: the blow on a computer "works and sounds good"; the same sound for a blow on anything else, a wall, a sign, "simply more real, even if it does nothing"; the sparks stay with what can be stripped): `VrDevicePunch.Step` now also takes the fist coming onto anything solid that is not the player's own, at the same speed and no sooner again, and plays the sound with a short buzz.
 
 The trigger's sensor, measured (2026-12-05): both controllers tell of a touch at no pull at all, and a finger lying on is lost only rarely (gaps mostly of a second and more, which are lifts; one of 0.28 s). The finger first counted as off after 0.15 s without a touch, then 0.4 s ("better, halfway"). Raik then: lying on should be the default and held out "what takes a little effort", the finger "really held far out by the sensor's data". The controller has only `TriggerTouch`, touch or none, no distance; so the effort is in the time: off after 0.8 s without a touch, on again at once.
+
+## The body's shape: a head with the headset, a slim chest, tools that give way (0.34.0)
+
+Raik, 2026-12-05, on extended body physics:
+- The tool against the own arm stays where it is (with the tool physics): "for later, perhaps too much".
+- The arms pushing small loose things (`VrArmPush`) belong to extended body physics and are on only with it.
+- The head: he comes close to every surface, which is good, but very often slides a little too far and looks
+  through it. The game's one sphere (`VrHitbox`) sits where the game has the head; the headset leans out of it.
+  `VrBodyShape` adds a ball of 13 cm that goes with the headset itself, always while VR runs.
+- The chest: with extended body physics a slim shape from 20 to 72 cm below the eyes, 30 cm across, along the
+  playspace's up: no wider than the chest itself, no legs. For the feel of a body and so that one no longer fits
+  through every hole the head alone passes.
+  Both are capsules on children of the player's body, on its sphere's layer, placed against the body each frame the
+  rig is placed; the body's centre of mass and inertia are set back after they are added.
+- The tools on the body (`VrBeltGrapple.Give`, with extended body physics): a ray from the chest's middle out
+  through where the grapple, the cutter or the detonator hangs and 14 cm beyond; what lies within pushes the tool
+  back along that surface's outward direction, at most 8 cm, eased over 0.08 s. Closer than that it slips into the
+  wall, which he accepts: it is about what one sees.
+Not yet seen in the headset. To watch: a blow of the head or the chest counts for the game as any collision of the
+body does (its damage from impacts), and a part held in a hand is kept from colliding with the body's shapes as
+with its sphere (`VrClimb.Collide` takes all of the player's colliders).

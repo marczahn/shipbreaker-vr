@@ -101,6 +101,7 @@ namespace ShipbreakerVR
 
         private static readonly (string Name, System.Action Step)[] PlacedSteps =
         {
+            ("body shape", VrBodyShape.Place),
             ("climbing", VrClimb.RigPlaced),
             ("pull off", VrPullOff.Update),
             ("device punch", VrDevicePunch.Update),

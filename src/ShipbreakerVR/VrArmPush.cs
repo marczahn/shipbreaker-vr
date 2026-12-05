@@ -139,7 +139,8 @@ namespace ShipbreakerVR
             for (var i = 0; i < 2; i++)
             {
                 var arm = Arms[i];
-                if (player == null || dt <= 0f || !VrXr.IsRunning
+                // With extended body physics only (Raik, 2026-12-05; before, always).
+                if (player == null || dt <= 0f || !VrXr.IsRunning || !VrRecoil.On
                     || !VrHands.TryGetArm(i == 0, out var shoulder, out var elbow, out var wrist, out var knuckles))
                 {
                     arm.Known = false;
