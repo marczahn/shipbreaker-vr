@@ -2707,21 +2707,6 @@ namespace ShipbreakerVR
 
         private const float WallMass = 100f;
 
-        // Whether anything that controller's hand could take hold of is within its reach (VrHands: the index finger
-        // points only with nothing to take in reach).
-        public static bool GrabNear(VrInput.Hand input)
-        {
-            foreach (var hand in Hands)
-            {
-                if (hand.Input != input) continue;
-                var count = Physics.OverlapSphereNonAlloc(HandWorld(hand), Reach * VrCamera.WorldScale, Found, Physics.DefaultRaycastLayers | IgnoreRaycastLayer, QueryTriggerInteraction.Ignore);
-                for (var i = 0; i < count; i++)
-                    if (!Own(Found[i]) && !VrLooseTools.Owns(Found[i]) && Holdable(Found[i])) return true;
-                return false;
-            }
-            return false;
-        }
-
         // The collider that controller's hand holds, or null.
         public static Collider HeldCollider(VrInput.Hand input)
         {

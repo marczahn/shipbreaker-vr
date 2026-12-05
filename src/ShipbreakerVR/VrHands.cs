@@ -194,6 +194,8 @@ namespace ShipbreakerVR
             // How far the index finger is held out of the fist (Curl), and whether it is asked for.
             public float Point;
             public bool Pointing;
+            // The stiff index finger is on something now (Poke).
+            public bool Poking;
             public bool Fist;
             // How far the open hand's fingers are straight at a button (VrButtons.AtButton).
             public float Straight;
@@ -977,7 +979,9 @@ namespace ShipbreakerVR
             // the trigger (no pull on it; a little before it counts as pulled, so it does not flicker).
             // Off the trigger by its touch sensor (VrInput.Hand.IndexOff): a finger lying on the trigger without pulling
             // it is not held out (Raik, the same evening: by the trigger's pull alone the finger was "always out").
-            arm.Pointing = free && grip && squeeze > 0f && arm.Input.IndexOff && !VrClimb.GrabNear(arm.Input);
+            // What is in reach decides as the grip is pressed, as ever: there the hand takes hold and is not free. The
+            // fist once made, the finger may come to a wall or a button (Poke).
+            arm.Pointing = free && grip && squeeze > 0f && arm.Input.IndexOff;
             arm.Point = Mathf.MoveTowards(arm.Point, arm.Pointing ? 1f : 0f, step);
             arm.Closed = Mathf.MoveTowards(arm.Closed, free ? squeeze : closing ? 1f : 0f, step);
             arm.Flat = Mathf.MoveTowards(arm.Flat, flat ? 1f : 0f, step);
@@ -2276,6 +2280,7 @@ namespace ShipbreakerVR
             var frame = Quaternion.LookRotation(aimed * Vector3.forward, aimed * Vector3.up);
             wrist = OutOfWalls(arm, wrist);
             Touch(arm, ref wrist, ref frame);
+            Poke(arm, ref wrist);
             Grip(arm, held, point, ref wrist, ref frame);
 
             var animated = arm.Wrist.rotation;
@@ -2289,6 +2294,51 @@ namespace ShipbreakerVR
             Count(arm, weight >= 1f ? shortBy : 0f);
             arm.Wrist.rotation = Quaternion.Slerp(animated, HandRotation(arm, frame, aimed, animated), weight);
             Twist(arm, weight);
+        }
+
+        // The index finger held out of the fist is stiff, unlike the other fingers (Raik, 2026-12-05): it pushes a
+        // button in (its tip counts for VrButtons as every fingertip does, so right at a button nothing holds it
+        // back), and against a wall it does not go in: the hand stops where the fingertip meets it, and what the
+        // controller goes on past that pushes the body off, gently, "because of the little force in a finger"
+        // (PokeStiff N per metre, PokeMost N at most: 0.4 m/s² on 100 kg). A loose thing it meets is pushed as hard.
+        private const float PokeStiff = 600f;
+        private const float PokeMost = 40f;
+        private static readonly RaycastHit[] PokeHits = new RaycastHit[8];
+        private static int pokeLogs;
+
+        private static void Poke(Arm arm, ref Vector3 wrist)
+        {
+            if (!arm.Pointing || arm.Point < 0.8f || arm.Wrist == null || VrButtons.AtButton(arm.Input)) { arm.Poking = false; return; }
+            var knuckle = arm.Joints[0];
+            var last = arm.Joints[2];
+            var body = VrToolCollide.Player();
+            if (knuckle == null || last == null || last.childCount == 0 || body == null) { arm.Poking = false; return; }
+            // The finger as it was drawn last, moved to where the hand goes now.
+            var shift = wrist - arm.Wrist.position;
+            var from = knuckle.position + shift;
+            var along = last.GetChild(0).position - knuckle.position;
+            var length = along.magnitude;
+            if (length < 1e-4f) { arm.Poking = false; return; }
+            var way = along / length;
+            var count = Physics.RaycastNonAlloc(from, way, PokeHits, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var nearest = -1;
+            for (var i = 0; i < count; i++)
+            {
+                var collider = PokeHits[i].collider;
+                if (collider == null || collider.transform.root == body.transform.root || VrLooseTools.Owns(collider)) continue;
+                if (nearest < 0 || PokeHits[i].distance < PokeHits[nearest].distance) nearest = i;
+            }
+            if (nearest < 0) { arm.Poking = false; return; }
+            var hit = PokeHits[nearest];
+            var deep = length - hit.distance;
+            wrist -= way * deep;
+            var force = Mathf.Min(deep / VrCamera.WorldScale * PokeStiff, PokeMost);
+            var push = way * (force * Time.deltaTime);
+            if (!body.isKinematic) body.AddForce(-push, ForceMode.Impulse);
+            var other = hit.rigidbody;
+            if (other != null && !other.isKinematic) other.AddForceAtPosition(push, hit.point, ForceMode.Impulse);
+            if (!arm.Poking && pokeLogs++ < 20) Plugin.Log.LogInfo($"Hands: {arm.Name} index finger meets '{hit.collider.name}', stiff: the hand stops there and pushes the body off with up to {PokeMost:0} N");
+            arm.Poking = true;
         }
 
         // A hand that holds on stays fixed on the thing held, as Raik asked: it no longer turns with its controller, so its
