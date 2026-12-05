@@ -66,6 +66,7 @@ namespace ShipbreakerVR
             public bool IndexSensed;
             private float indexTouchedAt = -10f;
             private bool indexDead;
+            private float untouchedSince = -1f;
             public bool IndexOff => Valid && IndexSensed && Time.unscaledTime - indexTouchedAt > FingerOffAfter;
             public float GripValue;
             public Vector2 Stick;
@@ -239,12 +240,29 @@ namespace ShipbreakerVR
                     // 2026-12-05: the left hand, its finger held off from the start, did not point until the trigger
                     // had been touched once). A sensor that is named but never tells of a touch shows itself when the
                     // trigger is pulled without one: then it does not count, for good.
-                    if (has && !touched && TriggerValue > 0.5f && !indexDead)
+                    // Only held pulled for a second without any touch told: pulled quickly, the pull comes a moment
+                    // before the touch does (Raik's left hand, thrusting, was counted out at once and for good). And
+                    // a touch told later brings the sensor back.
+                    if (touched)
                     {
-                        indexDead = true;
-                        IndexSensed = false;
-                        Plugin.Log?.LogInfo($"Input: the {Name} controller's trigger is pulled without its sensor telling of a touch: the sensor does not count, no pointing with this hand");
+                        untouchedSince = -1f;
+                        if (indexDead)
+                        {
+                            indexDead = false;
+                            Plugin.Log?.LogInfo($"Input: the {Name} controller's trigger sensor tells of a touch after all, it counts again");
+                        }
                     }
+                    else if (has && TriggerValue > 0.5f)
+                    {
+                        if (untouchedSince < 0f) untouchedSince = Time.unscaledTime;
+                        else if (!indexDead && Time.unscaledTime - untouchedSince > 1f)
+                        {
+                            indexDead = true;
+                            IndexSensed = false;
+                            Plugin.Log?.LogInfo($"Input: the {Name} controller's trigger is held pulled for a second without its sensor telling of a touch: the sensor does not count, no pointing with this hand until it does");
+                        }
+                    }
+                    else untouchedSince = -1f;
                     if (has && !IndexSensed && !indexDead)
                     {
                         IndexSensed = true;
