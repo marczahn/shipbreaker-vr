@@ -975,8 +975,9 @@ namespace ShipbreakerVR
             // The one gesture (Raik, 2026-12-05): the index finger held out of the fist, with a hand that is really
             // free: nothing held, no tool, nothing to take hold of in reach, the grip pressed and the index finger off
             // the trigger (no pull on it; a little before it counts as pulled, so it does not flicker).
-            var offTrigger = arm.Input.TriggerValue < (arm.Pointing ? PointUntil : PointFrom);
-            arm.Pointing = free && grip && squeeze > 0f && offTrigger && !VrClimb.GrabNear(arm.Input);
+            // Off the trigger by its touch sensor (VrInput.Hand.IndexOff): a finger lying on the trigger without pulling
+            // it is not held out (Raik, the same evening: by the trigger's pull alone the finger was "always out").
+            arm.Pointing = free && grip && squeeze > 0f && arm.Input.IndexOff && !VrClimb.GrabNear(arm.Input);
             arm.Point = Mathf.MoveTowards(arm.Point, arm.Pointing ? 1f : 0f, step);
             arm.Closed = Mathf.MoveTowards(arm.Closed, free ? squeeze : closing ? 1f : 0f, step);
             arm.Flat = Mathf.MoveTowards(arm.Flat, flat ? 1f : 0f, step);
@@ -3491,9 +3492,6 @@ namespace ShipbreakerVR
         }
 
         private static bool shortened;
-        // The trigger's pull below which the index finger counts as off it, and up to which it stays so once it is.
-        private const float PointFrom = 0.06f;
-        private const float PointUntil = 0.2f;
         // How much longer an arm may get to keep its hand on a hold the body is drawn past on the long arm (VrClimb.
         // StaysOnHold): a little more than ever, the body's way ends where the arm does (VrClimb.ArmReach). At first up
         // to three times its length, also while swinging: "the arm is stretched by that; the body is not deformed"

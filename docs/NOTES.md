@@ -2460,3 +2460,4 @@ lies on the middle finger. The stiff finger that pushed the body off (0.33.0's t
 in the headset.
 The blow of the fist on a device (`VrDevicePunch`) is heard through the suit since the commit before: the game's
 sound of that hand taking hold, at the head; a first try, Raik and Marc may choose another.
+Raik's test the same evening: "the index finger is somehow always out", also with the finger lying on the trigger. By the trigger's pull alone a finger lying on it cannot be told from one held away. So the trigger's touch sensor after all (`VrInput.TriggerTouch`, as 0.33.0's try read it; over Virtual Desktop it comes): the finger is off only when the sensor, having told of touches before, tells of none for 0.15 s and the trigger is not pulled (`IndexOff`). A controller without the sensor never points.

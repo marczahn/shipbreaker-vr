@@ -19,6 +19,13 @@ namespace ShipbreakerVR
         // The aim pose points where the controller points; the device (grip) pose runs along the handle, tilted upward.
         public static readonly InputFeatureUsage<Vector3> PointerPosition = new InputFeatureUsage<Vector3>("PointerPosition");
         public static readonly InputFeatureUsage<Quaternion> PointerRotation = new InputFeatureUsage<Quaternion>("PointerRotation");
+        // The trigger's touch sensor ('Oculus Touch Controller OpenXR' has it, also over Virtual Desktop; not every
+        // controller or runtime does).
+        public static readonly InputFeatureUsage<bool> TriggerTouch = new InputFeatureUsage<bool>("TriggerTouch");
+        // A trigger pulled this far has a finger on it, whatever its sensor tells; and a finger is off only after this
+        // long without a touch, in seconds: the sensors flicker.
+        private const float FingerOnTrigger = 0.05f;
+        private const float FingerOffAfter = 0.15f;
         // The grip's button closes the empty hand (VrHands.Curl) from SqueezeFrom of its travel (a finger resting on it)
         // to SqueezeFull.
         private const float SqueezeFrom = 0.03f;
@@ -54,6 +61,11 @@ namespace ShipbreakerVR
             public bool Valid;
             public bool Tracked;
             public float TriggerValue;
+            // The index finger is off the trigger: its touch sensor has told of touches before and tells of none for
+            // FingerOffAfter now, nor is the trigger pulled. Without such a sensor never (VrHands: pointing).
+            public bool IndexSensed;
+            private float indexTouchedAt = -10f;
+            public bool IndexOff => Valid && IndexSensed && Time.unscaledTime - indexTouchedAt > FingerOffAfter;
             public float GripValue;
             public Vector2 Stick;
             public Button Trigger;
@@ -218,6 +230,15 @@ namespace ShipbreakerVR
                 if (Valid)
                 {
                     Device.TryGetFeatureValue(CommonUsages.trigger, out TriggerValue);
+                    // The trigger's touch sensor: the index finger lying on it. It counts only once it has told of a
+                    // touch: a controller or runtime without it would show the finger off for good.
+                    var touched = Device.TryGetFeatureValue(TriggerTouch, out var onTrigger) && onTrigger;
+                    if (touched && !IndexSensed)
+                    {
+                        IndexSensed = true;
+                        Plugin.Log?.LogInfo($"Input: the {Name} controller's trigger tells where the index finger is");
+                    }
+                    if (touched || TriggerValue > FingerOnTrigger) indexTouchedAt = Time.unscaledTime;
                     Device.TryGetFeatureValue(CommonUsages.grip, out GripValue);
                     Device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Stick);
                     Device.TryGetFeatureValue(CommonUsages.primaryButton, out primary);
