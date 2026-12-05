@@ -236,7 +236,12 @@ namespace ShipbreakerVR
                 text.font = style.font;
                 text.fontSharedMaterial = style.fontSharedMaterial;
                 text.color = style.color;
-                text.fontSize = style.fontSize * 0.75f;
+                // As large as fits: a short hint (a list's one choice) nearly as large as the rows, a long one down to
+                // what all hints had before (0.75 of the rows') and a little below.
+                text.enableAutoSizing = true;
+                text.fontSizeMax = style.fontSize * 0.95f;
+                text.fontSizeMin = style.fontSize * 0.6f;
+                text.fontSize = style.fontSize * 0.95f;
             }
             text.enableWordWrapping = true;
             text.alignment = TextAlignmentOptions.TopLeft;

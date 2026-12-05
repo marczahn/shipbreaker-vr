@@ -107,8 +107,22 @@ namespace ShipbreakerVR
         private static readonly Dictionary<ConfigEntryBase, Texts> Shown = new Dictionary<ConfigEntryBase, Texts>();
 
         // The hint for a setting's option row, in the game's language; null for a setting without one.
-        public static string Hint(ConfigEntryBase entry) =>
-            entry != null && Shown.TryGetValue(entry, out var t) ? VrOptions.L(t.HintEn, t.HintDe) : null;
+        // For a list setting only what tells of the choice that is set (OptionHint).
+        public static string Hint(ConfigEntryBase entry)
+        {
+            if (entry == null || !Shown.TryGetValue(entry, out var t)) return null;
+            var whole = VrOptions.L(t.HintEn, t.HintDe);
+            var value = entry.BoxedValue;
+            if (t.NamesEn == null || !(value is System.Enum)) return whole;
+            if (ActiveHints.TryGetValue(entry, out var kept) && Equals(kept.Value, value) && ReferenceEquals(kept.Whole, whole)) return kept.Text;
+            var text = OptionHint.Active(whole, VrOptions.L(t.NamesEn, t.NamesDe), System.Array.IndexOf(System.Enum.GetValues(value.GetType()), value));
+            ActiveHints[entry] = (value, whole, text);
+            return text;
+        }
+
+        // Asked for each frame the options are open: the part for a setting's value is cut out once.
+        private static readonly Dictionary<ConfigEntryBase, (object Value, string Whole, string Text)> ActiveHints =
+            new Dictionary<ConfigEntryBase, (object, string, string)>();
 
         // The names of a list setting's values in the game's language, in the order of its enum.
         public static string[] Names(ConfigEntryBase entry) =>
