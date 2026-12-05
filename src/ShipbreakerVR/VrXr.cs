@@ -161,6 +161,7 @@ namespace ShipbreakerVR
             if (openXr != null) EnableControllerProfile(openXr);
             if (openXr != null) AddAlternateEyesFeature(openXr);
             if (openXr != null && VrSettings.TestMode.Value) AddFeature<VrTestFeature>(openXr, "ShipbreakerVR Test Input");
+            if (openXr != null && VrBodyTracking.Wanted) AddBodyTracking(openXr);
             settingsLoaded = true;
         }
 
@@ -178,6 +179,21 @@ namespace ShipbreakerVR
             field.SetValue(settings, features.Concat(new OpenXRFeature[] { feature }).ToArray());
             Plugin.Log.LogInfo("OpenXR: alternate eyes feature added");
         }
+
+        // The feature that asks the runtime for the body's joints (VrBodyTracking), with the extension it needs.
+        private static void AddBodyTracking(OpenXRSettings settings)
+        {
+            AddFeature<VrBodyTrackingFeature>(settings, "ShipbreakerVR Body Tracking");
+            var features = (OpenXRFeature[])AccessTools.Field(typeof(OpenXRSettings), "features").GetValue(settings);
+            var asks = AccessTools.Field(typeof(OpenXRFeature), "openxrExtensionStrings");
+            foreach (var feature in features ?? new OpenXRFeature[0])
+                if (feature is VrBodyTrackingFeature && asks != null) asks.SetValue(feature, VrBodyTrackingFeature.Extension);
+            Plugin.Log.LogInfo(asks != null ? $"OpenXR: asking for {VrBodyTrackingFeature.Extension}" : "OpenXR: the plugin has no place to ask for an extension, no body tracking");
+        }
+
+        // The display time of the frame last handed to the runtime (VrAlternateEyesFeature's xrEndFrame), for what asks
+        // the runtime where something is (VrBodyTracking); 0 before the first frame.
+        public static long FrameTime;
 
         private static void AddFeature<T>(OpenXRSettings settings, string name) where T : OpenXRFeature
         {

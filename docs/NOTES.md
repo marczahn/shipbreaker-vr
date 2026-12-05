@@ -2491,3 +2491,19 @@ with its sphere (`VrClimb.Collide` takes all of the player's colliders).
 Raik's first test of the body's shape (2026-12-05): the chest and the head "look good for now"; the tools on the body showed no movement at all, they clipped into the wall as ever. The log had them giving way by 0 to 4 cm: the one ray through where a tool hangs saw the wall only when it was nearly at the body, while the tool's ends were long in it. `VrBeltGrapple.Give` now asks the tool's own box as drawn, its middle and eight corners, and gives way by the deepest of them, up to 15 cm.
 
 The tools on the body giving way to a wall is out again (Raik, 2026-12-05, after the second try with the tool's whole box: "still a little janky"; the effect is small and gives the game too little; an idea for later). `VrBeltGrapple.Give` is removed; the two tries are in the history (f3ea37a, 40ab5a0).
+
+## Experiment: the body's heading from the headset's body tracking (0.34.0)
+
+Raik, 2026-12-05, the last thing for this release: in his Titanfall 2 setup the headset's body tracking was tried to
+turn the in-game body as the real one stands; whether that can be done here and tried. There it needed an OpenXR
+layer of its own beside a closed DLL. Here the mod is inside Unity's OpenXR plugin already (its own features hook
+xrGetInstanceProcAddr and xrEndFrame), so it asks itself: `VrBodyTrackingFeature` requests XR_FB_body_tracking
+(`openxrExtensionStrings`, set before the loader starts), makes a body tracker for the session and reads the joints
+once a frame, at the display time of the frame last handed in (`VrXr.FrameTime`, from the xrEndFrame hook), in the
+app's space. `VrBodyTracking` takes only how far the chest is turned against the head joint and adds that to the
+headset's own heading; `VrTorso` uses it as the body's heading in place of its guess from head and hands, and with
+it everything that hangs on the body's frame (the model, the tools' places). Behind `Experimente/Koerpertracking`,
+off by default, needs a restart; without the extension or the data nothing changes. From the Titanfall measurement:
+a joint's +Y is its forward, the chest's turn jitters by half a degree, head against chest goes to 50 degrees
+either way. Not yet run at all: whether the plugin (1.2.8) passes the extension on and the runtime gives a tracker
+is what the first start's log says ("Body tracking: ...").
