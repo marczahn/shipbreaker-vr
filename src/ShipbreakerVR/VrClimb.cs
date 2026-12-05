@@ -1729,6 +1729,7 @@ namespace ShipbreakerVR
             var about = count > 0 ? ClimbSwing.About(sum / count, line) : Vector3.zero;
             var turn = Vector3.ClampMagnitude(about / TurnTime, TurnMost);
             turnSpin = Vector3.Lerp(turnSpin, turn, 1f - Mathf.Exp(-dt / TurnInertia));
+            if (turnSpin.magnitude > 0.05f) turnedAt = Time.time;
             return true;
         }
 
@@ -1900,6 +1901,7 @@ namespace ShipbreakerVR
             }
             else fixedHand = null;
             turnSpin = Vector3.Lerp(turnSpin, turn, 1f - Mathf.Exp(-dt / TurnInertia));
+            if (turnSpin.magnitude > 0.05f) turnedAt = Time.time;
 
             if (swing != Vector3.zero) swingHeldUntil = Time.time + SwingGrace;
             var spin = Vector3.ClampMagnitude(swing + turnSpin, SwingMost);
@@ -1917,9 +1919,24 @@ namespace ShipbreakerVR
         // The body's turn from twisting at a held part for this frame (VrBody), about the head; none once it stopped.
         public static Quaternion TakeSpin(float dt)
         {
-            if (bodySpin == Vector3.zero || Time.time - spinAt > 0.1f || !VrXr.IsRunning) return Quaternion.identity;
-            return Quaternion.AngleAxis(bodySpin.magnitude * dt * Mathf.Rad2Deg, bodySpin.normalized);
+            if (!VrXr.IsRunning) return Quaternion.identity;
+            var spin = bodySpin != Vector3.zero && Time.time - spinAt <= 0.1f ? bodySpin : Vector3.zero;
+            // Let go while turning by the trigger: the turn goes on a little and is over (LetGo).
+            if (spin == Vector3.zero && afterSpin != Vector3.zero)
+            {
+                var since = Time.time - afterAt;
+                if (since > 4f * AfterCalm) afterSpin = Vector3.zero;
+                else spin = afterSpin * Mathf.Exp(-since / AfterCalm);
+            }
+            if (spin.sqrMagnitude < 1e-8f) return Quaternion.identity;
+            return Quaternion.AngleAxis(spin.magnitude * dt * Mathf.Rad2Deg, spin.normalized);
         }
+
+        private const float TurnedAgo = 0.3f;
+        private const float AfterCalm = 0.12f;
+        private static float turnedAt = -10f;
+        private static Vector3 afterSpin;
+        private static float afterAt;
 
         // The velocity without what would carry the body's colliders closer than Clearance to anything ahead within this
         // step. Moving along a surface or away from it stays.
@@ -2976,6 +2993,20 @@ namespace ShipbreakerVR
             var last = !Pulling();
             var speed = Vector3.ClampMagnitude(pushOff, MaxPushOff * VrCamera.WorldScale);
             var flies = push && last && !firm && !light;
+            // Let go while the body turns by the trigger and the wrist (Hachimaki): that is a turn, not a way. Turned
+            // about itself with the hand on its hold, the body went round the hold, and let go it flew off with that
+            // speed (Raik, 2026-12-05: "a rather strong impulse"). It stays where it is, and the turn goes on a
+            // moment and dies (TakeSpin).
+            if (last && IsGagarin && Time.time - turnedAt < TurnedAgo)
+            {
+                flies = false;
+                speed = Vector3.zero;
+                if (player != null) player.velocity = holdVelocity;
+                afterSpin = turnSpin;
+                afterAt = Time.time;
+                reason += ", turning by the trigger: stays in place";
+            }
+            if (last) turnSpin = Vector3.zero;
             if (flies && player != null) player.velocity = holdVelocity + speed;
             if (logs++ < 80)
                 Plugin.Log.LogInfo($"Climbing: {hand.Name} hand lets go ({reason}){(flies ? $", flies on at {speed.magnitude:0.00} m/s" : "")}");
