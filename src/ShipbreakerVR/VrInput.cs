@@ -66,6 +66,10 @@ namespace ShipbreakerVR
             public bool IndexSensed;
             private float indexTouchedAt = -10f;
             private bool indexDead;
+            // What the trigger's sensor itself told last, and the smallest pull it told of a touch with so far (1 = never):
+            // a runtime that makes the touch up from the pull never tells of one at no pull at all (VrHands' log).
+            public bool IndexTouchRaw;
+            public float TouchAtLeastPull = 1f;
             private float untouchedSince = -1f;
             public bool IndexOff => Valid && IndexSensed && Time.unscaledTime - indexTouchedAt > FingerOffAfter;
             public float GripValue;
@@ -236,6 +240,8 @@ namespace ShipbreakerVR
                     // touch: a controller or runtime without it would show the finger off for good.
                     var has = Device.TryGetFeatureValue(TriggerTouch, out var onTrigger);
                     var touched = has && onTrigger;
+                    IndexTouchRaw = touched;
+                    if (touched && TriggerValue < TouchAtLeastPull) TouchAtLeastPull = TriggerValue;
                     // The sensor counts as soon as the controller has it, not only after its first touch (Raik's log,
                     // 2026-12-05: the left hand, its finger held off from the start, did not point until the trigger
                     // had been touched once). A sensor that is named but never tells of a touch shows itself when the
