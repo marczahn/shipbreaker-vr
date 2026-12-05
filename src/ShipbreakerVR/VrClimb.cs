@@ -1537,7 +1537,10 @@ namespace ShipbreakerVR
         // came to hold the swing was no longer asked about). So a swing is for a hold after a free flight: no hand on
         // anything for FreeFor seconds before, and it is decided when the hand first really holds (no longer gliding),
         // at SwingFrom m/s or more.
-        private const float SwingFrom = 1.2f;
+        // Raik's sixth test (2026-12-05): moving only up or down a little and taking an edge, it still swung him
+        // round too fast and too hard; the pull should set in at the end of what climbing reaches, "rather 3 m/s or a
+        // little over". So 3 m/s, for a hold as for a glide (GlideDrawn).
+        private const float SwingFrom = 3f;
         private const float BothHandsAgo = 0.3f;
         private const float FreeFor = 1.2f;
         private static bool swinging;
@@ -1556,6 +1559,8 @@ namespace ShipbreakerVR
         private static Vector3 holdSpin;
         private static Vector3 glideSpin;
         private static bool glideLogged;
+        // The glide on this hold began at SwingFrom or faster: only then does it draw the body.
+        private static bool glideDrawn;
         // Raik's third test (2026-12-05): gliding and taking hold, the body is swung round, bumps into the wall, and
         // by that knock the hand lets go. The hand that the body swings round keeps its hold while it swings and for
         // SwingGrace after, up to SwingTear times the usual way from the hold; and the wall ends the swing (the turn
@@ -1653,7 +1658,7 @@ namespace ShipbreakerVR
         {
             var scale = VrCamera.WorldScale;
             var gliding = LeftHand.GlideVelocity != Vector3.zero && RightHand.GlideVelocity != Vector3.zero;
-            if (gliding && freeFlight >= FreeFor)
+            if (gliding && freeFlight >= FreeFor && (bothGlided || (LeftHand.GlideVelocity + RightHand.GlideVelocity).magnitude * 0.5f >= SwingFrom * scale))
             {
                 bothGlided = true;
                 var holdL = Hold(LeftHand);
@@ -1717,6 +1722,7 @@ namespace ShipbreakerVR
                 swingDecided = false;
                 swinging = false;
                 glideSpin = Vector3.zero;
+                glideDrawn = false;
                 // Only out of a free flight, and not with the other hand just off a hold.
                 swingArmed = freeFlight >= FreeFor && Time.time - bothHeldAt >= BothHandsAgo;
             }
@@ -1726,7 +1732,8 @@ namespace ShipbreakerVR
                 // body is drawn on past the hand as hanging from a bar, the pull being the glove's braking along the
                 // way (a pendulum under it, with a loss, so it comes to rest stretched out ahead of the hand).
                 swingDecided = false;
-                if (swingArmed)
+                if (swingArmed && !glideDrawn && one.GlideVelocity.magnitude >= SwingFrom * scale) glideDrawn = true;
+                if (glideDrawn)
                 {
                     var drawn = one.GlideVelocity.normalized * ClimbContact.GloveBrake(VrSettings.GloveBrake.Value, 1, scale);
                     glideSpin += (ClimbSwing.Spin(arm, drawn, SwingLeastArm * scale) * GlideShare - glideSpin * GlideLoss) * dt;
@@ -2546,12 +2553,16 @@ namespace ShipbreakerVR
                     var collider = Found[i];
                     if (Own(collider) || VrLooseTools.Owns(collider)) continue;
                     var body = collider.attachedRigidbody;
-                    if (body == null || body.isKinematic) return true;
+                    // A ship's hull is a body that can move: what is too heavy to carry along counts as a wall too
+                    // (Raik, 2026-12-05: reaching for the wall near the hip or the shoulder, he got a tool instead).
+                    if (body == null || body.isKinematic || body.mass >= WallMass) return true;
                 }
                 return false;
             }
             return false;
         }
+
+        private const float WallMass = 100f;
 
         // The collider that controller's hand holds, or null.
         public static Collider HeldCollider(VrInput.Hand input)

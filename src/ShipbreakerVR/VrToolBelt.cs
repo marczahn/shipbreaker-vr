@@ -99,7 +99,9 @@ namespace ShipbreakerVR
             if (VrToolPlace.Handle(hand, zone)) zone = Zone.None;
             // Raik (2026-11-26): reaching towards the tools with a wall near, the wall comes first, so climbing along it
             // does not keep drawing a tool; to draw one, turn a little away from the wall.
-            else if (onBody && zone != Zone.None && zone != Zone.Scanner && zone != Zone.Flashlight && VrClimb.WallNear(hand))
+            // Since 2026-12-05 also at the shoulder (the scanner's place), and a ship's heavy hull counts as a wall
+            // (VrClimb.WallNear); only the flashlight's switch at the helmet stays as it is.
+            else if (onBody && zone != Zone.None && zone != Zone.Flashlight && VrClimb.WallNear(hand))
             {
                 if (wallLogs++ < 20 && hand.Grip.Pressed) Plugin.Log.LogInfo($"Tool belt: {hand.Name} hand at {zone}, but a wall is in reach: the wall comes first");
                 zone = Zone.None;
