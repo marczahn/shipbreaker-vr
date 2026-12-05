@@ -194,6 +194,9 @@ namespace ShipbreakerVR
             // How far the index finger is held out of the fist (Curl), and whether it is asked for.
             public float Point;
             public bool Pointing;
+            // How far the thumb is held up out of the fist (Curl, ThumbUp), and whether it is asked for.
+            public float ThumbOut;
+            public bool ThumbsUp;
             // The stiff index finger is on something now (Poke).
             public bool Poking;
             public float PointLogAt;
@@ -994,6 +997,15 @@ namespace ShipbreakerVR
                     + $"finger {(arm.Input.IndexOff ? "off the trigger" : arm.Input.IndexSensed ? "on the trigger" : "not sensed")}, flat {arm.Flat:0.0}{(flat ? " (on a surface)" : "")}, at a button {atButton}, out {arm.Point:0.0}");
             }
             arm.Point = Mathf.MoveTowards(arm.Point, arm.Pointing ? 1f : 0f, step);
+            // Thumbs up (Raik, 2026-12-06: "as with the index finger, only with the thumb: when it does not touch the
+            // controller, it is thumbs up"): the same free fist, the thumb off the buttons, the stick and the thumb
+            // rest by their touch sensors (VrInput.Hand.ThumbOff). Both at once is the index finger and the thumb out.
+            var up = arm.ThumbsUp;
+            arm.ThumbsUp = free && grip && squeeze > 0f && arm.Input.ThumbOff && VrSettings.HandGestures.Value;
+            if (arm.Driven && arm.ThumbsUp != up && thumbUpLogs++ < 100)
+                Plugin.Log.LogInfo($"Hands: {arm.Name} thumb {(arm.ThumbsUp ? "goes up" : "goes back onto the fist")}: hand {hand.State}, grip {arm.Input.GripValue:0.00} (closes {squeeze:0.00}), "
+                    + $"thumb {(arm.Input.ThumbOff ? "off the controller" : arm.Input.ThumbSensed ? "on the controller" : "not sensed")} (sensors {(arm.Input.ThumbTouchRaw ? "touch" : "none")}), at {Time.unscaledTime:0.0} s");
+            arm.ThumbOut = Mathf.MoveTowards(arm.ThumbOut, arm.ThumbsUp ? 1f : 0f, step);
             arm.Closed = Mathf.MoveTowards(arm.Closed, free ? squeeze : closing ? 1f : 0f, step);
             arm.Flat = Mathf.MoveTowards(arm.Flat, flat ? 1f : 0f, step);
             if (!flat)
@@ -1102,6 +1114,7 @@ namespace ShipbreakerVR
             // With the index finger held out the thumb lies on the middle finger instead.
             if (handle && arm.Point < 0.5f) ThumbOnIndex(arm, frame * Vector3.right * side, amount);
             else if (handle || arm.Fist) ThumbOnMiddle(arm, frame * Vector3.right * side, amount);
+            if (own && arm.ThumbOut > 0f) ThumbUp(arm, along, arm.ThumbOut * arm.Weight);
             // Closed only a little the fingers are still kept out of what they are in, as the loose hand's; closed
             // further, as the fist always was, they are not, and what held the hand back for them (FingerPush) goes
             // back to nothing instead of staying as it was.
@@ -1283,6 +1296,42 @@ namespace ShipbreakerVR
             if (little != null && (arm.Joints[0].position - little.position).sqrMagnitude > 1e-6f)
                 target += (arm.Joints[0].position - little.position).normalized * ThumbAbove * VrCamera.WorldScale;
             var turn = Quaternion.FromToRotation(tip - root.position, target - root.position);
+            root.rotation = Quaternion.Slerp(Quaternion.identity, turn, share) * root.rotation;
+            arm.Set[arm.Joints.Length] = root.localRotation;
+        }
+
+        // Thumbs up, by that share: the thumb's bones in one line, and the whole thumb turned at its base until it
+        // stands up off the fist, from the little finger's knuckle towards the index finger's and beyond, leaning back
+        // a little towards the wrist (ThumbUpBack) as a thumb held up does. On top of where Curl has laid the thumb
+        // this frame.
+        private const float ThumbUpBack = 0.2f;
+        private static int thumbUpLogs;
+
+        private static void ThumbUp(Arm arm, Vector3 along, float share)
+        {
+            var root = arm.Thumb[0];
+            var index = arm.Joints[0];
+            var little = arm.Joints.Length >= 12 ? arm.Joints[9] : null;
+            if (root == null || index == null || little == null || share <= 0f) return;
+            var above = index.position - little.position;
+            if (above.sqrMagnitude <= 1e-10f) return;
+            var up = (above.normalized - along.normalized * ThumbUpBack).normalized;
+            for (var i = 1; i < arm.Thumb.Length; i++)
+            {
+                var joint = arm.Thumb[i];
+                var before = arm.Thumb[i - 1];
+                if (joint == null || before == null) continue;
+                var next = i + 1 < arm.Thumb.Length && arm.Thumb[i + 1] != null ? arm.Thumb[i + 1] : joint.childCount > 0 ? joint.GetChild(0) : null;
+                if (next == null) continue;
+                var bone = next.position - joint.position;
+                var last = joint.position - before.position;
+                if (bone.sqrMagnitude <= 1e-12f || last.sqrMagnitude <= 1e-12f) continue;
+                joint.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(bone, last), share) * joint.rotation;
+                arm.Set[arm.Joints.Length + i] = joint.localRotation;
+            }
+            var end = Tip(arm.Thumb);
+            if (end == null || (end.position - root.position).sqrMagnitude <= 1e-12f) return;
+            var turn = Quaternion.FromToRotation(end.position - root.position, up);
             root.rotation = Quaternion.Slerp(Quaternion.identity, turn, share) * root.rotation;
             arm.Set[arm.Joints.Length] = root.localRotation;
         }

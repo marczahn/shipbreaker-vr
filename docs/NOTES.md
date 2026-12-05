@@ -2548,3 +2548,20 @@ way will do. Otherwise the hand's grip finds no tool and holds it by its housing
 did outside the grip's ball before; the belt's light buzz at the grip comes only when the tool can be taken. A grip
 pressed at a tool turned too far is logged ("Loose tools: ... turned N° from how that hand holds it"). Not yet seen
 in the headset.
+
+## Thumbs up (0.34.0)
+
+Raik, 2026-12-06: "as with the index finger, we now do the thumbs up as well. The function is the same, only with the
+thumb: when it does not touch the controller, it is thumbs up." And the hand gestures' switch goes under Physics,
+Experimental, beside body tracking.
+`VrInput.Hand.ThumbOff`: the touch sensors under the thumb (`primaryTouch`, `secondaryTouch`, `primary2DAxisTouch`, and
+`ThumbrestTouch` where there is one), as many as the controller has, tell of no touch for 0.8 s (as the index finger's),
+no button is pressed and the stick is not moved. Sensors that tell of nothing while a button is held for a second do
+not count, until they tell of a touch. The first time, the controller's touch usages are logged ("Input: the ...
+controller tells where the thumb is").
+`VrHands.Curl`: the same free fist as for pointing (`arm.ThumbsUp`, eased as `arm.ThumbOut`), and `ThumbUp` on top of
+where the fist's thumb lies: its bones in one line, the whole thumb turned at its base to stand up off the fist, from
+the little finger's knuckle towards the index finger's, leaning back a little. The thumb is not stiff as the index
+finger is. Each change is logged ("Hands: ... thumb goes up").
+Raik's right controller: its stick's sensor hangs (tells of a touch for good), so his right thumb never goes up; he
+tests with the left, the right hand runs the same code. Not yet seen in the headset.

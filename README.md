@@ -261,7 +261,7 @@ The ones you are most likely to need:
   looking up or down does not tip the turn.
 - **Head height** and **Head sideways:** move your view if you seem to sit too low or off to one side in the suit.
 - **Hand tilt:** tips the hands and tools forward or back against the controllers, if aiming feels bent.
-- **Hand gestures:** on, a free hand with the grip pressed and the index finger off the trigger points, the finger stiff; off, the fist stays a fist.
+- **Hand gestures** (Physics, *Experimental*): on, a free hand with the grip pressed points while the index finger is off the trigger, the finger stiff, and gives a thumbs up while the thumb is off the buttons and the stick; off, the fist stays a fist. Needs controllers that sense touch; tested only with the Quest 3's.
 - **Show helmet:** on, the helmet frame is around your view and follows your head; off, the view is clear.
 - **Helmet glass:** shows the glass in front of your face, with or without the helmet frame: a trace of dust, the sun's reflection, and cracks and holes when your suit is damaged.
 - **Glass dust and glare:** how strong the dust and the sun's reflection are (0 is off; cracks still show).

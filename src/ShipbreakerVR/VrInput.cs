@@ -22,6 +22,11 @@ namespace ShipbreakerVR
         // The trigger's touch sensor ('Oculus Touch Controller OpenXR' has it, also over Virtual Desktop; not every
         // controller or runtime does).
         public static readonly InputFeatureUsage<bool> TriggerTouch = new InputFeatureUsage<bool>("TriggerTouch");
+        // The thumb rest's touch sensor, where a controller and the plugin have it (the buttons' and the stick's are
+        // CommonUsages).
+        public static readonly InputFeatureUsage<bool> ThumbrestTouch = new InputFeatureUsage<bool>("ThumbrestTouch");
+        // A stick moved this far has a thumb on it, whatever its sensor tells.
+        private const float ThumbOnStick = 0.2f;
         // A trigger pulled this far has a finger on it, whatever its sensor tells; and a finger is off only after this
         // long without a touch, in seconds: the sensors flicker.
         private const float FingerOnTrigger = 0.05f;
@@ -81,6 +86,16 @@ namespace ShipbreakerVR
             public float TouchAtLeastPull = 1f;
             private float untouchedSince = -1f;
             public bool IndexOff => Valid && IndexSensed && Time.unscaledTime - indexTouchedAt > FingerOffAfter;
+            // The thumb is off the controller, as the index finger is off the trigger (VrHands: thumbs up; Raik,
+            // 2026-12-06): the touch sensors of the two buttons, the stick and the thumb rest, as many as the controller
+            // has, tell of no touch for FingerOffAfter, and no button is pressed nor the stick moved. Without any such
+            // sensor never; and sensors that tell of no touch while a button is held for a second do not count.
+            public bool ThumbSensed;
+            public bool ThumbTouchRaw;
+            private float thumbTouchedAt = -10f;
+            private float thumbUnsensedSince = -1f;
+            private bool thumbDead;
+            public bool ThumbOff => Valid && ThumbSensed && Time.unscaledTime - thumbTouchedAt > FingerOffAfter;
             public float GripValue;
             public Vector2 Stick;
             public Button Trigger;
@@ -234,6 +249,48 @@ namespace ShipbreakerVR
                 if (Device.isValid) Device.SendHapticImpulse(0, amplitude, seconds);
             }
 
+            // Where the thumb is, from the touch sensors under it (see ThumbOff). used: a button under it is pressed;
+            // moved: the stick is.
+            private void ReadThumb(bool used, bool moved)
+            {
+                var has = false;
+                var touched = false;
+                if (Device.TryGetFeatureValue(CommonUsages.primaryTouch, out var on)) { has = true; touched |= on; }
+                if (Device.TryGetFeatureValue(CommonUsages.secondaryTouch, out on)) { has = true; touched |= on; }
+                if (Device.TryGetFeatureValue(CommonUsages.primary2DAxisTouch, out on)) { has = true; touched |= on; }
+                if (Device.TryGetFeatureValue(ThumbrestTouch, out on)) { has = true; touched |= on; }
+                ThumbTouchRaw = touched;
+                if (touched)
+                {
+                    thumbUnsensedSince = -1f;
+                    if (thumbDead)
+                    {
+                        thumbDead = false;
+                        Plugin.Log?.LogInfo($"Input: the {Name} controller's thumb sensors tell of a touch after all, they count again");
+                    }
+                }
+                else if (has && used)
+                {
+                    if (thumbUnsensedSince < 0f) thumbUnsensedSince = Time.unscaledTime;
+                    else if (!thumbDead && Time.unscaledTime - thumbUnsensedSince > 1f)
+                    {
+                        thumbDead = true;
+                        ThumbSensed = false;
+                        Plugin.Log?.LogInfo($"Input: a button of the {Name} controller is held for a second without its sensors telling of a thumb: they do not count, no thumbs up with this hand until they do");
+                    }
+                }
+                else thumbUnsensedSince = -1f;
+                if (has && !ThumbSensed && !thumbDead)
+                {
+                    ThumbSensed = true;
+                    var names = new System.Collections.Generic.List<InputFeatureUsage>();
+                    Device.TryGetFeatureUsages(names);
+                    var touch = string.Join(", ", names.FindAll(each => each.name.IndexOf("Touch", System.StringComparison.OrdinalIgnoreCase) >= 0).ConvertAll(each => each.name));
+                    Plugin.Log?.LogInfo($"Input: the {Name} controller tells where the thumb is (its touch sensors: {touch})");
+                }
+                if (touched || used || moved) thumbTouchedAt = Time.unscaledTime;
+            }
+
             public void Read()
             {
                 Valid = VrXr.IsRunning && Get();
@@ -300,6 +357,7 @@ namespace ShipbreakerVR
                     Device.TryGetFeatureValue(CommonUsages.primaryButton, out primary);
                     Device.TryGetFeatureValue(CommonUsages.secondaryButton, out secondary);
                     Device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out stickClick);
+                    ReadThumb(primary || secondary || stickClick, Stick.magnitude > ThumbOnStick);
                 }
                 Trigger.Set(TriggerValue >= (Trigger.Down ? ReleaseAt : PressAt));
                 Grip.Set(GripValue >= (Grip.Down ? ReleaseAt : PressAt));
