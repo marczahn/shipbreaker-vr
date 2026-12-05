@@ -2321,7 +2321,9 @@ namespace ShipbreakerVR
                 // from the controller anew, not while the controller points into the surface.
                 // A light part carried along (VrClimb.HeldRigid, up to 10 kg) is one with the hand: it keeps the turn it took
                 // hold with on the part, and the part goes where the controller turns.
-                else if (flat && !VrClimb.HeldFree(arm.Input) && !VrClimb.HeldRigid(arm.Input))
+                // Nor with Hachimaki's trigger held (VrClimb.HeldFixed; Raik, 2026-12-05: "with the trigger the hands should
+                // no longer turn on the walls, that is really holding fast"): the hand keeps the turn it shows.
+                else if (flat && !VrClimb.HeldFree(arm.Input) && !VrClimb.HeldRigid(arm.Input) && !VrClimb.HeldFixed(arm.Input))
                 {
                     var rig = Rig();
                     var turned = rig * (RigLocal(frame) * Quaternion.Inverse(arm.GripController)) * Quaternion.Inverse(rig);

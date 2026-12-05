@@ -2627,6 +2627,16 @@ namespace ShipbreakerVR
             return false;
         }
 
+        // Hachimaki: that controller's hand on a fixed hold with its trigger held is fixed as it is; the hand shown
+        // does not turn on the wall then (VrHands.Grip), the body turns after it instead (Gagarin, BothTurn).
+        public static bool HeldFixed(VrInput.Hand input)
+        {
+            if (!IsGagarin || !input.Trigger.Down) return false;
+            foreach (var hand in Hands)
+                if (hand.Input == input && hand.Holding) return !hand.Movable && !hand.Firm && !hand.Follower && !hand.Free && hand.Anchor != null;
+            return false;
+        }
+
         public static bool HeldFree(VrInput.Hand input)
         {
             foreach (var hand in Hands)

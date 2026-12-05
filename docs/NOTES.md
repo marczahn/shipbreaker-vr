@@ -2409,3 +2409,4 @@ Raik's fourth test of Hachimaki (2026-12-05), four things:
   only about the line through the hands).
 - With both hands on the wall and no motion, the twisting and swivelling may come without a trigger again; only the
   tipping at the wrists needs one.
+Raik's fifth test of Hachimaki (2026-12-05): works rather well by now; one thing left: with the trigger held the hands should no longer turn on the walls, "that is really holding fast". The hand shown turned with its controller as ever (`VrHands.Grip`, flat on a surface) while the body turned after it. Now it keeps the turn it shows while `VrClimb.HeldFixed` (Hachimaki, a fixed hold, the hand's trigger held); let go of the trigger, it turns with the controller again.
