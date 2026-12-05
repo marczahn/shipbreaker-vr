@@ -983,7 +983,7 @@ namespace ShipbreakerVR
             // What is in reach decides as the grip is pressed, as ever: there the hand takes hold and is not free. The
             // fist once made, the finger may come to a wall or a button (Poke).
             var pointed = arm.Pointing;
-            arm.Pointing = free && grip && squeeze > 0f && arm.Input.IndexOff;
+            arm.Pointing = free && grip && squeeze > 0f && arm.Input.IndexOff && VrSettings.HandGestures.Value;
             // What decided it, each time it changes and once a second while the grip is held on nothing without it
             // (Raik, 2026-12-05: in the game it "somehow does not work really well").
             if (arm.Driven && grip && (arm.Pointing != pointed || (!arm.Pointing && !tool && Time.unscaledTime >= arm.PointLogAt)) && pointLogs < 200)

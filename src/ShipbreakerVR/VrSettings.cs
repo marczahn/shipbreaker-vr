@@ -81,6 +81,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> NewCutter;
         public static ConfigEntry<bool> TwoTools;
         public static ConfigEntry<bool> Climbing;
+        public static ConfigEntry<bool> HandGestures;
         public static ConfigEntry<bool> ShoulderStow;
         public static ConfigEntry<bool> UprightBody;
         public static ConfigEntry<bool> Stabilized;
@@ -199,6 +200,9 @@ namespace ShipbreakerVR
                 ("Two of cutter, grapple and demo charges can be held at once, one in each hand: while one hand holds one of them, draw another with the other hand. Each hand's trigger and buttons work its own tool. The scanner hides the other hand's tool while it is out; keep that hand's grip and the tool comes back after the scan.",
                     "Zwei von Cutter, Greifhaken und Sprengladungen lassen sich gleichzeitig halten, je eins pro Hand: Während eine Hand eins davon hält, zieht die andere Hand ein weiteres. Trigger und Tasten jeder Hand bedienen ihr eigenes Werkzeug. Der Scanner blendet das Werkzeug der anderen Hand aus; hältst du dort den Grip, kommt es nach dem Scan zurück."),
                 "Needs ZielenMitHand.");
+            HandGestures = Bind("Steuerung", "Handgesten", true,
+                ("Hand gestures. On: with a free hand, the grip pressed and the index finger held off the trigger for a moment, the hand points: a fist with the index finger held out, stiff, to push a button or to push yourself gently off a wall. Needs a controller whose trigger senses touch. Off: the fist stays a fist.",
+                    "Handgesten. An: Mit freier Hand, gedrückter Grifftaste und einen Moment vom Trigger abgehobenem Zeigefinger zeigt die Hand: eine Faust mit ausgestrecktem, starrem Zeigefinger, zum Knopfdrücken oder um dich sanft von einer Wand wegzuschieben. Braucht einen Controller, dessen Trigger Berührung erkennt. Aus: Die Faust bleibt eine Faust."));
             Climbing = Bind("Steuerung", "Festhalten", true,
                 ("Grip with a hand that holds no tool, close to a surface, holds on there; moving the hand pulls you along it, hand over hand with both. A light part comes to the hand instead, the station and fixed hulls stay put. Letting go keeps your speed, so you can push off. While the left hand holds on, flying rests. At a control (airlock console, switch) the grip holds on too; A or X works it.",
                     "Grip mit einer Hand ohne Werkzeug, nah an einer Oberfläche, hält dich dort fest; bewegst du die Hand, ziehst du dich daran entlang, mit beiden Händen Hand über Hand. Ein leichtes Teil kommt stattdessen zur Hand, Station und feste Rümpfe bleiben, wo sie sind. Loslassen behält deinen Schwung, so kannst du dich abstoßen. Solange die linke Hand festhält, ruht das Fliegen. An einem Bedienelement (Schleusenkonsole, Schalter) hält der Grip dich ebenfalls fest; bedient wird es mit A oder X."),
