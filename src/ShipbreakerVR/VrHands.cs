@@ -990,7 +990,7 @@ namespace ShipbreakerVR
             {
                 pointLogs++;
                 arm.PointLogAt = Time.unscaledTime + 1f;
-                Plugin.Log.LogInfo($"Hands: {arm.Name} index finger {(arm.Pointing ? "points" : "does not point")}: hand {hand.State}{(tool ? " with a tool" : "")}{(support ? ", supporting" : "")}, grip {arm.Input.GripValue:0.00} (closes {squeeze:0.00}), trigger {arm.Input.TriggerValue:0.000} (sensor {(arm.Input.IndexTouchRaw ? "touch" : "none")}, touch told from a pull of {arm.Input.TouchAtLeastPull:0.000} on), "
+                Plugin.Log.LogInfo($"Hands: {arm.Name} index finger {(arm.Pointing ? "points" : "does not point")}: hand {hand.State}{(tool ? " with a tool" : "")}{(support ? ", supporting" : "")}, grip {arm.Input.GripValue:0.00} (closes {squeeze:0.00}), trigger {arm.Input.TriggerValue:0.000} (sensor {(arm.Input.IndexTouchRaw ? "touch" : "none")}, touch told from a pull of {arm.Input.TouchAtLeastPull:0.000} on, changed {arm.Input.TouchChanges} times, gaps {arm.Input.ShortestGap:0.00} to {arm.Input.LongestGap:0.00} s), at {Time.unscaledTime:0.0} s, "
                     + $"finger {(arm.Input.IndexOff ? "off the trigger" : arm.Input.IndexSensed ? "on the trigger" : "not sensed")}, flat {arm.Flat:0.0}{(flat ? " (on a surface)" : "")}, at a button {atButton}, out {arm.Point:0.0}");
             }
             arm.Point = Mathf.MoveTowards(arm.Point, arm.Pointing ? 1f : 0f, step);
