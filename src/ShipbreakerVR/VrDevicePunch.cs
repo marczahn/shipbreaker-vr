@@ -151,6 +151,13 @@ namespace ShipbreakerVR
             arm.BuzzUntil = Time.time + Mathf.Lerp(BuzzFirst, BuzzLast, share);
             input.Buzz(arm.BuzzStrength, 0.05f);
             VrPullOff.Blow(device, ship, hit.point, hit.normal);
+            // The blow's own sound (Raik, 2026-11-22: he felt and heard nothing; kept for this release, 2026-12-05): the
+            // part's sound above is out at the device, in a vacuum not heard. The fist is the suit's: the game's sound of
+            // that hand taking hold, played at the head as what comes through the suit (as putting a thing in the
+            // backpack does, VrShoulderStow). A first try; Raik and Marc may choose another.
+            var head = VrCamera.Instance != null ? VrCamera.Instance.transform : null;
+            if (head != null)
+                BBI.Unity.Game.AudioViewSystem.RequestOneShotSFX(new Carbon.Audio.WwiseShortID(input.IsLeft ? VrShoulderStow.GrabSoundLeft : VrShoulderStow.GrabSoundRight), head);
             if (logs++ < 60)
                 Plugin.Log.LogInfo($"Device punch: {input.Name} fist strikes '{name}' at {fastest:0.0} m/s, blow {blows} of {Blows}, {Punch.Left(blows, Blows) * 100f:0} % of it left");
             if (blows < Blows)
