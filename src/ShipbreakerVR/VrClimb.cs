@@ -1348,7 +1348,10 @@ namespace ShipbreakerVR
                     // over PullBack, not at once.
                     var over = hand.Movable ? Mathf.Max(dt, PartPullTime) : Time.time < hand.SoftUntil ? Mathf.Max(dt, PullBack) : dt;
                     var wanted = Vector3.ClampMagnitude(error / over, MaxPull * VrCamera.WorldScale);
-                    var inert = realistic && !hand.Movable;
+                    // Not while the body swings round this hand (Hachimaki, SwingHolds): there it keeps to the hold at
+                    // once, whatever force that takes, so neither the hand leaves the hold nor the arm gets longer; all
+                    // of the body's way goes into the turn (Raik, 2026-12-05: "the body is not deformed").
+                    var inert = realistic && !hand.Movable && !SwingHolds(hand);
                     if (inert) wanted = ClimbContact.KeepToHold(error, hand.Motion, over, armAccel * pulling, MaxPull * VrCamera.WorldScale);
                     var needed = wanted - (velocity - holdVelocityHere);
                     if (needed.sqrMagnitude < 1e-10f) continue;
@@ -1596,27 +1599,38 @@ namespace ShipbreakerVR
         // (FaceHold).
         private const float BesideNear = 0.3f;
         private const float TiltShare = 0.3f;
-        private const float ArmLong = 0.8f;
+        // From the head to a hand at the end of the arm, in meters; and the most the arm brakes the body with to stop
+        // it within that, in m/s² (2.5 g on 100 kg: more than an arm can, "not perfectly real, but more pleasant").
+        private const float ArmReach = 0.75f;
+        private const float ArmBrakeMost = 25f;
         private const float FaceTime = 0.4f;
         private const float FaceMost = 3f;
         private const float FaceWithin = 12f;
         private const float FaceFor = 2.5f;
         private static Hand faceHand;
         private static float faceUntil;
-        private static Vector3 pastFrom;
 
         private static void StartPast(Hand hand, Vector3 way, float beside)
         {
             var scale = VrCamera.WorldScale;
             hand.Stretch = true;
             hand.StretchWay = way.normalized;
-            hand.StretchBrake = ClimbContact.HandleForce / ClimbContact.BrakeMass * scale;
+            // Braked so the body stops where the arm is at its end, not before and, if the arm can, not after: how
+            // far that is along the way from here, and what it takes. More than ArmBrakeMost it does not get, and the
+            // hand is lost where the arm ends (FaceHold).
+            var head = VrCamera.Instance != null ? VrCamera.Instance.transform.position : player.position;
+            var toHold = Hold(hand) - head;
+            var along = Vector3.Dot(toHold, hand.StretchWay);
+            var across = (toHold - hand.StretchWay * along).magnitude;
+            var reach = ArmReach * scale;
+            var room = Mathf.Max(0.1f * scale, along + Mathf.Sqrt(Mathf.Max(reach * reach - across * across, 0f)));
+            var least = ClimbContact.HandleForce / ClimbContact.BrakeMass * scale;
+            hand.StretchBrake = Mathf.Clamp(way.sqrMagnitude / (2f * room), least, ArmBrakeMost * scale);
             // As a swing on a surface: not let go for passing the head, the arm's length decides here.
             hand.StretchSwing = true;
             hand.Input.Buzz(0.8f, 0.08f);
             faceHand = hand;
             faceUntil = Time.time + FaceFor;
-            pastFrom = player.position;
             if (gagarinLogs++ < 60)
                 Plugin.Log.LogInfo($"Climbing: the {hand.Name} hand's hold lies {beside:0.00} m beside the body's way at {way.magnitude / scale:0.0} m/s: the body goes on past it on the long arm and is turned to face it");
         }
@@ -1633,19 +1647,21 @@ namespace ShipbreakerVR
                 return;
             }
             var scale = VrCamera.WorldScale;
-            if (hand.Stretch && (player.position - pastFrom).magnitude > ArmLong * scale)
+            var hold = Hold(hand);
+            var going = player.velocity - (hand.Body != null ? hand.Body.GetPointVelocity(hold) : Vector3.zero);
+            // The arm is at its end and the body still goes on away from the hold.
+            if (hand.Stretch && (hold - head.position).magnitude > ArmReach * scale && Vector3.Dot(going, hold - head.position) < 0f)
             {
-                var hold = Hold(hand);
-                var speed = (player.velocity - (hand.Body != null ? hand.Body.GetPointVelocity(hold) : Vector3.zero)).magnitude;
+                var speed = going.magnitude;
                 hand.Stretch = false;
                 hand.StretchSwing = false;
                 hand.PressedAt = -1f;
                 hand.Input.Buzz(1f, 0.12f);
                 faceHand = null;
-                LetGo(hand, false, $"too fast for the arm, {ArmLong:0.0} m past the hold, flies on at {speed / scale:0.0} m/s looking back at it");
+                LetGo(hand, false, $"too fast for the arm, at its end {ArmReach:0.00} m from the head, flies on at {speed / scale:0.0} m/s looking back at it");
                 return;
             }
-            var to = Hold(hand) - head.position;
+            var to = hold - head.position;
             if (to.sqrMagnitude < 1e-4f) return;
             var turn = ClimbSwing.Facing(head.forward, to, head.up);
             var angle = turn.magnitude * Mathf.Rad2Deg;
@@ -1664,7 +1680,7 @@ namespace ShipbreakerVR
         {
             if (!IsGagarin) return false;
             foreach (var hand in Hands)
-                if (hand.Input == input && hand.Holding) return hand.Stretch || hand == faceHand || SwingHolds(hand);
+                if (hand.Input == input && hand.Holding) return hand.Stretch || hand == faceHand;
             return false;
         }
 

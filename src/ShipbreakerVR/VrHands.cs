@@ -3479,8 +3479,11 @@ namespace ShipbreakerVR
         }
 
         private static bool shortened;
-        // How much longer an arm may get to keep its hand on a hold the body swings round: up to three times its length.
-        private const float HoldStretch = 2f;
+        // How much longer an arm may get to keep its hand on a hold the body is drawn past on the long arm (VrClimb.
+        // StaysOnHold): a little more than ever, the body's way ends where the arm does (VrClimb.ArmReach). At first up
+        // to three times its length, also while swinging: "the arm is stretched by that; the body is not deformed"
+        // (Raik, 2026-12-05). Swinging, the body now keeps to the hand at once instead.
+        private const float HoldStretch = 0.4f;
         private static float flatGrabUntil = -1f;
         private const float FlatGrabTime = 0.45f;
 
