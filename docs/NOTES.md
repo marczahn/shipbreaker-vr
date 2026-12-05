@@ -2488,3 +2488,4 @@ Raik, 2026-12-05, on extended body physics:
 Not yet seen in the headset. To watch: a blow of the head or the chest counts for the game as any collision of the
 body does (its damage from impacts), and a part held in a hand is kept from colliding with the body's shapes as
 with its sphere (`VrClimb.Collide` takes all of the player's colliders).
+Raik's first test of the body's shape (2026-12-05): the chest and the head "look good for now"; the tools on the body showed no movement at all, they clipped into the wall as ever. The log had them giving way by 0 to 4 cm: the one ray through where a tool hangs saw the wall only when it was nearly at the body, while the tool's ends were long in it. `VrBeltGrapple.Give` now asks the tool's own box as drawn, its middle and eight corners, and gives way by the deepest of them, up to 15 cm.
