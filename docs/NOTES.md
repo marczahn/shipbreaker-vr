@@ -2428,3 +2428,4 @@ taking it:
   that is 0.5 m of way, from about 3.8 m/s the arm is too short.
 Not yet seen in the headset. The log says "... lies N m beside the body's way ...: the body goes on past it" and
 "too fast for the arm".
+Raik's eighth test of Hachimaki (2026-12-05): works well by now; but coming at an antenna faster and letting it sling him, the hand came off the antenna to the eye and snapped back, though the hold held: "the connection to the eye has to come first, without this spring travel". The hold did hold (`SwingHolds`), but the arm drawn is at most 15 % longer than the model's (`VrToolModels.Reach`, `MostStretch`), so with the body lagging the wrist stayed short of the hold. Now, while the body swings round a hold or is drawn past it (`VrClimb.StaysOnHold`), the arm may get up to three times as long (`HoldStretch`), so the hand stays on the hold.

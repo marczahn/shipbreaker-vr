@@ -2268,7 +2268,11 @@ namespace ShipbreakerVR
             var animated = arm.Wrist.rotation;
             var target = Vector3.Lerp(arm.Wrist.position, wrist, weight);
             if (!arm.Measured) Measure(arm, wrist);
-            var shortBy = VrToolModels.Reach(arm.Upper.parent, arm.Upper, arm.Lower, arm.Wrist, target, Elbow(arm, frame, target));
+            // Swung round a hold or drawn past it (Hachimaki) the body lags behind the hand's hold for a moment: the arm
+            // gets as long as it takes, so the hand stays on the hold to the eye as well (Raik, 2026-12-05: the hand
+            // came off the antenna to the eye and snapped back, though it held all along).
+            var most = held && arm.Gripping && VrClimb.StaysOnHold(arm.Input) ? HoldStretch : VrToolModels.MostStretch;
+            var shortBy = VrToolModels.Reach(arm.Upper.parent, arm.Upper, arm.Lower, arm.Wrist, target, Elbow(arm, frame, target), most);
             Count(arm, weight >= 1f ? shortBy : 0f);
             arm.Wrist.rotation = Quaternion.Slerp(animated, HandRotation(arm, frame, aimed, animated), weight);
             Twist(arm, weight);
@@ -3475,6 +3479,8 @@ namespace ShipbreakerVR
         }
 
         private static bool shortened;
+        // How much longer an arm may get to keep its hand on a hold the body swings round: up to three times its length.
+        private const float HoldStretch = 2f;
         private static float flatGrabUntil = -1f;
         private const float FlatGrabTime = 0.45f;
 

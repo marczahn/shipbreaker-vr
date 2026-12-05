@@ -469,7 +469,8 @@ namespace ShipbreakerVR
         // Bend, with the collarbone (the shoulder's parent) first turning the shoulder towards a target the arm cannot
         // reach, as one pushes the shoulder forward reaching for something, then the arm getting up to MostStretch
         // longer. Returns how far the wrist still stays short of the target, in meters (0 when it gets there).
-        public static float Reach(Transform collar, Transform root, Transform mid, Transform tip, Vector3 target, Vector3? pole = null)
+        // most: how much longer it may get, MostStretch unless the hand has to stay on its hold (VrHands, Hachimaki).
+        public static float Reach(Transform collar, Transform root, Transform mid, Transform tip, Vector3 target, Vector3? pole = null, float most = MostStretch)
         {
             var length = Vector3.Distance(root.position, mid.position) + Vector3.Distance(mid.position, tip.position);
             var over = Vector3.Distance(root.position, target) - length;
@@ -488,7 +489,7 @@ namespace ShipbreakerVR
             if (distance > length && length > 0.001f)
             {
                 // Both bones get longer by the same share, along their own axes, so the elbow keeps its place on the arm.
-                var factor = Mathf.Min(distance / length, 1f + MostStretch);
+                var factor = Mathf.Min(distance / length, 1f + most);
                 Stretch(mid, factor);
                 Stretch(tip, factor);
                 length *= factor;

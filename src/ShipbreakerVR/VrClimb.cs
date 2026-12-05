@@ -1658,6 +1658,16 @@ namespace ShipbreakerVR
             spinAt = Time.time;
         }
 
+        // For VrHands: that controller's hand is on a hold the body swings round or is drawn past (Hachimaki), where it
+        // keeps its hold through the body's lag: the hand shown stays on the hold as well, the arm as long as it takes.
+        public static bool StaysOnHold(VrInput.Hand input)
+        {
+            if (!IsGagarin) return false;
+            foreach (var hand in Hands)
+                if (hand.Input == input && hand.Holding) return hand.Stretch || hand == faceHand || SwingHolds(hand);
+            return false;
+        }
+
         private static bool SwingHolds(Hand hand) => hand == swingHand && Time.time < swingHeldUntil && IsGagarin;
         private static Hand swingHand;
         private static float bothHeldAt = -10f;
