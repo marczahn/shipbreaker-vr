@@ -87,8 +87,6 @@ namespace ShipbreakerVR
                 var toward = byHands ? hands : head;
                 heading = headingKnown ? Follow(heading, head, toward, Time.unscaledDeltaTime) : head;
                 if (!byHands) heading = SettleOnto(heading, head, Time.unscaledDeltaTime);
-                // Experiment: where the real chest points, by the headset's body tracking, instead of the guess.
-                if (VrBodyTracking.TryHeading(head, out var real)) heading = real;
                 headingKnown = true;
             }
             if (weight <= 0f || !found || hips == null || neck == null)
