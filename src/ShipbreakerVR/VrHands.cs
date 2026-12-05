@@ -196,6 +196,7 @@ namespace ShipbreakerVR
             public bool Pointing;
             // The stiff index finger is on something now (Poke).
             public bool Poking;
+            public float PointLogAt;
             public bool Fist;
             // How far the open hand's fingers are straight at a button (VrButtons.AtButton).
             public float Straight;
@@ -981,7 +982,17 @@ namespace ShipbreakerVR
             // it is not held out (Raik, the same evening: by the trigger's pull alone the finger was "always out").
             // What is in reach decides as the grip is pressed, as ever: there the hand takes hold and is not free. The
             // fist once made, the finger may come to a wall or a button (Poke).
+            var pointed = arm.Pointing;
             arm.Pointing = free && grip && squeeze > 0f && arm.Input.IndexOff;
+            // What decided it, each time it changes and once a second while the grip is held on nothing without it
+            // (Raik, 2026-12-05: in the game it "somehow does not work really well").
+            if (arm.Driven && grip && (arm.Pointing != pointed || (!arm.Pointing && !tool && Time.unscaledTime >= arm.PointLogAt)) && pointLogs < 200)
+            {
+                pointLogs++;
+                arm.PointLogAt = Time.unscaledTime + 1f;
+                Plugin.Log.LogInfo($"Hands: {arm.Name} index finger {(arm.Pointing ? "points" : "does not point")}: hand {hand.State}{(tool ? " with a tool" : "")}{(support ? ", supporting" : "")}, grip {arm.Input.GripValue:0.00} (closes {squeeze:0.00}), trigger {arm.Input.TriggerValue:0.00}, "
+                    + $"finger {(arm.Input.IndexOff ? "off the trigger" : arm.Input.IndexSensed ? "on the trigger" : "not sensed")}, flat {arm.Flat:0.0}{(flat ? " (on a surface)" : "")}, at a button {atButton}, out {arm.Point:0.0}");
+            }
             arm.Point = Mathf.MoveTowards(arm.Point, arm.Pointing ? 1f : 0f, step);
             arm.Closed = Mathf.MoveTowards(arm.Closed, free ? squeeze : closing ? 1f : 0f, step);
             arm.Flat = Mathf.MoveTowards(arm.Flat, flat ? 1f : 0f, step);
@@ -2305,6 +2316,7 @@ namespace ShipbreakerVR
         private const float PokeMost = 40f;
         private static readonly RaycastHit[] PokeHits = new RaycastHit[8];
         private static int pokeLogs;
+        private static int pointLogs;
 
         private static void Poke(Arm arm, ref Vector3 wrist)
         {

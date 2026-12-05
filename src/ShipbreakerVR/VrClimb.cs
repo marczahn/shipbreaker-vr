@@ -2686,6 +2686,9 @@ namespace ShipbreakerVR
         // body (VrToolBelt).
         public static bool WallNear(VrInput.Hand input)
         {
+            // Before the rig and the player are there (asked for the shoulder's zone too since 2026-12-05, which is
+            // looked at earlier): nothing is near.
+            if (player == null || VrCamera.Instance == null || VrCamera.Instance.transform.parent == null) return false;
             foreach (var hand in Hands)
             {
                 if (hand.Input != input) continue;
