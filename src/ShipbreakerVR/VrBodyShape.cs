@@ -59,7 +59,8 @@ namespace ShipbreakerVR
                 if (logs++ < 20) Plugin.Log.LogInfo($"Body shape: the chest's shape is {(chest ? "on (extended body physics)" : "off")}");
             }
             if (!chest) return;
-            torso.transform.SetPositionAndRotation(eyes - rig.up * ((TorsoTop + TorsoBottom) * 0.5f * scale), rig.rotation);
+            // With body tracking (VrBodyTracking): along the spine as it is bent.
+            torso.transform.SetPositionAndRotation(eyes - VrTorso.LeanWorld * rig.up * ((TorsoTop + TorsoBottom) * 0.5f * scale), VrTorso.LeanWorld * rig.rotation);
             torsoShape.radius = TorsoRadius * scale;
             torsoShape.height = (TorsoBottom - TorsoTop) * scale;
         }

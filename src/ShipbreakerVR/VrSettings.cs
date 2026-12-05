@@ -43,6 +43,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> BracedPush;
         public static ConfigEntry<bool> ToolPhysics;
         public static ConfigEntry<bool> BodyPhysics;
+        public static ConfigEntry<bool> BodyTracking;
         public static ConfigEntry<bool> ShaftPull;
         public static ConfigEntry<bool> ShaftPullTools;
         public static ConfigEntry<VrGrappleSwing.Mode> GrappleMode;
@@ -329,6 +330,10 @@ namespace ShipbreakerVR
                 ("What the grapple's beam does on things too heavy to pull in. Normal: as in the game. Extended: the beam is a spring. It keeps the length it had when it took hold or when you let go of the reel; fly away from where it holds and it brakes you, stops you and snaps you back, let go at the turning point and you stand still, fly past and you swing around it.",
                     "Was der Strahl des Grapplers an Dingen tut, die zu schwer zum Heranziehen sind. Normal: wie im Spiel. Erweitert: Der Strahl ist eine Feder. Er behält die Länge, die er beim Festmachen oder beim Loslassen der Rolle hatte; fliegst du von seinem Haltepunkt weg, bremst er dich, hält dich an und schnellt dich zurück, lässt du am Umkehrpunkt los, stehst du still, fliegst du vorbei, schwingst du darum herum."),
                 (new[] { "Normal", "Extended" }, new[] { "Normal", "Erweitert" }));
+            // Experimental (VrBodyTracking). Asked of the runtime only when on at the game's start.
+            BodyTracking = Bind("Experimente", "Koerpertracking", false,
+                ("Experimental. The suit's body stands as your real body does: it faces where your chest faces while your head turns freely, and it bends forward with you, the hips staying back. Needs the headset's body tracking, handed on to the PC (OpenXR XR_FB_body_tracking). Tested only with a Quest 3 over Virtual Desktop: allow body tracking on the headset and switch on the forwarding of tracking data to the PC in Virtual Desktop's streaming settings. Restart the game after switching this on. Without the data nothing changes.",
+                    "Experimentell. Der Körper im Anzug steht wie dein echter Körper: Er zeigt dorthin, wohin deine Brust zeigt, während sich der Kopf frei dreht, und beugt sich mit dir nach vorn, die Hüfte bleibt hinten. Braucht das Körper-Tracking des Headsets, an den PC weitergegeben (OpenXR XR_FB_body_tracking). Nur mit Quest 3 über Virtual Desktop getestet: Körper-Tracking am Headset erlauben und in den Streaming-Einstellungen von Virtual Desktop die Weitergabe der Tracking-Daten an den PC einschalten. Nach dem Einschalten das Spiel neu starten. Ohne die Daten ändert sich nichts."));
             ToolPhysics = Bind("Steuerung", "ErweiterteWerkzeugphysik", false,
                 ("Extended tool physics. On: the cutter and the grapple bump into things instead of going through them and have weight (Tool weight); let go away from their place on the body they float on a line to the hip, and a demo charge let go floats where it is, until you put them back by hand. Off: as in the game, and a tool or a demo charge let go is back at its place on the body.",
                     "Erweiterte Werkzeugphysik. An: Cutter und Grappler stoßen an, statt durch Dinge hindurchzugehen, und haben Gewicht (Werkzeuggewicht); abseits ihres Platzes am Körper losgelassen schweben sie an einer Leine zur Hüfte, und ein losgelassener Sprengsatz schwebt, wo er ist, bis du sie von Hand zurücksteckst. Aus: wie im Spiel, und ein losgelassenes Werkzeug oder ein losgelassener Sprengsatz ist wieder an seinem Platz am Körper."));

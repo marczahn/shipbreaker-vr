@@ -2493,3 +2493,57 @@ Raik's first test of the body's shape (2026-12-05): the chest and the head "look
 The tools on the body giving way to a wall is out again (Raik, 2026-12-05, after the second try with the tool's whole box: "still a little janky"; the effect is small and gives the game too little; an idea for later). `VrBeltGrapple.Give` is removed; the two tries are in the history (f3ea37a, 40ab5a0).
 
 The options' hints (Raik, 2026-12-05): for a list setting (thrust complexity, thrust control, climbing, grapple function ...) the strip below the list no longer tells of every choice at once, only of the one that is set, in a somewhat larger type. `OptionHint.Active` cuts that part out of the one hint text (from the choice's name and a colon to the next choice's; a name with brackets by its first part), `VrSettings.Hint` keeps it per value; a hint without such parts stays whole. The strip's text is as large as fits (0.6 to 0.95 of the rows' size, before a fixed 0.75).
+
+## Experiment: the body's heading from the headset's body tracking (0.34.0)
+
+Raik, 2026-12-05, the last thing for this release: in his Titanfall 2 setup the headset's body tracking was tried to
+turn the in-game body as the real one stands; whether that can be done here and tried. There it needed an OpenXR
+layer of its own beside a closed DLL. Here the mod is inside Unity's OpenXR plugin already (its own features hook
+xrGetInstanceProcAddr and xrEndFrame), so it asks itself: `VrBodyTrackingFeature` requests XR_FB_body_tracking
+(`openxrExtensionStrings`, set before the loader starts), makes a body tracker for the session and reads the joints
+once a frame, at the display time of the frame last handed in (`VrXr.FrameTime`, from the xrEndFrame hook), in the
+app's space. `VrBodyTracking` takes only how far the chest is turned against the head joint and adds that to the
+headset's own heading; `VrTorso` uses it as the body's heading in place of its guess from head and hands, and with
+it everything that hangs on the body's frame (the model, the tools' places). Behind `Experimente/Koerpertracking`,
+off by default, needs a restart; without the extension or the data nothing changes. From the Titanfall measurement:
+a joint's +Y is its forward, the chest's turn jitters by half a degree, head against chest goes to 50 degrees
+either way. Not yet run at all: whether the plugin (1.2.8) passes the extension on and the runtime gives a tracker
+is what the first start's log says ("Body tracking: ...").
+
+Since then (2026-12-05, all tried by Raik in the headset, Quest 3 over Virtual Desktop, runtime VirtualDesktopXR,
+confidence 1.00):
+- First it was kept local and always asked for. The chest's heading as the headset's heading plus a smoothed turn of
+  chest against head made the body come along with the head for a moment and go back ("the only thing that really
+  bothers me"). Now the heading is the line through the two shoulders (the upper arms' joints), taken as it is in the
+  joints' space; only how that space lies against the headset's (head joint against headset) is added, followed
+  slowly. The chest joint's own forward stood 25 to 30 degrees beside the head's with him standing straight.
+- Bending forward ("that I bend forward to look down, and the standing point stays at the feet"): the line from the
+  hips to the neck, less 8 degrees that count as standing straight, at most 75. `VrTorso.Lean` turns the model about
+  its neck, the legs keep their direction, the tools on the body go with it (`VrToolBelt.BodyFrame`) and the chest's
+  shape lies along the bent spine (`VrBodyShape`).
+- "It works so well. Take it into the mod": VR options, Physics, its own heading *Experimental*, the row *Body
+  tracking* (`VrSettings.BodyTracking`, still `Experimente/Koerpertracking`, off by default). The hint names what it
+  needs: tested only with a Quest 3 over Virtual Desktop, body tracking allowed on the headset and the forwarding of
+  tracking data switched on in Virtual Desktop; the same in the release notes and the README. The exact name of that
+  switch in Virtual Desktop is not checked, the texts keep it general.
+- The extension is asked for only with the option on at the game's start (`VrXr.LoadSettings`), so nobody else's
+  runtime is asked for anything new; switching it on needs a restart, off works at once.
+- Steam Link (looked up, 2026-12-05): it hands on hand tracking to OpenXR and SteamVR; nothing found that it hands on
+  the Quest's body tracking, a user request for it from January 2024 is unanswered. Virtual Desktop also offers the
+  body as emulated Vive trackers for SteamVR, which this does not use. Not tested: Quest Link (Meta's own runtime may
+  offer the extension), anything else.
+
+## Tools afloat are taken as they lie (0.34.0)
+
+Raik, 2026-12-05, the last idea for this release: "when I take hold of tools afloat and reach into the grip, however
+they are turned to me, they always fly into the hand. Make it so that, when they stand 90 degrees or more across the
+hand, in any direction, one takes them as an object only and has to change one's hold, so that one has to reach for
+the grip within a certain cone for it to glide into the hand at all."
+While a tool is held, `VrLooseTools.Fit` measures how its model is turned against the controller of that hand
+(`Tool.TurnIn`, smoothed as the hand's place on the model is). `VrLooseTools.Zone` gives a tool afloat as a grip to
+take only while it is turned less than `ToolGripFit.Cone` (90 degrees, the whole turn between the two, so rolled over
+counts as well) from that; for a hand that has not held it, the other hand's hold mirrored; not measured at all, any
+way will do. Otherwise the hand's grip finds no tool and holds it by its housing as any loose part (`VrClimb`), as it
+did outside the grip's ball before; the belt's light buzz at the grip comes only when the tool can be taken. A grip
+pressed at a tool turned too far is logged ("Loose tools: ... turned N° from how that hand holds it"). Not yet seen
+in the headset.

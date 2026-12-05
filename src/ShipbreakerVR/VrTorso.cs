@@ -87,11 +87,15 @@ namespace ShipbreakerVR
                 var toward = byHands ? hands : head;
                 heading = headingKnown ? Follow(heading, head, toward, Time.unscaledDeltaTime) : head;
                 if (!byHands) heading = SettleOnto(heading, head, Time.unscaledDeltaTime);
+                // Experiment: where the real chest points, by the headset's body tracking, instead of the guess.
+                if (VrBodyTracking.TryHeading(out var real)) heading = real;
                 headingKnown = true;
             }
             if (weight <= 0f || !found || hips == null || neck == null)
             {
                 Restore();
+                RestoreLegs();
+                Lean = LeanWorld = Quaternion.identity;
                 return;
             }
 
@@ -116,6 +120,28 @@ namespace ShipbreakerVR
                 shift = Vector3.ClampMagnitude(wantedNeck - pivot, MostShift) * weight;
             }
             hips.SetPositionAndRotation(pivot + turn * (hips.position - pivot) + shift, turn * hips.rotation);
+            // With body tracking (VrBodyTracking): bent as the real body is. The model turns about its neck by the
+            // spine's tilt, so the hips stay back where the real ones are while the head goes forward and down; the
+            // legs keep the direction they had, they do not swing out behind.
+            Lean = VrBodyTracking.Lean();
+            LeanWorld = Quaternion.identity;
+            RestoreLegs();
+            if (Lean != Quaternion.identity && weight > 0f)
+            {
+                var around = vr.Playspace * Lean * Quaternion.Inverse(vr.Playspace);
+                LeanWorld = Quaternion.Slerp(Quaternion.identity, around, weight);
+                var at = pivot + shift;
+                hips.SetPositionAndRotation(at + LeanWorld * (hips.position - at), LeanWorld * hips.rotation);
+                for (var i = 0; i < 2; i++)
+                {
+                    var leg = legs[i];
+                    if (leg == null) continue;
+                    legAnimated[i] = leg.localRotation;
+                    leg.rotation = Quaternion.Inverse(LeanWorld) * leg.rotation;
+                    legSet[i] = leg.localRotation;
+                    legIsSet[i] = true;
+                }
+            }
             // The neck and the head on it stay as the game had them, at the eye: only the body below turns.
             neck.rotation = neckRotation;
             setPosition = hips.localPosition;
@@ -196,6 +222,25 @@ namespace ShipbreakerVR
         }
 
         // The hips back to their pose before the turn, if nothing has set them since.
+        // Local experiment: how the body is bent this frame, in tracking space (for what hangs on the body, VrToolBelt)
+        // and in the world (VrBodyShape); identity when it is not.
+        public static Quaternion Lean { get; private set; } = Quaternion.identity;
+        public static Quaternion LeanWorld { get; private set; } = Quaternion.identity;
+        private static readonly Transform[] legs = new Transform[2];
+        private static readonly Quaternion[] legAnimated = new Quaternion[2];
+        private static readonly Quaternion[] legSet = new Quaternion[2];
+        private static readonly bool[] legIsSet = new bool[2];
+
+        // As Restore does for the hips: a leg nobody set since goes back to what the animation had.
+        private static void RestoreLegs()
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                if (legIsSet[i] && legs[i] != null && legs[i].localRotation == legSet[i]) legs[i].localRotation = legAnimated[i];
+                legIsSet[i] = false;
+            }
+        }
+
         private static void Restore()
         {
             if (set && hips != null && hips.localPosition == setPosition && hips.localRotation == setRotation)
@@ -216,6 +261,8 @@ namespace ShipbreakerVR
             if (animator == null) return false;
             hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             neck = animator.GetBoneTransform(HumanBodyBones.Neck) ?? animator.GetBoneTransform(HumanBodyBones.Head);
+            legs[0] = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            legs[1] = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
             found = true;
             Plugin.Log.LogInfo($"Torso: hips {(hips != null ? $"'{hips.name}'" : "missing")}, neck {(neck != null ? $"'{neck.name}'" : "missing")}");
             return true;

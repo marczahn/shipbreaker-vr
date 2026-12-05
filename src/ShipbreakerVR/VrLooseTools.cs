@@ -33,6 +33,9 @@ namespace ShipbreakerVR
     // A hand that closes on a tool afloat anywhere else holds it by its body as it holds any loose part (VrClimb) and
     // can move it about; to use the tool, a hand has to take its grip. Where the hand holds each tool on its model is
     // kept in the config (GriffGreifhaken, GriffCutter), so it is known before the tool was first held.
+    // And only as it lies in the hand's way (Raik, 2026-12-05): a tool afloat turned 90 degrees or more, in any
+    // direction, from how that hand holds it is no grip to take; the hand holds it as an object then, and one changes
+    // one's hold (Across, ToolGripFit).
     // The demo charges' detonator is let go the same way (Raik, 2026-11-18: "as the cutter and the grapple, with its
     // line, a thing of its own that I can let go and collect again"). To the game it is no tool of its own: the charges
     // in their other mode, shown as a prop on the hand ('PRF_Tool_ExplosiveChargeDetonator'), with no model that hangs
@@ -232,6 +235,10 @@ namespace ShipbreakerVR
             public Transform HandModel;
             public Vector3 HandOn, EndOn, EndFor;
             public bool HandKnown, EndKnown;
+            // How the model is turned against the controller of the hand that holds it (left, right), measured while
+            // it is held: for whether a hand can take it out of the air by its grip (ToolGripFit).
+            public readonly Quaternion[] TurnIn = new Quaternion[2];
+            public readonly bool[] TurnKnown = new bool[2];
             public long EndShape;
             public float FitFrom;
             // Measured on this model with this hand since it took the tool (not only read from the config).
@@ -1116,6 +1123,13 @@ namespace ShipbreakerVR
                 var on = model.InverseTransformPoint(held);
                 tool.HandOn = tool.Fresh ? Vector3.Lerp(tool.HandOn, on, 0.1f) : on;
                 tool.HandKnown = tool.Fresh = true;
+                if (hand.Input.TryGetGripPose(out _, out var controller))
+                {
+                    var h = hand.IsLeft ? 0 : 1;
+                    var turn = Quaternion.Inverse(rig.rotation * controller) * model.rotation;
+                    tool.TurnIn[h] = tool.TurnKnown[h] ? Quaternion.Slerp(tool.TurnIn[h], turn, 0.1f) : turn;
+                    tool.TurnKnown[h] = true;
+                }
             }
             if (!tool.HandKnown) return;
             if (tool.Body == null || tool.Pieces.Count == 0) return;
@@ -1339,6 +1353,14 @@ namespace ShipbreakerVR
                 {
                     if (tool.Body == null || !tool.Body.activeInHierarchy) continue;
                     grip = tool.Body.transform.TransformPoint(tool.Grip);
+                    // Only as it lies in the hand's way: turned across the hand it is no grip to take, the hand holds
+                    // it by its housing instead (VrClimb) until it is turned or the other hand takes the grip.
+                    if (Across(tool, controller, rig, out var turned))
+                    {
+                        if (controller.Grip.Pressed && (hand - grip).magnitude < reach && acrossLogs++ < 60)
+                            Plugin.Log.LogInfo($"Loose tools: {controller.Name} grip pressed at the grip of the {tool.Name} afloat, which is turned {turned:0}° from how that hand holds it ({ToolGripFit.Cone:0}° or more: taken as an object, not by its grip)");
+                        continue;
+                    }
                 }
                 else if ((tool != Grapple && !tool.Prop) || !TryGetGripOnBody(tool, out grip)) continue;
                 var off = (hand - grip).magnitude;
@@ -1358,6 +1380,24 @@ namespace ShipbreakerVR
             if (zone == VrToolBelt.Zone.None && missed != null && controller.Grip.Pressed && missedBy < MissWithin * scale && missLogs++ < 60)
                 Plugin.Log.LogInfo($"Loose tools: {controller.Name} grip pressed {missedBy / scale:0.00} m from the grip of the {missed.Name} {(missed.Loose ? "afloat" : "at the belt")}, outside its {GripBall:0.00} m");
             return zone;
+        }
+
+        private static int acrossLogs;
+
+        // Whether a tool afloat is turned too far from how that hand holds it to be taken by its grip (Raik, 2026-12-05).
+        // How the hand holds it was measured while it held it (Fit); for a hand that has not held it yet, the other
+        // hand's hold mirrored. Not known at all (it was never held long enough): any way will do, as before.
+        private static bool Across(Tool tool, VrInput.Hand controller, Transform rig, out float turned)
+        {
+            turned = 0f;
+            var h = controller.IsLeft ? 0 : 1;
+            Quaternion held;
+            if (tool.TurnKnown[h]) held = tool.TurnIn[h];
+            else if (tool.TurnKnown[1 - h]) held = ToolGripFit.Mirror(tool.TurnIn[1 - h]);
+            else return false;
+            if (tool.Body == null || !controller.TryGetGripPose(out _, out var pose)) return false;
+            turned = ToolGripFit.Off(rig.rotation * pose, held, tool.Body.transform.rotation);
+            return turned >= ToolGripFit.Cone;
         }
 
         // Where the grip of a tool is that hangs on the body (the hand's place on its model), in the world; false while
@@ -1418,6 +1458,7 @@ namespace ShipbreakerVR
                 tool.HandOf = null;
                 tool.HandModel = null;
                 tool.HandKnown = tool.EndKnown = false;
+                tool.TurnKnown[0] = tool.TurnKnown[1] = false;
             }
             VrBeltGrapple.Hide();
             VrToolLine.Release();

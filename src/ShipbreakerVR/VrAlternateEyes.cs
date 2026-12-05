@@ -337,6 +337,8 @@ namespace ShipbreakerVR
 
         private static int EndFrame(ulong session, IntPtr frameEndInfo)
         {
+            // XrFrameEndInfo: type, next, displayTime.
+            if (frameEndInfo != IntPtr.Zero) VrXr.FrameTime = Marshal.ReadInt64(frameEndInfo, 16);
             var info = frameEndInfo;
             if (AppDomain.CurrentDomain.GetData(VrAlternateEyesXr.HandlerKey) is Func<IntPtr, IntPtr> handler)
             {

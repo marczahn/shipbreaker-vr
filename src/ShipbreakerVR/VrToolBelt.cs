@@ -182,7 +182,8 @@ namespace ShipbreakerVR
             neck = head.localPosition + head.localRotation * VrTorso.NeckFromEye;
             if (VrTorso.Upright)
             {
-                heading = Quaternion.AngleAxis(VrTorso.Heading, Vector3.up);
+                // With body tracking (VrBodyTracking): bent with the body, about the neck.
+                heading = VrTorso.Lean * Quaternion.AngleAxis(VrTorso.Heading, Vector3.up);
                 return true;
             }
             var forward = head.localRotation * Vector3.forward;
