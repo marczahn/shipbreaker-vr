@@ -65,6 +65,7 @@ namespace ShipbreakerVR
             // FingerOffAfter now, nor is the trigger pulled. Without such a sensor never (VrHands: pointing).
             public bool IndexSensed;
             private float indexTouchedAt = -10f;
+            private bool indexDead;
             public bool IndexOff => Valid && IndexSensed && Time.unscaledTime - indexTouchedAt > FingerOffAfter;
             public float GripValue;
             public Vector2 Stick;
@@ -232,8 +233,19 @@ namespace ShipbreakerVR
                     Device.TryGetFeatureValue(CommonUsages.trigger, out TriggerValue);
                     // The trigger's touch sensor: the index finger lying on it. It counts only once it has told of a
                     // touch: a controller or runtime without it would show the finger off for good.
-                    var touched = Device.TryGetFeatureValue(TriggerTouch, out var onTrigger) && onTrigger;
-                    if (touched && !IndexSensed)
+                    var has = Device.TryGetFeatureValue(TriggerTouch, out var onTrigger);
+                    var touched = has && onTrigger;
+                    // The sensor counts as soon as the controller has it, not only after its first touch (Raik's log,
+                    // 2026-12-05: the left hand, its finger held off from the start, did not point until the trigger
+                    // had been touched once). A sensor that is named but never tells of a touch shows itself when the
+                    // trigger is pulled without one: then it does not count, for good.
+                    if (has && !touched && TriggerValue > 0.5f && !indexDead)
+                    {
+                        indexDead = true;
+                        IndexSensed = false;
+                        Plugin.Log?.LogInfo($"Input: the {Name} controller's trigger is pulled without its sensor telling of a touch: the sensor does not count, no pointing with this hand");
+                    }
+                    if (has && !IndexSensed && !indexDead)
                     {
                         IndexSensed = true;
                         Plugin.Log?.LogInfo($"Input: the {Name} controller's trigger tells where the index finger is");
