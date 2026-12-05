@@ -2433,3 +2433,18 @@ Raik's eighth test of Hachimaki (2026-12-05): works well by now; but coming at a
 Raik (2026-12-05): the trigger at a wall works well, with one hand it is "really cool"; but tipping the body by the trigger and the wrist and letting go meanwhile gave a rather strong impulse. It should be a turn, not a way: let go, the body stays where it is and the turn goes on a very little and is over. Turned about itself with the hand on its hold, the body goes round the hold, and `LetGo` let it fly on with that speed (`pushOff`). Now a hand let go within 0.3 s of such a turn leaves the body at rest against the hold, and `TakeSpin` carries the turn on with a time constant of 0.12 s.
 
 Raik on the long arm (2026-12-05): "the hand stays on the antenna, but the arm is stretched by it. All of it has to stay on; the whole energy goes into the turn. The body is not deformed." So the three times longer arm is out again. Instead, while the body swings round a hand (`SwingHolds`) the pull is not held to the arms' force: the body keeps to the hold at once, so there is no lag for an arm to bridge, and what the body came with is the turn's (`holdSpin`) or gone. Past a hold on the long arm (`StartPast`) the body goes only as far as the arm reaches (0.75 m from the head), braked to stop just there (v²/2s, at least the handle's 9 m/s², at most 25 m/s²: from about 4.5 m/s on the hand is lost); the arm drawn may get 40 % longer there instead of 15.
+
+## Realistic thrust: the brake and straightening up are the thrusters' (0.34.0)
+
+Raik, 2026-12-05: at the highest step of the thrust mode (Schubmodus Realistisch) straightening up with the left
+stick and braking with Y take fuel and go only as fast as the thrust allows: braking clearly slower; straightening
+up never faster than now, slower if the thrusters would be.
+- Straightening up took fuel already (AlignFuelPatch, 2026-11-20). Its speed is now the slower of 90 degrees a
+  second and what the thrusters could do (`FlightThrusters.TurnRate`: a quarter turn, sped up for half and stopped
+  over the other, the game's sideways thrust on 100 kg at 0.3 m from the middle of a body of 12 kg m²).
+- The brake: the game brakes with `IThrusterData.BrakingForce` against the way and its own drain. `RealBrakePatch`
+  (a postfix on `ThrustController.Update`, in VR only) cuts what it asks for to what thrusting at full against the
+  way gives (`FlightThrusters.Against`, each of the body's axes with the game's own thrust) and takes the fuel
+  thrusting that way takes instead of the brake's (`FlightThrusters.Drain`). The game still sets the speed to zero
+  once it is below what its own brake would take away in a step.
+The log says once what the two come to with the game's numbers. Not yet seen in the headset.

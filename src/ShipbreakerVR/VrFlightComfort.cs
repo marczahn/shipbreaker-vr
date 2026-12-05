@@ -125,6 +125,7 @@ namespace ShipbreakerVR
                 aligning = false;
                 return GazeLevel(playspace);
             }
+            var rate = AlignSpeed;
             // Realistic: the suit's thrusters turn one upright, on its fuel (AlignFuelPatch); with the tank empty, not.
             if (VrSettings.ThrustMode.Value == Thrust.Realistisch)
             {
@@ -135,9 +136,12 @@ namespace ShipbreakerVR
                     Plugin.Log.LogInfo($"Flight: no fuel left to straighten up, {angle:0.0} degrees off");
                     return Quaternion.identity;
                 }
-                AlignFuelPatch.Turned += Mathf.Min(angle, AlignSpeed * dt) / AlignSpeed;
+                // No faster than the thrusters could turn the body, and never faster than without them (Raik,
+                // 2026-12-05).
+                rate = Mathf.Min(AlignSpeed, AlignFuelPatch.ThrusterTurn);
+                AlignFuelPatch.Turned += Mathf.Min(angle, rate * dt) / rate;
             }
-            return Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(up, Vector3.up), AlignSpeed * dt);
+            return Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(up, Vector3.up), rate * dt);
         }
     }
 
@@ -201,6 +205,10 @@ namespace ShipbreakerVR
         // Seconds of turning at AlignSpeed since the game last took fuel; and whether the tank was empty then.
         public static float Turned;
         public static bool Empty;
+        // Degrees per second the thrusters could turn the body upright with (FlightThrusters.TurnRate), from the
+        // game's thrust; until that is known, as fast as ever.
+        public static float ThrusterTurn = 90f;
+        private static bool turnLogged;
 
         private static readonly AccessTools.FieldRef<ThrustController, IThrusterData> Data =
             AccessTools.FieldRefAccess<ThrustController, IThrusterData>("mData");
@@ -216,6 +224,13 @@ namespace ShipbreakerVR
         private static void Postfix(ThrustController __instance, float __state)
         {
             Empty = __instance.Charge <= 0f;
+            var sideways = Data(__instance).ThrustForceFree.PositiveX;
+            ThrusterTurn = FlightThrusters.TurnRate(sideways);
+            if (!turnLogged)
+            {
+                turnLogged = true;
+                Plugin.Log.LogInfo($"Flight: the thrusters push sideways with {sideways:0.##} m/s², that turns the body upright at {ThrusterTurn:0} degrees a second at most (realistic thrust: the slower of that and 90)");
+            }
             var turned = Turned;
             Turned = 0f;
             if (turned <= 0f || VrSettings.ThrustMode.Value != VrFlightComfort.Thrust.Realistisch) return;
@@ -241,6 +256,85 @@ namespace ShipbreakerVR
         private static void Postfix(Rigidbody ___m_Rigidbody, GrabController ___m_GrabController, GrapplingHook ___m_GrapplingHook, ref float ___mCharge, float __state)
         {
             if (___mCharge > __state && SimpleThrustPatch.Brakes(___m_Rigidbody, ___m_GrabController, ___m_GrapplingHook, __state)) ___mCharge = __state;
+        }
+    }
+
+    // Steuerung/Schubmodus Realistisch (Raik, 2026-12-05): the brake (Y, or the game's key) is the thrusters'. The game
+    // brakes with a force of its own (IThrusterData.BrakingForce) and a drain of its own; here, against the way the
+    // body goes, no harder than thrusting at full that way would (the game's thrust per axis, FlightThrusters.Against),
+    // and for the fuel that thrusting would take. So braking takes clearly longer. Only in VR.
+    [HarmonyPatch(typeof(ThrustController), "Update")]
+    internal static class RealBrakePatch
+    {
+        private static readonly AccessTools.FieldRef<ThrustController, IThrusterData> Data =
+            AccessTools.FieldRefAccess<ThrustController, IThrusterData>("mData");
+        private static readonly AccessTools.FieldRef<ThrustController, Vector3> Thrust =
+            AccessTools.FieldRefAccess<ThrustController, Vector3>("mVelocity");
+        private static readonly AccessTools.FieldRef<ThrustController, bool> Braking =
+            AccessTools.FieldRefAccess<ThrustController, bool>("mBraking");
+        private static readonly System.Reflection.MethodInfo SetCharge = AccessTools.PropertySetter(typeof(ThrustController), "Charge");
+        private static bool logged;
+
+        private static void Prefix(ThrustController __instance, out float __state) => __state = __instance.Charge;
+
+        private static void Postfix(ThrustController __instance, Rigidbody ___m_Rigidbody, float __state)
+        {
+            if (!VrXr.IsRunning || VrSettings.ThrustMode.Value != VrFlightComfort.Thrust.Realistisch || !Braking(__instance)) return;
+            var body = ___m_Rigidbody;
+            var data = Data(__instance);
+            if (body == null || data == null) return;
+            var speed = body.velocity.magnitude;
+            if (speed < 1e-3f) return;
+            var against = body.transform.InverseTransformDirection(-body.velocity / speed);
+            var force = data.ThrustForceFree;
+            var most = FlightThrusters.Against(against, force.PositiveX, force.NegativeX, force.PositiveY, force.NegativeY, force.PositiveZ, force.NegativeZ);
+            var asked = Thrust(__instance);
+            if (most > 0f && asked.magnitude > most) Thrust(__instance) = asked.normalized * most;
+            // The fuel: what the game took for its brake this frame given back, what the thrusters take instead.
+            var took = __state - __instance.Charge;
+            if (took > 0f && SetCharge != null)
+            {
+                var drain = data.DrainPerSecond;
+                var takes = FlightThrusters.Drain(against, drain.PositiveX, drain.NegativeX, drain.PositiveY, drain.NegativeY, drain.PositiveZ, drain.NegativeZ) * Time.deltaTime;
+                SetCharge.Invoke(__instance, new object[] { Mathf.Max(__instance.Charge + took - takes, 0f) });
+            }
+            if (logged) return;
+            logged = true;
+            Plugin.Log.LogInfo($"Flight: the brake is the thrusters' (realistic thrust): {most:0.##} m/s² instead of the game's {data.BrakingForce:0.##}, fuel as thrusting that way instead of {data.BrakingDrainPerSecond:0.##} a second");
+        }
+    }
+
+    // The arithmetic of the thrusters for realistic thrust, without the engine (tested).
+    internal static class FlightThrusters
+    {
+        // The body the thrusters turn: its mass and its inertia about its middle (as VrClimb takes them), and how far
+        // from the middle a thruster sits.
+        private const float Mass = 100f;
+        private const float Inertia = 12f;
+        private const float Lever = 0.3f;
+
+        // How hard the thrusters push along a direction (in the body's axes, unit length), each axis with its own
+        // thrust one way and the other, as thrusting at full that way gives it: the length of the thrust.
+        public static float Against(Vector3 way, float px, float nx, float py, float ny, float pz, float nz)
+        {
+            var x = way.x * (way.x > 0f ? px : nx);
+            var y = way.y * (way.y > 0f ? py : ny);
+            var z = way.z * (way.z > 0f ? pz : nz);
+            return Mathf.Sqrt(x * x + y * y + z * z);
+        }
+
+        // The fuel that takes each second, as the game counts it for thrusting: each axis's share of its drain.
+        public static float Drain(Vector3 way, float px, float nx, float py, float ny, float pz, float nz) =>
+            Mathf.Abs(way.x) * (way.x > 0f ? px : nx) + Mathf.Abs(way.y) * (way.y > 0f ? py : ny) + Mathf.Abs(way.z) * (way.z > 0f ? pz : nz);
+
+        // Degrees per second the thrusters turn the body through a quarter turn, speeding it up for the first half
+        // and stopping it over the second, pushing sideways with that thrust (m/s²) at their place on the body.
+        public static float TurnRate(float thrust)
+        {
+            if (thrust <= 0f) return 0f;
+            var spin = Mass * thrust * Lever / Inertia;
+            var quarter = Mathf.PI / 2f;
+            return quarter / (2f * Mathf.Sqrt(quarter / spin)) * Mathf.Rad2Deg;
         }
     }
 }
