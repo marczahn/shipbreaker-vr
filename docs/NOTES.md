@@ -2524,8 +2524,9 @@ confidence 1.00):
 - "It works so well. Take it into the mod": VR options, Physics, its own heading *Experimental*, the row *Body
   tracking* (`VrSettings.BodyTracking`, still `Experimente/Koerpertracking`, off by default). The hint names what it
   needs: tested only with a Quest 3 over Virtual Desktop, body tracking allowed on the headset and the forwarding of
-  tracking data switched on in Virtual Desktop; the same in the release notes and the README. The exact name of that
-  switch in Virtual Desktop is not checked, the texts keep it general.
+  tracking data switched on in Virtual Desktop; the same in the release notes and the README. The switch in Virtual
+  Desktop is "Forward tracking data to PC" (Raik, 2026-12-06; its sub-switches, emulating SteamVR Vive trackers and
+  Index controllers, do not matter here).
 - The extension is asked for only with the option on at the game's start (`VrXr.LoadSettings`), so nobody else's
   runtime is asked for anything new; switching it on needs a restart, off works at once.
 - Steam Link (looked up, 2026-12-05): it hands on hand tracking to OpenXR and SteamVR; nothing found that it hands on

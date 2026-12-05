@@ -290,8 +290,8 @@ The ones you are most likely to need:
 - **Body tracking** (Physics, *Experimental*, off by default): your suit's body stands as your real body does. It
   faces where your chest faces while your head turns freely, and bends forward with you. It needs the headset's body
   tracking handed on to the PC (OpenXR extension `XR_FB_body_tracking`) and is **tested only with a Quest 3 over
-  Virtual Desktop**: allow body tracking on the headset, switch on the forwarding of tracking data to the PC in
-  Virtual Desktop's streaming settings, and restart the game after switching the option on. With other headsets or
+  Virtual Desktop**: allow body tracking on the headset, switch on *Forward tracking data to PC* in Virtual Desktop
+  (its sub-switches *Emulate SteamVR Vive trackers* and *Emulate Index controllers* are not needed), and restart the game after switching the option on. With other headsets or
   connections (Steam Link, Quest Link, SteamVR headsets) it will most likely do nothing; nothing else changes then.
 - **Walk in the station:** walk freely between shifts instead of hopping between spots (see
   [Free walking in the station](#free-walking-in-the-station)).
