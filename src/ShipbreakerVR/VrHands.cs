@@ -191,6 +191,9 @@ namespace ShipbreakerVR
             public bool ThumbLogged;
             // How far the fingers are closed (0 open, 1 the full bend), and towards what.
             public float Closed;
+            // How far the index finger is held out of the fist (Curl), and whether it is asked for.
+            public float Point;
+            public bool Pointing;
             public bool Fist;
             // How far the open hand's fingers are straight at a button (VrButtons.AtButton).
             public float Straight;
@@ -969,6 +972,12 @@ namespace ShipbreakerVR
                 System.Array.Clear(arm.Wrap, 0, arm.Wrap.Length);
                 arm.WrapThumb = 0f;
             }
+            // The one gesture (Raik, 2026-12-05): the index finger held out of the fist, with a hand that is really
+            // free: nothing held, no tool, nothing to take hold of in reach, the grip pressed and the index finger off
+            // the trigger (no pull on it; a little before it counts as pulled, so it does not flicker).
+            var offTrigger = arm.Input.TriggerValue < (arm.Pointing ? PointUntil : PointFrom);
+            arm.Pointing = free && grip && squeeze > 0f && offTrigger && !VrClimb.GrabNear(arm.Input);
+            arm.Point = Mathf.MoveTowards(arm.Point, arm.Pointing ? 1f : 0f, step);
             arm.Closed = Mathf.MoveTowards(arm.Closed, free ? squeeze : closing ? 1f : 0f, step);
             arm.Flat = Mathf.MoveTowards(arm.Flat, flat ? 1f : 0f, step);
             if (!flat)
@@ -1036,6 +1045,8 @@ namespace ShipbreakerVR
                     if (own)
                     {
                         var to = Mathf.Lerp(IdleBend[i], ToolBend[i], arm.Closed);
+                        // The index finger (the first three joints) held out straight as far as it points.
+                        if (i < 3) to = Mathf.Lerp(to, FlatBend[i], arm.Point);
                         // A hand that comes to lie flat while still a little closed: straight as far as it is flat.
                         to = Mathf.Lerp(Mathf.Lerp(to, FlatBend[i % 3], arm.Flat), FlatBend[i % 3], arm.Straight);
                         Straighten(arm, i, across, Quaternion.AngleAxis(side * to, across) * along, across, arm.Weight);
@@ -1072,8 +1083,9 @@ namespace ShipbreakerVR
                 Turn(arm, arm.Thumb[i], arm.Joints.Length + i, Quaternion.AngleAxis(-side * thumb, along));
             // As the loose hand's thumb, in line, as far as the hand is still open.
             if (own) ThumbInLine(arm, frame * Vector3.right * side, arm.Weight * (1f - arm.Closed), true);
-            if (handle) ThumbOnIndex(arm, frame * Vector3.right * side, amount);
-            else if (arm.Fist) ThumbOnMiddle(arm, frame * Vector3.right * side, amount);
+            // With the index finger held out the thumb lies on the middle finger instead.
+            if (handle && arm.Point < 0.5f) ThumbOnIndex(arm, frame * Vector3.right * side, amount);
+            else if (handle || arm.Fist) ThumbOnMiddle(arm, frame * Vector3.right * side, amount);
             // Closed only a little the fingers are still kept out of what they are in, as the loose hand's; closed
             // further, as the fist always was, they are not, and what held the hand back for them (FingerPush) goes
             // back to nothing instead of staying as it was.
@@ -3479,6 +3491,9 @@ namespace ShipbreakerVR
         }
 
         private static bool shortened;
+        // The trigger's pull below which the index finger counts as off it, and up to which it stays so once it is.
+        private const float PointFrom = 0.06f;
+        private const float PointUntil = 0.2f;
         // How much longer an arm may get to keep its hand on a hold the body is drawn past on the long arm (VrClimb.
         // StaysOnHold): a little more than ever, the body's way ends where the arm does (VrClimb.ArmReach). At first up
         // to three times its length, also while swinging: "the arm is stretched by that; the body is not deformed"

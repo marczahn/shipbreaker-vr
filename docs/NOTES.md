@@ -2448,3 +2448,15 @@ up never faster than now, slower if the thrusters would be.
   thrusting that way takes instead of the brake's (`FlightThrusters.Drain`). The game still sets the speed to zero
   once it is below what its own brake would take away in a step.
 The log says once what the two come to with the game's numbers. Not yet seen in the headset.
+## The one hand gesture: the index finger held out (0.34.0)
+
+Raik, 2026-12-05, in place of the finger gestures by the touch sensors taken out of 0.33.0 (cf0d318): "the only
+gesture we make is the index finger held out, with a hand that is really free, nothing to take hold of near it, only
+the grip pressed and the index finger without pressure or held far out". No touch sensors: the trigger's pull tells
+(below 0.06 the finger is off it, and it stays so up to 0.2, so it does not flicker), the grip is pressed, the hand
+holds nothing and no tool, and nothing a hand could take hold of is within its reach (`VrClimb.GrabNear`). Then the
+empty hand's fist (`VrHands.Curl`) keeps its index finger straight (`arm.Point`, eased as the fist is) and the thumb
+lies on the middle finger. The stiff finger that pushed the body off (0.33.0's try) is not part of it. Not yet seen
+in the headset.
+The blow of the fist on a device (`VrDevicePunch`) is heard through the suit since the commit before: the game's
+sound of that hand taking hold, at the head; a first try, Raik and Marc may choose another.
