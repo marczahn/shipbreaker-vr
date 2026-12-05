@@ -5,6 +5,18 @@ namespace ShipbreakerVR.Tests
     public class ComfortTests
     {
         [Theory]
+        [InlineData(0f, -10f, -10f)]
+        [InlineData(80f, -10f, -5f)]
+        [InlineData(-80f, 10f, 5f)]
+        [InlineData(-84f, -10f, -10f)]
+        [InlineData(89f, -5f, 0f)]
+        [InlineData(89f, 10f, 10f)]
+        public void StabilizedTheStickTipsTheViewWithinItsLimit(float current, float pitch, float allowed)
+        {
+            Assert.Equal(allowed, VrFlightComfort.PitchAllowed(current, pitch), 3);
+        }
+
+        [Theory]
         [InlineData(0f, 0f, 1f, 0f)]
         [InlineData(0f, 1f, 0f, 90f)]
         [InlineData(0f, -1f, 0f, -90f)]

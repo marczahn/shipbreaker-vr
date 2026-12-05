@@ -23,6 +23,13 @@ namespace ShipbreakerVR
         public static void Apply(Transform point)
         {
             if (point == null) return;
+            if (VrCutterModel.Wanted)
+            {
+                if (replaced.Count > 0) Restore();
+                VrCutterModel.Apply(point);
+                if (VrCutterModel.Wanted) return;
+            }
+            VrCutterModel.Restore();
             if (!VrSettings.MirrorCutter.Value)
             {
                 if (replaced.Count > 0) Restore();
@@ -170,6 +177,7 @@ namespace ShipbreakerVR
         public static void Release()
         {
             Restore();
+            VrCutterModel.Release();
             foreach (var copy in mirrored.Values)
                 if (copy != null) Object.Destroy(copy);
             mirrored.Clear();

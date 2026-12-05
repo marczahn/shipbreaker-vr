@@ -64,6 +64,20 @@ interacting, the grapple and the "entity of interest".
   through a conversion to the hand's cut direction as seen from the head; with the model in the hand that turned the
   rail twice and was removed.
 - `VrStingerDots`: three dots circle the Stinger's end point while `ScalpelController.Target.Part` is set, so within its `Range`.
+- `VrGrappleMarks` (Raik, 2026-12-03): four small triangles around the grapple's laser dot while it points at a part
+  fixed to something larger that the grapple can tear off (a fuel tank on a ship's wall); on anything else the laser is
+  as it was. First what the grapple can take at all, as its reticle checks (`GrappleCrosshairController.Update`): the
+  collider's layer in its `HookableLayerMask` (read from the reticle, `VrCrosshair.HookableMask`), within
+  `GrapplingHook.MaxDistance` from the laser's start; only in the grapple mode, not in the tether mode, not while the
+  grapple holds something. Then, as the grapple checks when it pulls or pushes: the collider's `StructurePart` has a
+  `BreakableJointComponent` breakable by `GrappleThrow` (`StructureHelpers.TryGetBreakableJointComponent`) whose
+  `GetMassOfBreakable` is not above `MaxMass`; asked again for another collider or every 0.25 s, log "Grapple marks:".
+  First (same day) they showed on anything the grapple could take and faced the eye; Raik: only on what can be torn off,
+  and "projected" like the other pointers. So they lie flat on the surface (4 mm above it, as the Stinger's dots), on
+  the diagonals of the grapple's up and right laid onto it (45 degrees as the hand holds it), point at the dot and pulse
+  in two pictures (4 a second), keeping their size to the dot: 3.6 and 2.75 dot radii out, 2.1 dot radii big (Raik,
+  2026-12-04, after the headset test: first 15 to 20 percent larger, 3.05/2.2/1.05, then twice that, "clearer", the
+  tips as near the dot as before; at first 2.6, 1.9 and 0.9).
 - The Stinger (`CutterMode.Scalpel`) is a separate controller: `ScalpelController` (polls `CutterFire`, raycasts along
   `MainCameraTransform`), `ScalpelFXController` and `ScalpelTarget`. They are in both patch lists; without them the
   Stinger ignored the trigger while the Splitsaw worked.
@@ -1894,3 +1908,117 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
 - Tutorial tips: the second pictures for choosing a tool with the tool menu open (the game's second binding, the
   mouse's; "equip ... (with the tool menu open)") go away altogether (Raik 2026-11-27). Every tutorial prompt is logged
   once ("Tutorial prompts: '<path>' <set> <action>, line '...'") to find any still left.
+
+## Stabilization: always level with the horizon (0.33.1)
+Raik (2026-11-28; on his list since 2026-11-27 as "never tipped, always at the horizon, rather like Shooter flying"):
+`Steuerung/Stabilisierung` (Comfort, off). The body's turning in VR all goes through `VrBody.MoveRotation` (the game's
+own turn, `VrClimb.TakeSpin`, `VrControls.TakeTurn`), so the playspace is brought back there each step
+(`VrFlightComfort.Level`: its up to the world's by the shortest turn, which keeps the heading, at most 180 degrees per
+second, so switched on while tipped over it comes upright within a second or two). `VrControls` leaves out what would
+only fight that: no roll (VTOL's hand tilt, Shooter's stick with the trigger; the input still counts for the tutorial's
+roll goals through `Rolling`), and its left and right turn around the world's up. Not while the suit is shut down by
+the campaign (`VrSuitPower`). Takes no fuel, also with the Realistic thrust mode. Log "Flight: stabilized, ...".
+Raik (2026-12-04, after the headset test: "works well"): up and down as a mouse in a shooter. The right stick's up and
+down tips the playspace about its own right axis laid level (`VrControls.TurnFromStick`), cut at
+`VrFlightComfort.MaxPitch` (85 degrees, `PitchAllowed`; beyond it, tipped there by the game or climbing, the stick may
+only bring it back); left and right stays around the world's up, so looking 80 degrees down the stick turns one on the
+spot. `Level` now takes out only the roll: the target is `LookRotation` of the playspace's forward (its pitch cut at
+MaxPitch; straight up or down the heading is taken from where the head's up points) with the world's up; upside down
+(the playspace's up below the horizon) the old shortest turn upright first.
+
+## VR options sorted anew (0.33.1)
+Raik (2026-11-28), first step towards presets: Glove brake, Arm force, Catch force from Comfort to the end of Physics;
+Fit tools in the hand and Place tools on the body from Comfort to Gameplay, after the tool line's length. The flight
+globe is always on while flying: `Anzeige/Flugkugel` and `VrFlightGlobe.Mode` are gone (an old cfg line is ignored);
+its size and place on the visor stay in the cfg.
+Step 2 (Raik, same day): Thrust mode and Climbing (with its dead zone) to Gameplay, and every tab in groups under
+sub-headings (`Sub` in `VrOptions.CreateRows`): an `ActionRow` with `Silent` and no `Group`, its label in capitals and
+bold. Since 2026-12-04 (Raik: they should read as breaks) a heading keeps only its name: every part of the row that does
+not hold it is switched off (`VrOptions.Heading`, so no box beside it), and the name is larger, a group's 1.3 times, a
+sub-heading's 1.15 times, and a thin yellow line runs from a little after the name to the row's right end
+(`VrOptions.Rule`, a 6-unit yellow bar laid out each frame by `HeadingRule` once the row has its size: made when the
+row was copied, a first 3-unit line had no width yet and never showed; log "Options: heading ... ruled from"). Keyboard and gamepad pass over headings (`VrOptions.IsHeading` in `VrOptionsNavigation`), the tab selects its
+first real row, and only that row is the list's top item (scroll reset). The mouse can still point at a heading; it
+does nothing there and shows no hint.
+Step 3 (Raik, same day): Helmet to "Body and head", Stow over the shoulder to "Tools" (so "Climbing and hands" is only
+about moving). Renamed, config keys unchanged: Werkzeuge justieren → Werkzeuggriff justieren (Adjust tool grip),
+Hangeln-Totzone → Dead Zone für Hangelrotation (Climbing turn dead zone; Raik's own words), Schubmodus →
+Schubkomplexität (Thrust complexity), Controllersteuerung → Art der Schubsteuerung (Thrust control type).
+
+## The new cutter, built at load (0.33.1)
+Raik (2026-11-28): the new cutter comes into the release, but no game files: "a build command that builds the cutter
+at the start from the game's original with our additional information", and loaded as the shift begins, not as the
+hand takes it. `CutterBuild` does in C# what the local Blender script did (`Cutter-Modell\Neue Version\Skripte\build.py`):
+parts found by their bounds, strut and the handle's rear piece removed, cut at the middle, the left half mirrored onto
+the right with its UVs one tile over, the tube's right half with UVs of its own, then the own grip, heel and bridge
+from numbers. `VrCutterModel` builds it from the loaded `SM_CuttingTool_02` (readable) under the loading screen
+(`Preload`, looking for the mesh at most once a second) or at the latest from the mesh being shown. Normals: the game's
+own on its parts (mirrored on the copy), smooth by 38 degrees on the own parts; the Blender result had carried the
+imported custom normals along half decoded, so its normals on the game's parts are neither. The maps: the game's own,
+drawn twice side by side into render textures (`Composed`), with the mod's own paint laid over the two color maps
+(fresh and worn): `BepInEx\plugins\ShipbreakerVR\Cutter\Cutter-Farbe.png`, 4096x2048 RGBA, straight alpha, only the
+own paint (the right side's paint and markings, the tube's right half, grip, heel and bridge, the spots the game left
+unpainted), clear elsewhere so the game's texels show through; Raik chose this "own picture layer" (2026-11-28) over
+shipping a full texture, which would hold the game's pixels. Glow and heat are drawn black over the own places
+(`CutterBuild.OwnPlaces`, 8 px margin), as the game's maps hold other things there. All maps are made under the
+loading screen right after the build (`Prepare`, from the material the game's cutter mesh is shown with), so the
+first grab only swaps them in; `Prepare` passes over filters whose material has none of the cutter's maps (the first
+one found had Unity's default material, so nothing was made ready and the first grab stalled for 121 ms; code review,
+2026-11-29). Video memory: the maps are uncompressed with mipmaps, the two color maps 4096x2048 at about 45 MB each,
+glow and heat at half that size (2048x1024, 11 MB each; a trial since 2026-11-30, Raik decides after a look in the
+headset whether it stays; `SoftMapShrink`), about 112 MB in all while the setting is on; the paint (another 45 MB) is let go of once the maps are drawn (`DropPaint`) and read without
+a copy in main memory, and with the setting off the maps are freed (`FreeMaps`). One dressed material per material of
+the game's, kept across shifts. A build whose parts are not all known, or that lacks strut, handle or tube
+(`Result.Unknown`: the game's cutter changed), is not used; the game's model stays, with a warning. The game's mesh is
+looked for once a second, after 20 looks in one game state only every 10 s. Without the file the right side shows the left side's paint mirrored (writing reads
+backwards), with a warning in the log. The layer is made locally: `Cutter-Modell\Neue Version\Skripte\paint_layer.py`
+(written from `paint.py` by `make_layer_script.py`) paints the full texture as before and records every own stroke
+"over" into the layer; the step that copies game texels (the blue lines) is left out, and the islands' padding grows
+from the layer's own texels only. Checked: doubled game texture plus layer gives the full painted texture except the
+blue lines, the padding and texels outside any island. The file lies outside the repo (`Cutter-Modell\Für die Mod`)
+and goes into the ZIP through `CUTTER_DIR` of `tools/build-release.sh`.
+The markings ("02", "KEEP CLEAR OF BEAM") are set in Inter (SIL Open Font License 1.1, Copyright 2020 The Inter Project
+Authors), the copy that ships with Blender; first they were in Windows' Bahnschrift, whose license is unclear for
+pictures handed on, so Raik chose the free font to be safe (2026-11-29). The "02" is drawn 14 % narrower so it keeps
+the height it had in the condensed Bahnschrift. Only rendered pixels are in the layer, no font file is shipped. Check: `SHIPBREAKER_CUTTER_DIR=<Cutter-Modell>` makes `CutterBuildTests` compare the build with the
+Blender `cutter.obj`: all 8344 corners at the same place with the same UVs, 11312 triangles. Log "Cutter model: built
+from ...".
+
+## The machines' pull up to the shaft walls (0.33.1)
+Raik (2026-11-29): parts at the processor's and the furnace's shaft walls are not drawn in. The game's pull is three
+trigger boxes in a row per machine (`ForceVolume`, `Flow_Right_Gentle/Moderate/Heavy_<Furnace|Processor>` under
+`PRF_Bay_ScriptingandEffects (Left|Right)`, which is scaled 0.6): 18 by 18 m across in the world, Gentle 10.2 m deep
+(furnace 1 m/s², processor 3 m/s²), Moderate 4.2 m (6 m/s²), Heavy 45 m (100 m/s²) behind the deadly trigger
+(`Trigger_Processor`/`Trigger_Furnace`, 17.4 by 17.4 by 4.4 m, which sets the player's vitality to 0 absolutely and
+takes in each part). `ForceVolume.ApplyForce` pushes along `m_Velocity` (local -z, 0.6 m/s in the world after
+`TransformVector`) and stops per world axis once that axis' speed is reached, so nothing moves faster than about
+0.6 m/s inwards and nothing is drawn towards the axis. Its layers include Gameplay_Player; only free mode leaves the
+player out. A part beside the boxes gets nothing.
+`VrShaftPull` adds a pull of its own beside the game's, which stays unchanged: for each machine it measures the shaft
+once with eight rays from the axis in 2 m slices (from the Moderate box's inner face out past the Gentle box while six
+of eight rays meet a wall within 40 m; log "Shaft pull: ... slices"; a slice is as wide as its sixth nearest wall,
+the corners of a square shaft, not the farthest, which at the mouth was a wall of the bay up to 30 m away), then a few times a second takes the loose parts
+in it (the game's layers without Gameplay_Player, not kinematic, at most 17.5 t, nothing in the player's hierarchy or
+in a hand, no tool afloat on its line, `VrLooseTools.Owns`). Each physics step a part outside the game's boxes is pulled inwards (2.5 m/s² up to 0.8 m/s along the
+axis), and one farther than 7 m from the axis towards it (2 m/s² up to 0.6 m/s). With the setting
+`Steuerung/SogBisZurSchachtwand` off or VR stopped, nothing is added. The boxes register themselves through a prefix
+on `ForceVolume.FixedUpdate`, so the scene is not searched. Should the game's field `m_AffectedLayers` be gone after an
+update, the mod's pull is off with a warning and the game's own goes on; should no box be found by its name, one line
+says so. Open: whether the player should be drawn in too (that
+would make the deadly trigger much easier to reach; Raik decides).
+
+## The detonator's lever after a new shift (0.33.1)
+Raik (2026-12-01): the detonator's red lever sometimes did not move under the trigger. `VrHands.PressDetonator`
+looked for the lever ('..._Trigger' on `PRF_Tool_ExplosiveChargeDetonator`) once per game start and kept it. A new
+shift builds the player and its detonator anew, so from the second shift on the kept lever was a destroyed object
+and the lever stayed still, while the fingers still closed. The log of 2026-12-01 had the lever found once, before a
+trailer restart, and never again. Now the lever is looked for on each detonator (`leverOf`), and forgotten with the
+rest of the hands on unload.
+
+## The scanner's zone nearer the head (0.33.1)
+Raik (2026-12-02): the scanner's zone at the right of the helmet lay a little too close to the cutter's over the right
+shoulder; it is to come about 3 cm nearer the head. `VrToolBelt.ZoneAt` gave the scanner everything within
+`HelmetReach` (22 cm from the head) at the right of the helmet and in front of `ShoulderBehind`; the scanner is looked
+for first, so that shell took hands reaching back for the cutter. The scanner now has its own `ScannerReach` of 19 cm;
+the flashlight keeps 22 cm. The 3 cm given up are the cutter's where the body-measured cutter zone reaches them, and
+nothing otherwise. Headset test open.

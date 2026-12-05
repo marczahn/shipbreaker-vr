@@ -109,13 +109,14 @@ whoever asks.
     `VrLeverPrompt` / `VrKeyHints` (prompts and key hints only where a button does it), `VrKiosk` (the kiosk used from the
     view; its housing and platform collide as drawn, with `VrShapeField` for shapes that are not convex),
     `VrTouchSound` (what the hands touch is heard through the suit), `VrFire` (fire on the suit shaken off),
-    `VrPickupLayer` (collectables the cutter and the grapple can reach).
+    `VrPickupLayer` (collectables the cutter and the grapple can reach), `VrShaftPull` (the processor's and the furnace's
+    pull up to the shaft walls).
   - Tools: `VrLooseTools` (tools let go stay afloat on a line to the hip; `VrToolLine` shows the line, `ToolLine` is its
     chain of points; `VrToolShape` / `ToolPieces` are the tool's collision shape from its model), `VrToolCollide` /
     `VrToolWeight` / `VrToolSteady` / `VrToolSupport` (extended tool physics: bumping into things, weight, steadying,
-    the second hand on a tool), `VrToolMirror` (the cutter's right side), `VrCutterIdle` (the cutter does not sway),
+    the second hand on a tool), `VrToolMirror` (the cutter's right side), `VrCutterModel` and `CutterBuild` (the new cutter, built from the game's at load), `VrCutterIdle` (the cutter does not sway),
     `VrGrappleSize` (the grapple's size in the hand), `VrBeltGrapple` (grapple and detonator hang at the hips),
-    `VrStingerDots` (dots where the Stinger reaches).
+    `VrStingerDots` (dots where the Stinger reaches), `VrGrappleMarks` (triangles at the grapple's dot on a part it can tear off).
   - Demo charges: `VrChargeByHand` (charges as things of their own, put on by hand or with preview and trigger; the
     limit and its warning; which side clings), `VrChargeDisarm` (taking one off a wall), `VrChargeCount` (the count on
     the HUD), `VrDetonatorLights` (the detonator's lights).
