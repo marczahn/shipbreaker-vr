@@ -28,6 +28,26 @@ namespace ShipbreakerVR
             return length < 1e-8f ? Vector3.zero : line * (Vector3.Dot(turn, line) / length);
         }
 
+        // How far beside the body's way a hold lies: the arm from the hold to the body, across the way.
+        public static float Beside(Vector3 arm, Vector3 way)
+        {
+            var speed = way.magnitude;
+            return speed < 1e-6f ? arm.magnitude : Vector3.Cross(arm, way).magnitude / speed;
+        }
+
+        // The turn (radians, about which axis) that brings forward round to look along to; straight behind, about up.
+        public static Vector3 Facing(Vector3 forward, Vector3 to, Vector3 up)
+        {
+            if (forward.sqrMagnitude < 1e-8f || to.sqrMagnitude < 1e-8f) return Vector3.zero;
+            forward.Normalize();
+            to.Normalize();
+            var across = Vector3.Cross(forward, to);
+            var sine = across.magnitude;
+            var angle = Mathf.Atan2(sine, Vector3.Dot(forward, to));
+            if (sine < 1e-4f) return angle < 1f ? Vector3.zero : up.normalized * angle;
+            return across / sine * angle;
+        }
+
         // The turn (radians, about which axis) that brings a hand turned to now back to as it was fixed, the short way.
         public static Vector3 Back(Quaternion asFixed, Quaternion now)
         {

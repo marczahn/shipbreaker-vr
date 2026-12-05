@@ -2413,3 +2413,18 @@ Raik's fifth test of Hachimaki (2026-12-05): works rather well by now; one thing
 
 Raik's sixth test of Hachimaki (2026-12-05): the pull should set in only at the end of what climbing reaches, "rather 3 m/s or a little over": moving a little up or down and taking an edge still swung him round too fast and too hard. `SwingFrom` is 3 m/s now (it was 1.2), for a hold and for a glide alike (a glide draws the body only if it began that fast, `glideDrawn`; both hands the same).
 And the wall before the tools (the rule of 2026-11-26, `VrToolBelt.Update`): reaching for the wall near the hip or the shoulder he still got a tool. `VrClimb.WallNear` counted only what has no body or a kinematic one, and a ship's hull is a body that can move; now what weighs 100 kg or more counts as a wall too, and the rule also holds at the shoulder (the scanner's place), no longer only at the hips and the back.
+
+Raik's seventh test of Hachimaki (2026-12-05), "not perfectly real, but more pleasant", flying at an antenna and
+taking it:
+- The turn that tips him across the antenna (from not meeting his middle) less: on an edge or a bar only 0.3 of
+  what does not go about its line counts (`TiltShare`).
+- With the hand held far out to the side the turn round the antenna is the strong one; that is what
+  `ClimbSwing.Spin` gives by itself, and it stays.
+- Taking it near his middle, no pirouette: where the hold lies less than 0.3 m beside the body's way
+  (`ClimbSwing.Beside`), the body goes on past it (`StartPast`: the catch simple climbing has on an edge, `Stretch`,
+  the hand staying and the arm braking with the handle's 900 N), and is turned so the head looks at the hold
+  (`FaceHold`, `ClimbSwing.Facing`, over 0.4 s, at most 3 rad/s, to within 12°). Stopped within 0.8 m it is drawn
+  back softly as ever; farther, the hand lets go and he flies on backwards, looking at the antenna. From 3 m/s
+  that is 0.5 m of way, from about 3.8 m/s the arm is too short.
+Not yet seen in the headset. The log says "... lies N m beside the body's way ...: the body goes on past it" and
+"too fast for the arm".

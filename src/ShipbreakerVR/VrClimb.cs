@@ -1272,6 +1272,7 @@ namespace ShipbreakerVR
             if (pulling == 0)
             {
                 bodySpin = Vector3.zero;
+                FaceHold();
                 foreach (var hand in Hands)
                     if (Pushes(hand)) Push(hand);
                 blocked = false;
@@ -1284,6 +1285,7 @@ namespace ShipbreakerVR
             foreach (var hand in Hands)
                 if (Pushes(hand)) Push(hand);
             Twist(dt, out var twistLeft, out var twistRight);
+            FaceHold();
             var velocity = player.velocity;
             var holdsVelocity = Vector3.zero;
             // Realistic climbing: on a fixed hold each arm speeds the body up or slows it down by at most armAccel, and the
@@ -1582,6 +1584,80 @@ namespace ShipbreakerVR
             if (gagarinLogs++ < 60) Plugin.Log.LogInfo($"Climbing: the swing round the {hand.Name} hand {why}, the hold is the hand's");
         }
 
+        // Raik's seventh test (2026-12-05), "not perfectly real, but more pleasant": flying at an antenna and taking
+        // it, (1) the turn that tips him across it, from not meeting his middle, should be less (TiltShare); (2) with
+        // the hand held far out to the side the turn round it should be the strong one; and (3) taking it near his
+        // middle he should not spin a pirouette round it: the body goes on past the hold, is turned to face it by the
+        // arm it holds with, and hangs on the long arm; slow or strong enough it is held, too fast the hand is lost,
+        // and he flies on backwards, still looking at the antenna.
+        // (3) is the catch climbing has on an edge without inertia (Stretch): the hand stays, the body goes on,
+        // braked with the handle's force, here until it is stopped (then drawn back softly) or ArmLong away (then
+        // the hand lets go). Meanwhile, and a little after, the body is turned so the head looks at the hold
+        // (FaceHold).
+        private const float BesideNear = 0.3f;
+        private const float TiltShare = 0.3f;
+        private const float ArmLong = 0.8f;
+        private const float FaceTime = 0.4f;
+        private const float FaceMost = 3f;
+        private const float FaceWithin = 12f;
+        private const float FaceFor = 2.5f;
+        private static Hand faceHand;
+        private static float faceUntil;
+        private static Vector3 pastFrom;
+
+        private static void StartPast(Hand hand, Vector3 way, float beside)
+        {
+            var scale = VrCamera.WorldScale;
+            hand.Stretch = true;
+            hand.StretchWay = way.normalized;
+            hand.StretchBrake = ClimbContact.HandleForce / ClimbContact.BrakeMass * scale;
+            // As a swing on a surface: not let go for passing the head, the arm's length decides here.
+            hand.StretchSwing = true;
+            hand.Input.Buzz(0.8f, 0.08f);
+            faceHand = hand;
+            faceUntil = Time.time + FaceFor;
+            pastFrom = player.position;
+            if (gagarinLogs++ < 60)
+                Plugin.Log.LogInfo($"Climbing: the {hand.Name} hand's hold lies {beside:0.00} m beside the body's way at {way.magnitude / scale:0.0} m/s: the body goes on past it on the long arm and is turned to face it");
+        }
+
+        // From Pull, each step: the body turned to look at the hold it went past, and the hand lost where the arm ends.
+        private static void FaceHold()
+        {
+            var hand = faceHand;
+            if (hand == null) return;
+            var head = VrCamera.Instance != null ? VrCamera.Instance.transform : null;
+            if (!hand.Holding || !IsGagarin || head == null || Time.time > faceUntil)
+            {
+                faceHand = null;
+                return;
+            }
+            var scale = VrCamera.WorldScale;
+            if (hand.Stretch && (player.position - pastFrom).magnitude > ArmLong * scale)
+            {
+                var hold = Hold(hand);
+                var speed = (player.velocity - (hand.Body != null ? hand.Body.GetPointVelocity(hold) : Vector3.zero)).magnitude;
+                hand.Stretch = false;
+                hand.StretchSwing = false;
+                hand.PressedAt = -1f;
+                hand.Input.Buzz(1f, 0.12f);
+                faceHand = null;
+                LetGo(hand, false, $"too fast for the arm, {ArmLong:0.0} m past the hold, flies on at {speed / scale:0.0} m/s looking back at it");
+                return;
+            }
+            var to = Hold(hand) - head.position;
+            if (to.sqrMagnitude < 1e-4f) return;
+            var turn = ClimbSwing.Facing(head.forward, to, head.up);
+            var angle = turn.magnitude * Mathf.Rad2Deg;
+            if (angle < FaceWithin)
+            {
+                if (!hand.Stretch) faceHand = null;
+                return;
+            }
+            bodySpin += Vector3.ClampMagnitude(turn / FaceTime, FaceMost);
+            spinAt = Time.time;
+        }
+
         private static bool SwingHolds(Hand hand) => hand == swingHand && Time.time < swingHeldUntil && IsGagarin;
         private static Hand swingHand;
         private static float bothHeldAt = -10f;
@@ -1756,11 +1832,35 @@ namespace ShipbreakerVR
                     var fromGlide = glideSpin.magnitude > 0.2f;
                     var begins = fromGlide ? swingArmed
                         : ClimbSwing.Begins(way.magnitude / scale, SwingFrom, freeFlight, FreeFor, Time.time - bothHeldAt < BothHandsAgo);
-                    holdSpin = !begins ? Vector3.zero : fromGlide ? glideSpin : Vector3.ClampMagnitude(ClimbSwing.Spin(arm, way, SwingLeastArm * scale), SwingMost);
+                    holdSpin = Vector3.zero;
+                    var past = false;
+                    if (begins && fromGlide) holdSpin = glideSpin;
+                    else if (begins)
+                    {
+                        // How far beside the body's way the hold lies. Far out (the hand held out to the side) the
+                        // body goes round the hold; near the body's middle it goes on past it instead (StartPast).
+                        var beside = ClimbSwing.Beside(arm, way) / scale;
+                        past = beside < BesideNear;
+                        if (!past)
+                        {
+                            holdSpin = ClimbSwing.Spin(arm, way, SwingLeastArm * scale);
+                            // On an edge or a bar (an antenna): mostly about its line. What tips the body over
+                            // across it, from a hold above or below the body's middle, counts TiltShare.
+                            var line = one.EdgeLine != Vector3.zero && one.Anchor != null ? one.Anchor.TransformDirection(one.EdgeLine)
+                                : TryGetBar(one.Input, out var bar) ? bar : Vector3.zero;
+                            if (line != Vector3.zero)
+                            {
+                                var about = ClimbSwing.About(holdSpin, line);
+                                holdSpin = about + (holdSpin - about) * TiltShare;
+                            }
+                            holdSpin = Vector3.ClampMagnitude(holdSpin, SwingMost);
+                        }
+                        else StartPast(one, way, beside);
+                    }
                     swinging = holdSpin.magnitude >= SwingEnds;
                     if (gagarinLogs++ < 60)
                         Plugin.Log.LogInfo($"Climbing: the {one.Name} hand holds at {way.magnitude / scale:0.0} m/s after {Mathf.Min(freeFlight, 99f):0.0} s without a hold: "
-                            + (swinging ? $"the body swings round it, {holdSpin.magnitude * Mathf.Rad2Deg:0} °/s at first, {holdSpin.magnitude * SwingCalm * Mathf.Rad2Deg:0}° in all" : "no swing"));
+                            + (swinging ? $"the body swings round it, {holdSpin.magnitude * Mathf.Rad2Deg:0} °/s at first, {holdSpin.magnitude * SwingCalm * Mathf.Rad2Deg:0}° in all" : past ? "the body goes on past it" : "no swing"));
                     // That free flight is used up: what follows on this hold and the next is the arms' own.
                     freeFlight = 0f;
                 }

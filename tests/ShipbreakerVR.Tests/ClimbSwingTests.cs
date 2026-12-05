@@ -30,6 +30,26 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
+        public void AHoldStraightAheadLiesNotBesideTheWayOneHeldOutDoes()
+        {
+            var way = new Vector3(0f, 0f, 3f);
+            Assert.Equal(0f, ClimbSwing.Beside(new Vector3(0f, 0f, -0.6f), way), 4);
+            Assert.Equal(0.6f, ClimbSwing.Beside(new Vector3(-0.6f, 0f, 0f), way), 4);
+        }
+
+        [Fact]
+        public void FacingTurnsTheShortWayRoundToTheHold()
+        {
+            // The hold to the right of where one looks: a quarter turn about up.
+            var turn = ClimbSwing.Facing(Vector3.forward, Vector3.right, Vector3.up);
+            Assert.Equal(Mathf.PI / 2f, turn.magnitude, 3);
+            Assert.True(turn.y > 0f);
+            // Looking at it already: none. Straight behind: half a turn about up.
+            Assert.Equal(0f, ClimbSwing.Facing(Vector3.forward, Vector3.forward * 2f, Vector3.up).magnitude, 4);
+            Assert.Equal(Mathf.PI, ClimbSwing.Facing(Vector3.forward, Vector3.back, Vector3.up).magnitude, 3);
+        }
+
+        [Fact]
         public void ASwingBeginsOnlyComingAtSpeed()
         {
             Assert.True(ClimbSwing.Begins(1.9f, 1.2f, 5f, 1.2f, false));
