@@ -191,6 +191,15 @@ namespace ShipbreakerVR
             public bool ThumbLogged;
             // How far the fingers are closed (0 open, 1 the full bend), and towards what.
             public float Closed;
+            // How far the index finger is held out of the fist (Curl), and whether it is asked for.
+            public float Point;
+            public bool Pointing;
+            // How far the thumb is held up out of the fist (Curl, ThumbUp), and whether it is asked for.
+            public float ThumbOut;
+            public bool ThumbsUp;
+            // The stiff index finger is on something now (Poke).
+            public bool Poking;
+            public float PointLogAt;
             public bool Fist;
             // How far the open hand's fingers are straight at a button (VrButtons.AtButton).
             public float Straight;
@@ -360,7 +369,8 @@ namespace ShipbreakerVR
         // was straight (Raik). The mod's own stretch (VrToolModels.Reach) comes on top afterwards, as before.
         public static void KeepLength()
         {
-            if (!Find()) return;
+            // With VR off the arms are the game's (F3: as the flat game).
+            if (!VrXr.IsRunning || !Find()) return;
             KeepLength(LeftArm);
             KeepLength(RightArm);
         }
@@ -549,8 +559,29 @@ namespace ShipbreakerVR
         public static void LateUpdate()
         {
             if (!Find()) return;
-            Shorten(LeftArm);
-            Shorten(RightArm);
+            // With VR off the fingers have the game's length again (F3: as the flat game).
+            var vr = VrXr.IsRunning;
+            if (vr)
+            {
+                Shorten(LeftArm);
+                Shorten(RightArm);
+            }
+            else if (shortened)
+            {
+                Unshorten(LeftArm);
+                Unshorten(RightArm);
+            }
+            shortened = vr;
+            if (flatGrabUntil >= 0f && (vr || Time.time >= flatGrabUntil))
+            {
+                flatGrabUntil = -1f;
+                if (animator != null)
+                {
+                    animator.ResetTrigger(LeftArm.Prep);
+                    animator.SetTrigger(LeftArm.Cancel);
+                    animator.SetBool(LeftArm.Grab, false);
+                }
+            }
             var leftWasDriven = LeftArm.Driven;
             var rightWasDriven = RightArm.Driven;
             var active = VrAim.Active;
@@ -573,8 +604,11 @@ namespace ShipbreakerVR
             Fingers(RightArm, rightWasDriven);
             Pose(LeftArm, active && chargeLeft && !VrChargeByHand.Decoupled && Mirrored(out var hold) ? hold : Quaternion.identity);
             Pose(RightArm, Quaternion.identity);
-            AtControl(LeftArm);
-            AtControl(RightArm);
+            if (vr)
+            {
+                AtControl(LeftArm);
+                AtControl(RightArm);
+            }
             MirrorThumb(active && !VrHand.Right.HoldsTool);
             var detonator = active && equipment == EquipmentController.Equipment.DemoCharge
                 && grab.RightHand.CurrentHandState == HandGrab.HandState.Equipped && VrChargeByHand.DetonatorOut;
@@ -944,6 +978,34 @@ namespace ShipbreakerVR
                 System.Array.Clear(arm.Wrap, 0, arm.Wrap.Length);
                 arm.WrapThumb = 0f;
             }
+            // The one gesture (Raik, 2026-12-05): the index finger held out of the fist, with a hand that is really
+            // free: nothing held, no tool, nothing to take hold of in reach, the grip pressed and the index finger off
+            // the trigger (no pull on it; a little before it counts as pulled, so it does not flicker).
+            // Off the trigger by its touch sensor (VrInput.Hand.IndexOff): a finger lying on the trigger without pulling
+            // it is not held out (Raik, the same evening: by the trigger's pull alone the finger was "always out").
+            // What is in reach decides as the grip is pressed, as ever: there the hand takes hold and is not free. The
+            // fist once made, the finger may come to a wall or a button (Poke).
+            var pointed = arm.Pointing;
+            arm.Pointing = free && grip && squeeze > 0f && arm.Input.IndexOff && VrSettings.HandGestures.Value;
+            // What decided it, each time it changes and once a second while the grip is held on nothing without it
+            // (Raik, 2026-12-05: in the game it "somehow does not work really well").
+            if (arm.Driven && grip && (arm.Pointing != pointed || (!arm.Pointing && !tool && Time.unscaledTime >= arm.PointLogAt)) && pointLogs < 200)
+            {
+                pointLogs++;
+                arm.PointLogAt = Time.unscaledTime + 1f;
+                Plugin.Log.LogInfo($"Hands: {arm.Name} index finger {(arm.Pointing ? "points" : "does not point")}: hand {hand.State}{(tool ? " with a tool" : "")}{(support ? ", supporting" : "")}, grip {arm.Input.GripValue:0.00} (closes {squeeze:0.00}), trigger {arm.Input.TriggerValue:0.000} (sensor {(arm.Input.IndexTouchRaw ? "touch" : "none")}, touch told from a pull of {arm.Input.TouchAtLeastPull:0.000} on, changed {arm.Input.TouchChanges} times, gaps {arm.Input.ShortestGap:0.00} to {arm.Input.LongestGap:0.00} s), at {Time.unscaledTime:0.0} s, "
+                    + $"finger {(arm.Input.IndexOff ? "off the trigger" : arm.Input.IndexSensed ? "on the trigger" : "not sensed")}, flat {arm.Flat:0.0}{(flat ? " (on a surface)" : "")}, at a button {atButton}, out {arm.Point:0.0}");
+            }
+            arm.Point = Mathf.MoveTowards(arm.Point, arm.Pointing ? 1f : 0f, step);
+            // Thumbs up (Raik, 2026-12-06: "as with the index finger, only with the thumb: when it does not touch the
+            // controller, it is thumbs up"): the same free fist, the thumb off the buttons, the stick and the thumb
+            // rest by their touch sensors (VrInput.Hand.ThumbOff). Both at once is the index finger and the thumb out.
+            var up = arm.ThumbsUp;
+            arm.ThumbsUp = free && grip && squeeze > 0f && arm.Input.ThumbOff && VrSettings.HandGestures.Value;
+            if (arm.Driven && arm.ThumbsUp != up && thumbUpLogs++ < 100)
+                Plugin.Log.LogInfo($"Hands: {arm.Name} thumb {(arm.ThumbsUp ? "goes up" : "goes back onto the fist")}: hand {hand.State}, grip {arm.Input.GripValue:0.00} (closes {squeeze:0.00}), "
+                    + $"thumb {(arm.Input.ThumbOff ? "off the controller" : arm.Input.ThumbSensed ? "on the controller" : "not sensed")} (sensors {(arm.Input.ThumbTouchRaw ? "touch" : "none")}), at {Time.unscaledTime:0.0} s");
+            arm.ThumbOut = Mathf.MoveTowards(arm.ThumbOut, arm.ThumbsUp ? 1f : 0f, step);
             arm.Closed = Mathf.MoveTowards(arm.Closed, free ? squeeze : closing ? 1f : 0f, step);
             arm.Flat = Mathf.MoveTowards(arm.Flat, flat ? 1f : 0f, step);
             if (!flat)
@@ -1011,6 +1073,8 @@ namespace ShipbreakerVR
                     if (own)
                     {
                         var to = Mathf.Lerp(IdleBend[i], ToolBend[i], arm.Closed);
+                        // The index finger (the first three joints) held out straight as far as it points.
+                        if (i < 3) to = Mathf.Lerp(to, FlatBend[i], arm.Point);
                         // A hand that comes to lie flat while still a little closed: straight as far as it is flat.
                         to = Mathf.Lerp(Mathf.Lerp(to, FlatBend[i % 3], arm.Flat), FlatBend[i % 3], arm.Straight);
                         Straighten(arm, i, across, Quaternion.AngleAxis(side * to, across) * along, across, arm.Weight);
@@ -1047,8 +1111,10 @@ namespace ShipbreakerVR
                 Turn(arm, arm.Thumb[i], arm.Joints.Length + i, Quaternion.AngleAxis(-side * thumb, along));
             // As the loose hand's thumb, in line, as far as the hand is still open.
             if (own) ThumbInLine(arm, frame * Vector3.right * side, arm.Weight * (1f - arm.Closed), true);
-            if (handle) ThumbOnIndex(arm, frame * Vector3.right * side, amount);
-            else if (arm.Fist) ThumbOnMiddle(arm, frame * Vector3.right * side, amount);
+            // With the index finger held out the thumb lies on the middle finger instead.
+            if (handle && arm.Point < 0.5f) ThumbOnIndex(arm, frame * Vector3.right * side, amount);
+            else if (handle || arm.Fist) ThumbOnMiddle(arm, frame * Vector3.right * side, amount);
+            if (own && arm.ThumbOut > 0f) ThumbUp(arm, along, arm.ThumbOut * arm.Weight);
             // Closed only a little the fingers are still kept out of what they are in, as the loose hand's; closed
             // further, as the fist always was, they are not, and what held the hand back for them (FingerPush) goes
             // back to nothing instead of staying as it was.
@@ -1230,6 +1296,42 @@ namespace ShipbreakerVR
             if (little != null && (arm.Joints[0].position - little.position).sqrMagnitude > 1e-6f)
                 target += (arm.Joints[0].position - little.position).normalized * ThumbAbove * VrCamera.WorldScale;
             var turn = Quaternion.FromToRotation(tip - root.position, target - root.position);
+            root.rotation = Quaternion.Slerp(Quaternion.identity, turn, share) * root.rotation;
+            arm.Set[arm.Joints.Length] = root.localRotation;
+        }
+
+        // Thumbs up, by that share: the thumb's bones in one line, and the whole thumb turned at its base until it
+        // stands up off the fist, from the little finger's knuckle towards the index finger's and beyond, leaning back
+        // a little towards the wrist (ThumbUpBack) as a thumb held up does. On top of where Curl has laid the thumb
+        // this frame.
+        private const float ThumbUpBack = 0.2f;
+        private static int thumbUpLogs;
+
+        private static void ThumbUp(Arm arm, Vector3 along, float share)
+        {
+            var root = arm.Thumb[0];
+            var index = arm.Joints[0];
+            var little = arm.Joints.Length >= 12 ? arm.Joints[9] : null;
+            if (root == null || index == null || little == null || share <= 0f) return;
+            var above = index.position - little.position;
+            if (above.sqrMagnitude <= 1e-10f) return;
+            var up = (above.normalized - along.normalized * ThumbUpBack).normalized;
+            for (var i = 1; i < arm.Thumb.Length; i++)
+            {
+                var joint = arm.Thumb[i];
+                var before = arm.Thumb[i - 1];
+                if (joint == null || before == null) continue;
+                var next = i + 1 < arm.Thumb.Length && arm.Thumb[i + 1] != null ? arm.Thumb[i + 1] : joint.childCount > 0 ? joint.GetChild(0) : null;
+                if (next == null) continue;
+                var bone = next.position - joint.position;
+                var last = joint.position - before.position;
+                if (bone.sqrMagnitude <= 1e-12f || last.sqrMagnitude <= 1e-12f) continue;
+                joint.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(bone, last), share) * joint.rotation;
+                arm.Set[arm.Joints.Length + i] = joint.localRotation;
+            }
+            var end = Tip(arm.Thumb);
+            if (end == null || (end.position - root.position).sqrMagnitude <= 1e-12f) return;
+            var turn = Quaternion.FromToRotation(end.position - root.position, up);
             root.rotation = Quaternion.Slerp(Quaternion.identity, turn, share) * root.rotation;
             arm.Set[arm.Joints.Length] = root.localRotation;
         }
@@ -2238,15 +2340,66 @@ namespace ShipbreakerVR
             var frame = Quaternion.LookRotation(aimed * Vector3.forward, aimed * Vector3.up);
             wrist = OutOfWalls(arm, wrist);
             Touch(arm, ref wrist, ref frame);
+            Poke(arm, ref wrist);
             Grip(arm, held, point, ref wrist, ref frame);
 
             var animated = arm.Wrist.rotation;
             var target = Vector3.Lerp(arm.Wrist.position, wrist, weight);
             if (!arm.Measured) Measure(arm, wrist);
-            var shortBy = VrToolModels.Reach(arm.Upper.parent, arm.Upper, arm.Lower, arm.Wrist, target, Elbow(arm, frame, target));
+            // Swung round a hold or drawn past it (Hachimaki) the body lags behind the hand's hold for a moment: the arm
+            // gets as long as it takes, so the hand stays on the hold to the eye as well (Raik, 2026-12-05: the hand
+            // came off the antenna to the eye and snapped back, though it held all along).
+            var most = held && arm.Gripping && VrClimb.StaysOnHold(arm.Input) ? HoldStretch : VrToolModels.MostStretch;
+            var shortBy = VrToolModels.Reach(arm.Upper.parent, arm.Upper, arm.Lower, arm.Wrist, target, Elbow(arm, frame, target), most);
             Count(arm, weight >= 1f ? shortBy : 0f);
             arm.Wrist.rotation = Quaternion.Slerp(animated, HandRotation(arm, frame, aimed, animated), weight);
             Twist(arm, weight);
+        }
+
+        // The index finger held out of the fist is stiff, unlike the other fingers (Raik, 2026-12-05): it pushes a
+        // button in (its tip counts for VrButtons as every fingertip does, so right at a button nothing holds it
+        // back), and against a wall it does not go in: the hand stops where the fingertip meets it, and what the
+        // controller goes on past that pushes the body off, gently, "because of the little force in a finger"
+        // (PokeStiff N per metre, PokeMost N at most: 0.4 m/s² on 100 kg). A loose thing it meets is pushed as hard.
+        private const float PokeStiff = 600f;
+        private const float PokeMost = 40f;
+        private static readonly RaycastHit[] PokeHits = new RaycastHit[8];
+        private static int pokeLogs;
+        private static int pointLogs;
+
+        private static void Poke(Arm arm, ref Vector3 wrist)
+        {
+            if (!arm.Pointing || arm.Point < 0.8f || arm.Wrist == null || VrButtons.AtButton(arm.Input)) { arm.Poking = false; return; }
+            var knuckle = arm.Joints[0];
+            var last = arm.Joints[2];
+            var body = VrToolCollide.Player();
+            if (knuckle == null || last == null || last.childCount == 0 || body == null) { arm.Poking = false; return; }
+            // The finger as it was drawn last, moved to where the hand goes now.
+            var shift = wrist - arm.Wrist.position;
+            var from = knuckle.position + shift;
+            var along = last.GetChild(0).position - knuckle.position;
+            var length = along.magnitude;
+            if (length < 1e-4f) { arm.Poking = false; return; }
+            var way = along / length;
+            var count = Physics.RaycastNonAlloc(from, way, PokeHits, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var nearest = -1;
+            for (var i = 0; i < count; i++)
+            {
+                var collider = PokeHits[i].collider;
+                if (collider == null || collider.transform.root == body.transform.root || VrLooseTools.Owns(collider)) continue;
+                if (nearest < 0 || PokeHits[i].distance < PokeHits[nearest].distance) nearest = i;
+            }
+            if (nearest < 0) { arm.Poking = false; return; }
+            var hit = PokeHits[nearest];
+            var deep = length - hit.distance;
+            wrist -= way * deep;
+            var force = Mathf.Min(deep / VrCamera.WorldScale * PokeStiff, PokeMost);
+            var push = way * (force * Time.deltaTime);
+            if (!body.isKinematic) body.AddForce(-push, ForceMode.Impulse);
+            var other = hit.rigidbody;
+            if (other != null && !other.isKinematic) other.AddForceAtPosition(push, hit.point, ForceMode.Impulse);
+            if (!arm.Poking && pokeLogs++ < 20) Plugin.Log.LogInfo($"Hands: {arm.Name} index finger meets '{hit.collider.name}', stiff: the hand stops there and pushes the body off with up to {PokeMost:0} N");
+            arm.Poking = true;
         }
 
         // A hand that holds on stays fixed on the thing held, as Raik asked: it no longer turns with its controller, so its
@@ -2296,7 +2449,9 @@ namespace ShipbreakerVR
                 // from the controller anew, not while the controller points into the surface.
                 // A light part carried along (VrClimb.HeldRigid, up to 10 kg) is one with the hand: it keeps the turn it took
                 // hold with on the part, and the part goes where the controller turns.
-                else if (flat && !VrClimb.HeldFree(arm.Input) && !VrClimb.HeldRigid(arm.Input))
+                // Nor with Hachimaki's trigger held (VrClimb.HeldFixed; Raik, 2026-12-05: "with the trigger the hands should
+                // no longer turn on the walls, that is really holding fast"): the hand keeps the turn it shows.
+                else if (flat && !VrClimb.HeldFree(arm.Input) && !VrClimb.HeldRigid(arm.Input) && !VrClimb.HeldFixed(arm.Input))
                 {
                     var rig = Rig();
                     var turned = rig * (RigLocal(frame) * Quaternion.Inverse(arm.GripController)) * Quaternion.Inverse(rig);
@@ -3445,6 +3600,38 @@ namespace ShipbreakerVR
             }
             if (arm.Thumb[0] != null) arm.Thumb[0].localScale = Vector3.one;
             if (arm.Thumb[1] != null) arm.Thumb[1].localScale = Vector3.one * ThumbLength;
+        }
+
+        private static bool shortened;
+        // How much longer an arm may get to keep its hand on a hold the body is drawn past on the long arm (VrClimb.
+        // StaysOnHold): a little more than ever, the body's way ends where the arm does (VrClimb.ArmReach). At first up
+        // to three times its length, also while swinging: "the arm is stretched by that; the body is not deformed"
+        // (Raik, 2026-12-05). Swinging, the body now keeps to the hand at once instead.
+        private const float HoldStretch = 0.4f;
+        private static float flatGrabUntil = -1f;
+        private const float FlatGrabTime = 0.45f;
+
+        // With VR off, as the mod's own thing is collected (VrFlatCollect): the left hand's grab of the game's
+        // animator for a moment, through the parameters HandGrab sets (Fingers).
+        public static void FlatGrab()
+        {
+            if (VrXr.IsRunning || !Find() || animator == null) return;
+            animator.ResetTrigger(LeftArm.Cancel);
+            animator.SetTrigger(LeftArm.Prep);
+            animator.SetBool(LeftArm.Grab, true);
+            flatGrabUntil = Time.time + FlatGrabTime;
+        }
+
+        // The fingers at the game's size again.
+        private static void Unshorten(Arm arm)
+        {
+            for (var finger = 0; finger < arm.Joints.Length / 3; finger++)
+            {
+                var root = arm.Joints[finger * 3];
+                if (root != null) root.localScale = Vector3.one;
+            }
+            if (arm.Thumb[0] != null) arm.Thumb[0].localScale = Vector3.one;
+            if (arm.Thumb[1] != null) arm.Thumb[1].localScale = Vector3.one;
         }
 
         // A finger's length from its base joint to the tip of its last bone, as the skeleton has it.

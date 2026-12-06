@@ -316,8 +316,8 @@ namespace ShipbreakerVR
         // when reeling stops (if shorter) and when it starts (if longer); what speed one has stays.
         // Also in the flat game, while the mod is loaded (Raik, 2026-11-27: VR off with F3, the fix stays): its own step
         // in VrFrame, which runs with VR off as well, and a key or gamepad that holds the reel starts it there too.
-        private static readonly AccessTools.FieldRef<GrapplingHook, LaserRope> RopeOf = AccessTools.FieldRefAccess<GrapplingHook, LaserRope>("m_GrapplingRope");
-        private static readonly AccessTools.FieldRef<LaserRope, float> RopeLength = AccessTools.FieldRefAccess<LaserRope, float>("mTotalLength");
+        internal static readonly AccessTools.FieldRef<GrapplingHook, LaserRope> RopeOf = AccessTools.FieldRefAccess<GrapplingHook, LaserRope>("m_GrapplingRope");
+        internal static readonly AccessTools.FieldRef<LaserRope, float> RopeLength = AccessTools.FieldRefAccess<LaserRope, float>("mTotalLength");
         private const float ShortestRope = 0.5f;
         private static bool wasReeling;
 
@@ -832,7 +832,7 @@ namespace ShipbreakerVR
 
         private static void Postfix(DemoChargeController __instance)
         {
-            if (Target(__instance) == null) return;
+            if (!VrXr.IsRunning || Target(__instance) == null) return;
             var equipment = GameRefs.Equipment;
             if (equipment == null || (!equipment.IsNothingEquipped && equipment.CurrentEquipment == EquipmentController.Equipment.DemoCharge)) return;
             Clear.Invoke(__instance, null);

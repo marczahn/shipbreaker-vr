@@ -19,6 +19,22 @@ namespace ShipbreakerVR
         // The aim pose points where the controller points; the device (grip) pose runs along the handle, tilted upward.
         public static readonly InputFeatureUsage<Vector3> PointerPosition = new InputFeatureUsage<Vector3>("PointerPosition");
         public static readonly InputFeatureUsage<Quaternion> PointerRotation = new InputFeatureUsage<Quaternion>("PointerRotation");
+        // The trigger's touch sensor ('Oculus Touch Controller OpenXR' has it, also over Virtual Desktop; not every
+        // controller or runtime does).
+        public static readonly InputFeatureUsage<bool> TriggerTouch = new InputFeatureUsage<bool>("TriggerTouch");
+        // The thumb rest's touch sensor, where a controller and the plugin have it (the buttons' and the stick's are
+        // CommonUsages).
+        public static readonly InputFeatureUsage<bool> ThumbrestTouch = new InputFeatureUsage<bool>("ThumbrestTouch");
+        // A stick moved this far has a thumb on it, whatever its sensor tells.
+        private const float ThumbOnStick = 0.2f;
+        // A trigger pulled this far has a finger on it, whatever its sensor tells; and a finger is off only after this
+        // long without a touch, in seconds: the sensors flicker.
+        private const float FingerOnTrigger = 0.05f;
+        // 0.8 s since Raik's word of 2026-12-05: "lying on is the default, held out is what takes a little effort". The
+        // sensor only tells touch or none, not how far off the finger is, so the effort is in the time it is held off.
+        private const float FingerOffAfter = 0.8f;
+        // The thumb counts as off sooner (Raik, 2026-12-06: 0.4 s to try, then he decides for good).
+        private const float ThumbOffAfter = 0.4f;
         // The grip's button closes the empty hand (VrHands.Curl) from SqueezeFrom of its travel (a finger resting on it)
         // to SqueezeFull.
         private const float SqueezeFrom = 0.03f;
@@ -54,6 +70,34 @@ namespace ShipbreakerVR
             public bool Valid;
             public bool Tracked;
             public float TriggerValue;
+            // The index finger is off the trigger: its touch sensor has told of touches before and tells of none for
+            // FingerOffAfter now, nor is the trigger pulled. Without such a sensor never (VrHands: pointing).
+            public bool IndexSensed;
+            private float indexTouchedAt = -10f;
+            private bool indexDead;
+            // What the trigger's sensor itself told last, and the smallest pull it told of a touch with so far (1 = never):
+            // a runtime that makes the touch up from the pull never tells of one at no pull at all (VrHands' log).
+            public bool IndexTouchRaw;
+            // How often the sensor's telling changed, and the shortest and longest time it told of no touch between two
+            // touches so far, in seconds (VrHands' log): a finger lying on the trigger that the sensor loses now and then
+            // shows as many short gaps.
+            public int TouchChanges;
+            public float ShortestGap = 99f;
+            public float LongestGap;
+            private float goneSince = -1f;
+            public float TouchAtLeastPull = 1f;
+            private float untouchedSince = -1f;
+            public bool IndexOff => Valid && IndexSensed && Time.unscaledTime - indexTouchedAt > FingerOffAfter;
+            // The thumb is off the controller, as the index finger is off the trigger (VrHands: thumbs up; Raik,
+            // 2026-12-06): the touch sensors of the two buttons, the stick and the thumb rest, as many as the controller
+            // has, tell of no touch for FingerOffAfter, and no button is pressed nor the stick moved. Without any such
+            // sensor never; and sensors that tell of no touch while a button is held for a second do not count.
+            public bool ThumbSensed;
+            public bool ThumbTouchRaw;
+            private float thumbTouchedAt = -10f;
+            private float thumbUnsensedSince = -1f;
+            private bool thumbDead;
+            public bool ThumbOff => Valid && ThumbSensed && Time.unscaledTime - thumbTouchedAt > ThumbOffAfter;
             public float GripValue;
             public Vector2 Stick;
             public Button Trigger;
@@ -207,6 +251,48 @@ namespace ShipbreakerVR
                 if (Device.isValid) Device.SendHapticImpulse(0, amplitude, seconds);
             }
 
+            // Where the thumb is, from the touch sensors under it (see ThumbOff). used: a button under it is pressed;
+            // moved: the stick is.
+            private void ReadThumb(bool used, bool moved)
+            {
+                var has = false;
+                var touched = false;
+                if (Device.TryGetFeatureValue(CommonUsages.primaryTouch, out var on)) { has = true; touched |= on; }
+                if (Device.TryGetFeatureValue(CommonUsages.secondaryTouch, out on)) { has = true; touched |= on; }
+                if (Device.TryGetFeatureValue(CommonUsages.primary2DAxisTouch, out on)) { has = true; touched |= on; }
+                if (Device.TryGetFeatureValue(ThumbrestTouch, out on)) { has = true; touched |= on; }
+                ThumbTouchRaw = touched;
+                if (touched)
+                {
+                    thumbUnsensedSince = -1f;
+                    if (thumbDead)
+                    {
+                        thumbDead = false;
+                        Plugin.Log?.LogInfo($"Input: the {Name} controller's thumb sensors tell of a touch after all, they count again");
+                    }
+                }
+                else if (has && used)
+                {
+                    if (thumbUnsensedSince < 0f) thumbUnsensedSince = Time.unscaledTime;
+                    else if (!thumbDead && Time.unscaledTime - thumbUnsensedSince > 1f)
+                    {
+                        thumbDead = true;
+                        ThumbSensed = false;
+                        Plugin.Log?.LogInfo($"Input: a button of the {Name} controller is held for a second without its sensors telling of a thumb: they do not count, no thumbs up with this hand until they do");
+                    }
+                }
+                else thumbUnsensedSince = -1f;
+                if (has && !ThumbSensed && !thumbDead)
+                {
+                    ThumbSensed = true;
+                    var names = new System.Collections.Generic.List<InputFeatureUsage>();
+                    Device.TryGetFeatureUsages(names);
+                    var touch = string.Join(", ", names.FindAll(each => each.name.IndexOf("Touch", System.StringComparison.OrdinalIgnoreCase) >= 0).ConvertAll(each => each.name));
+                    Plugin.Log?.LogInfo($"Input: the {Name} controller tells where the thumb is (its touch sensors: {touch})");
+                }
+                if (touched || used || moved) thumbTouchedAt = Time.unscaledTime;
+            }
+
             public void Read()
             {
                 Valid = VrXr.IsRunning && Get();
@@ -218,11 +304,62 @@ namespace ShipbreakerVR
                 if (Valid)
                 {
                     Device.TryGetFeatureValue(CommonUsages.trigger, out TriggerValue);
+                    // The trigger's touch sensor: the index finger lying on it. It counts only once it has told of a
+                    // touch: a controller or runtime without it would show the finger off for good.
+                    var has = Device.TryGetFeatureValue(TriggerTouch, out var onTrigger);
+                    var touched = has && onTrigger;
+                    if (touched != IndexTouchRaw)
+                    {
+                        TouchChanges++;
+                        if (!touched) goneSince = Time.unscaledTime;
+                        else if (goneSince >= 0f)
+                        {
+                            var gap = Time.unscaledTime - goneSince;
+                            if (gap < ShortestGap) ShortestGap = gap;
+                            if (gap > LongestGap) LongestGap = gap;
+                        }
+                    }
+                    IndexTouchRaw = touched;
+                    if (touched && TriggerValue < TouchAtLeastPull) TouchAtLeastPull = TriggerValue;
+                    // The sensor counts as soon as the controller has it, not only after its first touch (Raik's log,
+                    // 2026-12-05: the left hand, its finger held off from the start, did not point until the trigger
+                    // had been touched once). A sensor that is named but never tells of a touch shows itself when the
+                    // trigger is pulled without one: then it does not count, for good.
+                    // Only held pulled for a second without any touch told: pulled quickly, the pull comes a moment
+                    // before the touch does (Raik's left hand, thrusting, was counted out at once and for good). And
+                    // a touch told later brings the sensor back.
+                    if (touched)
+                    {
+                        untouchedSince = -1f;
+                        if (indexDead)
+                        {
+                            indexDead = false;
+                            Plugin.Log?.LogInfo($"Input: the {Name} controller's trigger sensor tells of a touch after all, it counts again");
+                        }
+                    }
+                    else if (has && TriggerValue > 0.5f)
+                    {
+                        if (untouchedSince < 0f) untouchedSince = Time.unscaledTime;
+                        else if (!indexDead && Time.unscaledTime - untouchedSince > 1f)
+                        {
+                            indexDead = true;
+                            IndexSensed = false;
+                            Plugin.Log?.LogInfo($"Input: the {Name} controller's trigger is held pulled for a second without its sensor telling of a touch: the sensor does not count, no pointing with this hand until it does");
+                        }
+                    }
+                    else untouchedSince = -1f;
+                    if (has && !IndexSensed && !indexDead)
+                    {
+                        IndexSensed = true;
+                        Plugin.Log?.LogInfo($"Input: the {Name} controller's trigger tells where the index finger is");
+                    }
+                    if (touched || TriggerValue > FingerOnTrigger) indexTouchedAt = Time.unscaledTime;
                     Device.TryGetFeatureValue(CommonUsages.grip, out GripValue);
                     Device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Stick);
                     Device.TryGetFeatureValue(CommonUsages.primaryButton, out primary);
                     Device.TryGetFeatureValue(CommonUsages.secondaryButton, out secondary);
                     Device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out stickClick);
+                    ReadThumb(primary || secondary || stickClick, Stick.magnitude > ThumbOnStick);
                 }
                 Trigger.Set(TriggerValue >= (Trigger.Down ? ReleaseAt : PressAt));
                 Grip.Set(GripValue >= (Grip.Down ? ReleaseAt : PressAt));

@@ -254,6 +254,7 @@ namespace ShipbreakerVR
                 recenterAt = Time.unscaledTime + RecenterDelay;
                 VrBody.Resync();
                 VrResolution.Started();
+                VrHab.TerminalTurn(true);
             }
             // Don't blindly re-enable on stop: in the Hab the game disabled its camera itself.
             if (!running && wasRunning)
@@ -261,6 +262,10 @@ namespace ShipbreakerVR
                 if (gameCamera != null) gameCamera.enabled = VrCameraSilencer.GameWantsEnabled(gameCamera);
                 VrResolution.Stopped();
                 VrBeltGrapple.Hide();
+                VrToolMirror.Off();
+                VrHab.TerminalTurn(false);
+                VrKiosk.Off();
+                VrDualTools.PutAway(true);
             }
             wasRunning = running;
             VrCameraSilencer.Update(running, vrCamera, gameCamera);
@@ -336,7 +341,8 @@ namespace ShipbreakerVR
             // Hab camera moves become fades in VR: until the view is black the rig stays on the old spot. At the monitor
             // above the bed it stays where it was.
             VrHab.UpdateTransition();
-            if (FollowsHab) VrHabWalk.Update(HabHeading(gameCamera.transform.rotation), gameCamera.transform.position);
+            // Walking is VR's: with VR off the station is the game's again, with its spots and prompts (F3).
+            if (FollowsHab && VrXr.IsRunning) VrHabWalk.Update(HabHeading(gameCamera.transform.rotation), gameCamera.transform.position);
             else VrHabWalk.Stop();
             if (FollowsHab && (VrHab.Holding || VrHab.Staying)) return;
             var cam = gameCamera.transform;

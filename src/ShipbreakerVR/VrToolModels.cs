@@ -86,7 +86,8 @@ namespace ShipbreakerVR
             }
             // The cutter's plain right side gets its left side's detail (VrToolMirror); checked once a second, since the
             // game may swap the model.
-            if (point != null && hand.CurrentEquipmentType == EquipmentController.Equipment.CuttingTool && Time.unscaledTime >= nextMirror)
+            // Only in VR: with VR off the cutter is the game's own (VrToolMirror.Off, from VrCamera as VR stops).
+            if (VrXr.IsRunning && point != null && hand.CurrentEquipmentType == EquipmentController.Equipment.CuttingTool && Time.unscaledTime >= nextMirror)
             {
                 nextMirror = Time.unscaledTime + 1f;
                 VrToolMirror.Apply(point);
@@ -267,7 +268,7 @@ namespace ShipbreakerVR
             // With the charges put on by hand the right hand follows its controller like the left one (VrHands), also
             // after letting go: blending back into the game's stow animation swung the arm round in a wide circle and
             // knocked the charge away (Raik, 2026-11-18).
-            if (VrChargeByHand.Decoupled) weight = 0f;
+            if (VrChargeByHand.Decoupled || !VrXr.IsRunning) weight = 0f;
             PosesRightArm = weight > 0f;
             if (weight <= 0f || vr == null || hand == null || !rigKnown) return;
             var camera = vr.GameCamera;
@@ -468,7 +469,8 @@ namespace ShipbreakerVR
         // Bend, with the collarbone (the shoulder's parent) first turning the shoulder towards a target the arm cannot
         // reach, as one pushes the shoulder forward reaching for something, then the arm getting up to MostStretch
         // longer. Returns how far the wrist still stays short of the target, in meters (0 when it gets there).
-        public static float Reach(Transform collar, Transform root, Transform mid, Transform tip, Vector3 target, Vector3? pole = null)
+        // most: how much longer it may get, MostStretch unless the hand has to stay on its hold (VrHands, Hachimaki).
+        public static float Reach(Transform collar, Transform root, Transform mid, Transform tip, Vector3 target, Vector3? pole = null, float most = MostStretch)
         {
             var length = Vector3.Distance(root.position, mid.position) + Vector3.Distance(mid.position, tip.position);
             var over = Vector3.Distance(root.position, target) - length;
@@ -487,7 +489,7 @@ namespace ShipbreakerVR
             if (distance > length && length > 0.001f)
             {
                 // Both bones get longer by the same share, along their own axes, so the elbow keeps its place on the arm.
-                var factor = Mathf.Min(distance / length, 1f + MostStretch);
+                var factor = Mathf.Min(distance / length, 1f + most);
                 Stretch(mid, factor);
                 Stretch(tip, factor);
                 length *= factor;

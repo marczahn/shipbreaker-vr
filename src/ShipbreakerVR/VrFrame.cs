@@ -48,6 +48,7 @@ namespace ShipbreakerVR
             ("frame statistics", VrPerformance.FrameStart),
             ("load trace", () => VrLoadTrace.EndFrame(VrCamera.Instance)),
             ("diagnostics", () => VrDiagnostics.Update(VrCamera.Instance)),
+            ("body tracking", VrBodyTracking.Update),
             ("local suit", VrSuitLocal.Update),
             ("debris range", VrDebrisRange.Update),
             ("lamp shadows", VrLampShadows.Update),
@@ -58,6 +59,7 @@ namespace ShipbreakerVR
             ("ai node", VrAiNode.Update),
             ("radio", VrRadio.Update),
             ("contract desk", VrContractDesk.Update),
+            ("flat collect", VrFlatCollect.Update),
             ("stow prompt", VrStowPrompt.Update),
             ("radio music", VrRadioMusic.Update),
             ("pickup layer", VrPickupLayer.Update),
@@ -68,6 +70,7 @@ namespace ShipbreakerVR
             ("intercom light", VrHabStations.SpeakerLight),
             ("vr options entry", VrOptionsMenu.Update),
             ("vr options tab", VrOptionsTab.Update),
+            ("menu title", VrMenuTitle.Update),
         };
 
         private static readonly (string Name, System.Action Step)[] FixedSteps =
@@ -76,6 +79,7 @@ namespace ShipbreakerVR
             ("climbing", VrClimb.FixedUpdate),
             ("loose tools", VrLooseTools.FixedUpdate),
             ("shaft pull", VrShaftPull.FixedUpdate),
+            ("grapple swing", VrGrappleSwing.FixedUpdate),
             ("frame statistics", VrPerformance.FixedStep),
         };
 
@@ -98,6 +102,7 @@ namespace ShipbreakerVR
 
         private static readonly (string Name, System.Action Step)[] PlacedSteps =
         {
+            ("body shape", VrBodyShape.Place),
             ("climbing", VrClimb.RigPlaced),
             ("pull off", VrPullOff.Update),
             ("device punch", VrDevicePunch.Update),

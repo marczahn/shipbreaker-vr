@@ -209,7 +209,7 @@ namespace ShipbreakerVR
         {
             if (Second == EquipmentController.Equipment.None) return;
             var state = GameSession.CurrentGameState;
-            if (!Enabled || !VrSettings.AimWithHand.Value || (state != GameSession.GameState.Gameplay && state != GameSession.GameState.Paused))
+            if (!Enabled || !VrXr.IsRunning || !VrSettings.AimWithHand.Value || (state != GameSession.GameState.Gameplay && state != GameSession.GameState.Paused))
             {
                 PutAway(true);
                 return;

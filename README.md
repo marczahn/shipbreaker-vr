@@ -137,7 +137,7 @@ menus still work with the controllers.
 | Take a tool | Reach to where it sits and squeeze the grip: grapple at the right hip, detonator at the left hip, demo charges behind your lower back (with either hand), cutter over the right shoulder, scanner at the right side of the helmet. The controller buzzes when you are there. The grapple and the detonator hang where you can see them. Left-handed? **Handedness** in the VR options mirrors all places. |
 | Flashlight | Reach to the left side of the helmet with the left hand and squeeze the grip to switch it on or off. |
 | Put it away | Let go of the grip. With **Extended tool physics** on, do that at the tool's place; anywhere else the tool stays afloat. |
-| Let a tool go | With **Extended tool physics** on, let go of the cutter, the grapple or the detonator away from its place: it floats where it is, with the shape of its model, on a 5 m line to your hip. Take it again by its grip. A free hand can also take the line and pull the tool in, hand over hand. |
+| Let a tool go | With **Extended tool physics** on, let go of the cutter, the grapple or the detonator away from its place: it floats where it is, with the shape of its model, on a 5 m line to your hip. Take it again by its grip, with your hand roughly as it holds the tool: turned 90 degrees or more across your hand, the tool does not come into the hand, you hold it as an object and change your hold. A free hand can also take the line and pull the tool in, hand over hand. |
 | Hold a tool with both hands | With **Extended tool physics** on, take hold of the cutter or the grapple with your free hand anywhere on it. The grapple follows your hand more quickly then; the cutter gets steadier, for precise cuts. |
 | Hold two tools at once | While one hand holds the cutter, the grapple or the demo charges, take another of them with your other hand. Each hand's trigger and buttons work its own tool. |
 | Hand a tool to the other hand | Squeeze the grip of the other hand right at the tool's grip, hand next to hand. Further along the tool the second hand only holds it. |
@@ -261,7 +261,11 @@ The ones you are most likely to need:
   looking up or down does not tip the turn.
 - **Head height** and **Head sideways:** move your view if you seem to sit too low or off to one side in the suit.
 - **Hand tilt:** tips the hands and tools forward or back against the controllers, if aiming feels bent.
-- **Helmet:** the helmet frame follows your head, is hidden, or stays as in the game.
+- **Hand gestures** (Physics, *Experimental*): on, a free hand with the grip pressed points while the index finger is off the trigger, the finger stiff, and gives a thumbs up while the thumb is off the buttons and the stick; off, the fist stays a fist. Needs controllers that sense touch; tested only with the Quest 3's.
+- **Show helmet:** on, the helmet frame is around your view and follows your head; off, the view is clear.
+- **Helmet glass:** shows the glass in front of your face, with or without the helmet frame: a trace of dust, the sun's reflection, and cracks and holes when your suit is damaged.
+- **Glass dust and glare:** how strong the dust and the sun's reflection are (0 is off; cracks still show).
+- **Glass damage:** damage to your suit shows as cracks and holes of the VR mod, as the game's own cracks, or both.
 - **Visor size**, **Visor distance** and **Visor height:** where and how large the display in your visor appears.
 - **Thrust control type:** set it to *Off* if you fly with mouse and keyboard or a gamepad.
 - **Thrust deadzone** and **Full thrust at:** how far you move the left controller before thrust starts and for full
@@ -283,6 +287,12 @@ The ones you are most likely to need:
 - **Upright body:** your suit's body stays upright and faces your hands while you look around, and leans with you, so
   your hands reach the controllers the same way wherever you look. Switch it off to let the body turn with every look,
   as before.
+- **Body tracking** (Physics, *Experimental*, off by default): your suit's body stands as your real body does. It
+  faces where your chest faces while your head turns freely, and bends forward with you. It needs the headset's body
+  tracking handed on to the PC (OpenXR extension `XR_FB_body_tracking`) and is **tested only with a Quest 3 over
+  Virtual Desktop**: allow body tracking on the headset, switch on *Forward tracking data to PC* in Virtual Desktop
+  (its sub-switches *Emulate SteamVR Vive trackers* and *Emulate Index controllers* are not needed), and restart the game after switching the option on. With other headsets or
+  connections (Steam Link, Quest Link, SteamVR headsets) it will most likely do nothing; nothing else changes then.
 - **Walk in the station:** walk freely between shifts instead of hopping between spots (see
   [Free walking in the station](#free-walking-in-the-station)).
 - **Performance display:** shows the frame rate in the visor, to see what a setting changes.

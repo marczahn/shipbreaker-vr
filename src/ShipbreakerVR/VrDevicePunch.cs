@@ -40,6 +40,8 @@ namespace ShipbreakerVR
             public bool Known;
             public float Speed;
             public bool On;
+            // The fist is on anything solid at all (Thud).
+            public bool OnAny;
             public float BlowAt = -10f;
             public float BuzzUntil;
             public float BuzzStrength;
@@ -84,6 +86,14 @@ namespace ShipbreakerVR
             Step(VrInput.Right, Arms[1]);
         }
 
+        // A blow as it is heard through the suit: the game's sound of that hand taking hold, at the head.
+        private static void Sound(VrInput.Hand input)
+        {
+            var head = VrCamera.Instance != null ? VrCamera.Instance.transform : null;
+            if (head != null)
+                BBI.Unity.Game.AudioViewSystem.RequestOneShotSFX(new Carbon.Audio.WwiseShortID(input.IsLeft ? VrShoulderStow.GrabSoundLeft : VrShoulderStow.GrabSoundRight), head);
+        }
+
         private static void Step(VrInput.Hand input, Arm arm)
         {
             // A blow is felt for its time, whatever the hand does after it.
@@ -108,7 +118,7 @@ namespace ShipbreakerVR
                 && !VrChargeByHand.Holds(input);
             if (!fist || speed > Jump)
             {
-                arm.On = false;
+                arm.On = arm.OnAny = false;
                 return;
             }
             var at = rig.TransformPoint(local);
@@ -125,6 +135,25 @@ namespace ShipbreakerVR
             if (device != null)
                 for (var i = 0; i < count && !touches; i++)
                     touches = !Found[i].isTrigger && Found[i].attachedRigidbody == ship;
+            // A blow of the fist on anything else, a wall, a sign, whatever (Raik, 2026-12-05: "it is simply more real
+            // that one hears it, even if it does nothing"): the sound and a buzz, nothing more. The sparks and the
+            // stripping stay with the devices below.
+            var equipment = GameRefs.Equipment;
+            var own = equipment != null ? equipment.transform.root : null;
+            var solid = false;
+            for (var i = 0; i < count && !solid; i++)
+                solid = !Found[i].isTrigger && (own == null || Found[i].transform.root != own) && !VrLooseTools.Owns(Found[i]);
+            var cameAny = solid && !arm.OnAny;
+            arm.OnAny = solid;
+            if (cameAny && !touches && Punch.Lands(fastest, From, true, Time.time - arm.BlowAt, Again))
+            {
+                arm.BlowAt = Time.time;
+                arm.BuzzStrength = 0.6f;
+                arm.BuzzUntil = Time.time + 0.12f;
+                input.Buzz(arm.BuzzStrength, 0.05f);
+                Sound(input);
+                if (logs++ < 60) Plugin.Log.LogInfo($"Device punch: {input.Name} fist strikes something at {fastest:0.0} m/s: only heard");
+            }
             var came = touches && !arm.On;
             arm.On = touches;
             if (!came || step.sqrMagnitude < 1e-10f) return;
@@ -151,6 +180,12 @@ namespace ShipbreakerVR
             arm.BuzzUntil = Time.time + Mathf.Lerp(BuzzFirst, BuzzLast, share);
             input.Buzz(arm.BuzzStrength, 0.05f);
             VrPullOff.Blow(device, ship, hit.point, hit.normal);
+            // The blow's own sound (Raik, 2026-11-22: he felt and heard nothing; kept for this release, 2026-12-05): the
+            // part's sound above is out at the device, in a vacuum not heard. The fist is the suit's: the game's sound of
+            // that hand taking hold, played at the head as what comes through the suit (as putting a thing in the
+            // backpack does, VrShoulderStow). A first try; Raik and Marc may choose another.
+            Sound(input);
+
             if (logs++ < 60)
                 Plugin.Log.LogInfo($"Device punch: {input.Name} fist strikes '{name}' at {fastest:0.0} m/s, blow {blows} of {Blows}, {Punch.Left(blows, Blows) * 100f:0} % of it left");
             if (blows < Blows)

@@ -43,9 +43,18 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> BracedPush;
         public static ConfigEntry<bool> ToolPhysics;
         public static ConfigEntry<bool> BodyPhysics;
+        public static ConfigEntry<bool> BodyTracking;
         public static ConfigEntry<bool> ShaftPull;
+        public static ConfigEntry<bool> ShaftPullTools;
+        public static ConfigEntry<VrGrappleSwing.Mode> GrappleMode;
         public static ConfigEntry<bool> FreeWalking;
         public static ConfigEntry<VrHelmet.Mode> Helmet;
+        public static ConfigEntry<bool> HelmetShown;
+        public static ConfigEntry<bool> VisorGlassOn;
+        public static ConfigEntry<float> VisorGlass;
+        public static ConfigEntry<VrVisorGlass.Cracks> GlassCracks;
+        public static ConfigEntry<float> GlassDistance;
+        public static ConfigEntry<int> GlassTest;
         public static ConfigEntry<VrResolution.AntiAliasing> AntiAliasing;
         public static ConfigEntry<float> ResolutionScale;
         public static ConfigEntry<float> StationResolution;
@@ -73,6 +82,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> NewCutter;
         public static ConfigEntry<bool> TwoTools;
         public static ConfigEntry<bool> Climbing;
+        public static ConfigEntry<bool> HandGestures;
         public static ConfigEntry<bool> ShoulderStow;
         public static ConfigEntry<bool> UprightBody;
         public static ConfigEntry<bool> Stabilized;
@@ -98,8 +108,22 @@ namespace ShipbreakerVR
         private static readonly Dictionary<ConfigEntryBase, Texts> Shown = new Dictionary<ConfigEntryBase, Texts>();
 
         // The hint for a setting's option row, in the game's language; null for a setting without one.
-        public static string Hint(ConfigEntryBase entry) =>
-            entry != null && Shown.TryGetValue(entry, out var t) ? VrOptions.L(t.HintEn, t.HintDe) : null;
+        // For a list setting only what tells of the choice that is set (OptionHint).
+        public static string Hint(ConfigEntryBase entry)
+        {
+            if (entry == null || !Shown.TryGetValue(entry, out var t)) return null;
+            var whole = VrOptions.L(t.HintEn, t.HintDe);
+            var value = entry.BoxedValue;
+            if (t.NamesEn == null || !(value is System.Enum)) return whole;
+            if (ActiveHints.TryGetValue(entry, out var kept) && Equals(kept.Value, value) && ReferenceEquals(kept.Whole, whole)) return kept.Text;
+            var text = OptionHint.Active(whole, VrOptions.L(t.NamesEn, t.NamesDe), System.Array.IndexOf(System.Enum.GetValues(value.GetType()), value));
+            ActiveHints[entry] = (value, whole, text);
+            return text;
+        }
+
+        // Asked for each frame the options are open: the part for a setting's value is cut out once.
+        private static readonly Dictionary<ConfigEntryBase, (object Value, string Whole, string Text)> ActiveHints =
+            new Dictionary<ConfigEntryBase, (object, string, string)>();
 
         // The names of a list setting's values in the game's language, in the order of its enum.
         public static string[] Names(ConfigEntryBase entry) =>
@@ -191,6 +215,9 @@ namespace ShipbreakerVR
                 ("Two of cutter, grapple and demo charges can be held at once, one in each hand: while one hand holds one of them, draw another with the other hand. Each hand's trigger and buttons work its own tool. The scanner hides the other hand's tool while it is out; keep that hand's grip and the tool comes back after the scan.",
                     "Zwei von Cutter, Greifhaken und Sprengladungen lassen sich gleichzeitig halten, je eins pro Hand: Während eine Hand eins davon hält, zieht die andere Hand ein weiteres. Trigger und Tasten jeder Hand bedienen ihr eigenes Werkzeug. Der Scanner blendet das Werkzeug der anderen Hand aus; hältst du dort den Grip, kommt es nach dem Scan zurück."),
                 "Needs ZielenMitHand.");
+            HandGestures = Bind("Steuerung", "Handgesten", true,
+                ("Experimental. Hand gestures with a free hand and the grip pressed, nothing to take hold of in reach. Index finger held off the trigger for a moment: the hand points, a fist with the index finger held out, stiff, to push a button or to push yourself gently off a wall. Thumb held off the buttons and the stick for a moment: thumbs up. Needs a controller whose trigger, buttons and stick sense touch; tested only with the Quest 3's. Off: the fist stays a fist.",
+                    "Experimentell. Handgesten mit freier Hand und gedrückter Grifftaste, wenn nichts zum Greifen in Reichweite ist. Zeigefinger einen Moment vom Trigger abgehoben: Die Hand zeigt, eine Faust mit ausgestrecktem, starrem Zeigefinger, zum Knopfdrücken oder um dich sanft von einer Wand wegzuschieben. Daumen einen Moment von Tasten und Stick abgehoben: Daumen hoch. Braucht einen Controller, dessen Trigger, Tasten und Stick Berührung erkennen; nur mit denen der Quest 3 getestet. Aus: Die Faust bleibt eine Faust."));
             Climbing = Bind("Steuerung", "Festhalten", true,
                 ("Grip with a hand that holds no tool, close to a surface, holds on there; moving the hand pulls you along it, hand over hand with both. A light part comes to the hand instead, the station and fixed hulls stay put. Letting go keeps your speed, so you can push off. While the left hand holds on, flying rests. At a control (airlock console, switch) the grip holds on too; A or X works it.",
                     "Grip mit einer Hand ohne Werkzeug, nah an einer Oberfläche, hält dich dort fest; bewegst du die Hand, ziehst du dich daran entlang, mit beiden Händen Hand über Hand. Ein leichtes Teil kommt stattdessen zur Hand, Station und feste Rümpfe bleiben, wo sie sind. Loslassen behält deinen Schwung, so kannst du dich abstoßen. Solange die linke Hand festhält, ruht das Fliegen. An einem Bedienelement (Schleusenkonsole, Schalter) hält der Grip dich ebenfalls fest; bedient wird es mit A oder X."),
@@ -264,14 +291,14 @@ namespace ShipbreakerVR
                 "While it is on, frame times are also logged every 30 s, as with Debug/Diagnose.");
             FlipUi = Bind("Anzeige", "UiSpiegeln", false, "Flip the UI vertically in case it is upside down.");
             ThrustMode = Bind("Steuerung", "Schubmodus", VrFlightComfort.Thrust.Standard,
-                ("What happens when you stop thrusting. Simple: thrust only lasts while you hold it, you brake to a stop by yourself at a third of the brake's strength and fuel, not while holding on or with the grapple. Standard: as in the game, its auto brake slows you to 1 m/s after 3 seconds. Realistic: no auto brake, you keep your speed, and straightening up (left stick pressed in) costs fuel as the maneuvering thrusters do.",
-                    "Was passiert, wenn du keinen Schub gibst. Einfach: Schub wirkt nur, solange du ihn hältst, du bremst von selbst bis zum Stillstand, mit einem Drittel der Bremskraft und des Treibstoffs, nicht beim Festhalten oder mit dem Grappler. Standard: wie im Spiel, seine automatische Bremse verlangsamt dich nach 3 Sekunden auf 1 m/s. Realistisch: keine automatische Bremse, du behältst dein Tempo, und das Aufrichten (linken Stick drücken) kostet Treibstoff wie die Manöverdüsen."),
+                ("What happens when you stop thrusting. Simple: thrust only lasts while you hold it, you brake to a stop by yourself at a third of the brake's strength and fuel, not while holding on or with the grapple. Standard: as in the game, its auto brake slows you to 1 m/s after 3 seconds. Realistic: no auto brake, you keep your speed, and straightening up (left stick pressed in) costs fuel as the maneuvering thrusters do and goes no faster than they could turn you; the brake (Y) is the thrusters' too: no harder than thrusting against your way, for the fuel that takes, so braking takes clearly longer.",
+                    "Was passiert, wenn du keinen Schub gibst. Einfach: Schub wirkt nur, solange du ihn hältst, du bremst von selbst bis zum Stillstand, mit einem Drittel der Bremskraft und des Treibstoffs, nicht beim Festhalten oder mit dem Grappler. Standard: wie im Spiel, seine automatische Bremse verlangsamt dich nach 3 Sekunden auf 1 m/s. Realistisch: keine automatische Bremse, du behältst dein Tempo, und das Aufrichten (linken Stick drücken) kostet Treibstoff wie die Manöverdüsen und geht nicht schneller, als sie dich drehen könnten; auch die Bremse (Y) sind die Düsen: nicht stärker als voller Schub gegen deine Flugrichtung, für den Treibstoff, den das kostet, Bremsen dauert also deutlich länger."),
                 (new[] { "Simple", "Standard", "Realistic" }, new[] { "Einfach", "Standard", "Realistisch" }));
             // Test (Raik, 2026-11-14): whether twisting the arms at a large part turns the body, and from how far.
             ClimbTurning = Bind("Steuerung", "Hangeln", VrClimb.Turning.Einfach,
-                ("How the body moves when both hands hold the same large part that moves. Simple: you move along it but never turn or swing round; you stay level as you are. Realistic: twisting your arms against each other turns you round the part as far as its weight lets you, past a dead zone (Climbing turn dead zone); and your body has inertia: your arms move it only with their force (Arm force), and taking hold it glides on a little (Catch force).",
-                    "Wie sich der Körper bewegt, wenn beide Hände dasselbe große Teil halten, das sich bewegen kann. Einfach: Du bewegst dich daran entlang, drehst und schwenkst dich aber nie; du bleibst in deiner Ebene. Realistisch: Verdrehst du die Arme gegeneinander, drehst du dich um das Teil, so weit sein Gewicht es zulässt, erst nach einer Totzone (Dead Zone für Hangelrotation); außerdem hat dein Körper Trägheit: Deine Arme bewegen ihn nur mit ihrer Kraft (Armkraft), und beim Zugreifen gleitet er kurz nach (Abfangkraft)."),
-                (new[] { "Simple", "Realistic" }, new[] { "Einfach", "Realistisch" }));
+                ("How the body moves when both hands hold the same large part that moves. Simple: you move along it but never turn or swing round; you stay level as you are. Realistic: twisting your arms against each other turns you round the part as far as its weight lets you, past a dead zone (Climbing turn dead zone); and your body has inertia: your arms move it only with their force (Arm force), and taking hold it glides on a little (Catch force). Hachimaki: as Realistic, and with one hand on a fixed hold your way past it is not stopped but swings you round the hand, your view with it; hold the trigger too and the hand stays as it is, turn it and your body slowly turns after it. With both hands on fixed holds, holding a trigger lets you tip your body by tipping the wrists as well. Not for sensitive stomachs.",
+                    "Wie sich der Körper bewegt, wenn beide Hände dasselbe große Teil halten, das sich bewegen kann. Einfach: Du bewegst dich daran entlang, drehst und schwenkst dich aber nie; du bleibst in deiner Ebene. Realistisch: Verdrehst du die Arme gegeneinander, drehst du dich um das Teil, so weit sein Gewicht es zulässt, erst nach einer Totzone (Dead Zone für Hangelrotation); außerdem hat dein Körper Trägheit: Deine Arme bewegen ihn nur mit ihrer Kraft (Armkraft), und beim Zugreifen gleitet er kurz nach (Abfangkraft). Hachimaki: wie Realistisch, und mit einer Hand an einem festen Halt wird dein Schwung daran vorbei nicht abgefangen, sondern schwingt dich um die Hand, die Sicht geht mit; hältst du dazu den Trigger, bleibt die Hand, wie sie ist, und drehst du sie, dreht sich dein Körper langsam hinterher. Mit beiden Händen an festem Halt kippst du den Körper bei gehaltenem Trigger zusätzlich durch Umklappen der Handgelenke. Nichts für empfindliche Mägen."),
+                (new[] { "Simple", "Realistic", "Hachimaki" }, new[] { "Einfach", "Realistisch", "Hachimaki" }));
             ClimbTurnDeadzone = Bind("Steuerung", "HangelnTotzone", 3f,
                 ("With realistic climbing: how far the hands have to be twisted against each other, crosswise, before the body starts to turn. Within it you hold on and move to and fro as before.",
                     "Beim realistischen Hangeln: wie weit die Hände quer gegeneinander verdreht sein müssen, bevor sich der Körper dreht. Darunter hältst du dich fest und bewegst dich wie bisher hin und her."),
@@ -294,14 +321,25 @@ namespace ShipbreakerVR
                 ("Extended world physics. On: holding on to something fixed, the other hand moves heavy parts up to 5 t with a limited force of 250 N, with each hand on a heavy part they push each other apart, and your body weighs 100 kg in these pulls and pushes with extended body physics, otherwise 50 kg. Off: the game's own physics, where such parts do not move.",
                     "Erweiterte Weltphysik. An: Hältst du dich an etwas Festem, bewegt die andere Hand schwere Teile bis 5 t mit begrenzter Kraft von 250 N, mit je einer Hand an zwei schweren Teilen drückst du sie auseinander, und dein Körper wiegt dabei mit erweiterter Körperphysik 100 kg, sonst 50 kg. Aus: die Physik des Spiels, in der solche Teile sich nicht bewegen."));
             ShaftPull = Bind("Steuerung", "SogBisZurSchachtwand", true,
-                ("The processor's and the furnace's pull reaches the whole shaft, up to its walls: parts beside the game's flow are drawn in and off the walls. Only parts, never you. Off: the game's pull, only in the middle of the shaft.",
-                    "Der Sog von Processor und Furnace reicht durch den ganzen Schacht bis an die Wände: Teile neben dem Sog des Spiels werden mit eingezogen und von den Wänden gelöst. Nur Teile, nie du selbst. Aus: der Sog des Spiels, nur in der Mitte des Schachts."));
+                ("The processor's and the furnace's pull reaches the whole shaft, up to its walls: parts beside the game's flow are drawn in and off the walls. Only parts; your own tools only with the option for them. Off: the game's pull, only in the middle of the shaft.",
+                    "Der Sog von Processor und Furnace reicht durch den ganzen Schacht bis an die Wände: Teile neben dem Sog des Spiels werden mit eingezogen und von den Wänden gelöst. Nur Teile; deine eigenen Werkzeuge nur mit der Option dafür. Aus: der Sog des Spiels, nur in der Mitte des Schachts."));
+            ShaftPullTools = Bind("Steuerung", "SogErfasstWerkzeuge", false,
+                ("The processor's and the furnace's pull also takes your tools afloat on their lines (with extended tool physics), anywhere in the shaft, and by the line it draws you in after them: get the tool back or hold on to something. Needs the pull up to the shaft walls. Off: the pull leaves your tools alone.",
+                    "Der Sog von Processor und Furnace erfasst auch deine Werkzeuge, die an ihrer Leine schweben (mit erweiterter Werkzeugphysik), überall im Schacht, und zieht dich über die Leine hinterher: Hol das Werkzeug zurück oder halt dich fest. Braucht den Sog bis zur Schachtwand. Aus: Der Sog lässt deine Werkzeuge in Ruhe."));
+            GrappleMode = Bind("Steuerung", "GrapplerFunktion", VrGrappleSwing.Mode.Normal,
+                ("What the grapple's beam does on things too heavy to pull in. Normal: as in the game. Extended: the beam is a spring. It keeps the length it had when it took hold or when you let go of the reel; fly away from where it holds and it brakes you, stops you and snaps you back, let go at the turning point and you stand still, fly past and you swing around it.",
+                    "Was der Strahl des Grapplers an Dingen tut, die zu schwer zum Heranziehen sind. Normal: wie im Spiel. Erweitert: Der Strahl ist eine Feder. Er behält die Länge, die er beim Festmachen oder beim Loslassen der Rolle hatte; fliegst du von seinem Haltepunkt weg, bremst er dich, hält dich an und schnellt dich zurück, lässt du am Umkehrpunkt los, stehst du still, fliegst du vorbei, schwingst du darum herum."),
+                (new[] { "Normal", "Extended" }, new[] { "Normal", "Erweitert" }));
+            // Experimental (VrBodyTracking). Asked of the runtime only when on at the game's start.
+            BodyTracking = Bind("Experimente", "Koerpertracking", false,
+                ("Experimental. The suit's body stands as your real body does: it faces where your chest faces while your head turns freely, and it bends forward with you, the hips staying back. Needs the headset's body tracking, handed on to the PC (OpenXR XR_FB_body_tracking). Tested only with a Quest 3 over Virtual Desktop: allow body tracking on the headset and switch on \"Forward tracking data to PC\" in Virtual Desktop (its two sub-switches are not needed). Restart the game after switching this on. Without the data nothing changes.",
+                    "Experimentell. Der Körper im Anzug steht wie dein echter Körper: Er zeigt dorthin, wohin deine Brust zeigt, während sich der Kopf frei dreht, und beugt sich mit dir nach vorn, die Hüfte bleibt hinten. Braucht das Körper-Tracking des Headsets, an den PC weitergegeben (OpenXR XR_FB_body_tracking). Nur mit Quest 3 über Virtual Desktop getestet: Körper-Tracking am Headset erlauben und in Virtual Desktop \"Forward tracking data to PC\" einschalten (die beiden Unterschalter braucht es nicht). Nach dem Einschalten das Spiel neu starten. Ohne die Daten ändert sich nichts."));
             ToolPhysics = Bind("Steuerung", "ErweiterteWerkzeugphysik", false,
                 ("Extended tool physics. On: the cutter and the grapple bump into things instead of going through them and have weight (Tool weight); let go away from their place on the body they float on a line to the hip, and a demo charge let go floats where it is, until you put them back by hand. Off: as in the game, and a tool or a demo charge let go is back at its place on the body.",
                     "Erweiterte Werkzeugphysik. An: Cutter und Grappler stoßen an, statt durch Dinge hindurchzugehen, und haben Gewicht (Werkzeuggewicht); abseits ihres Platzes am Körper losgelassen schweben sie an einer Leine zur Hüfte, und ein losgelassener Sprengsatz schwebt, wo er ist, bis du sie von Hand zurücksteckst. Aus: wie im Spiel, und ein losgelassenes Werkzeug oder ein losgelassener Sprengsatz ist wieder an seinem Platz am Körper."));
             BodyPhysics = Bind("Steuerung", "ErweiterteKoerperphysik", false,
-                ("Extended body physics. On: what you throw pushes your body back as much as it takes along (your body weighs 100 kg, with suit, in everything that pushes or pulls it: throwing, the tool's line, climbing, pushing parts): a tool thrown forward pushes you gently back, and its line catching it pulls you forward again. While a hand holds on to something, the hold takes the push. Off: throwing does not move you, and your body weighs the game's 50 kg.",
-                    "Erweiterte Körperphysik. An: Was du wirfst, stößt deinen Körper so weit zurück, wie es Schwung mitnimmt (dein Körper wiegt mit Anzug 100 kg, überall, wo etwas ihn stößt oder zieht: beim Werfen, an der Werkzeugleine, beim Hangeln, beim Teileschieben): Ein nach vorn geworfenes Werkzeug schiebt dich leicht zurück, fängt die Leine es auf, zieht sie dich wieder nach vorn. Hält sich eine Hand irgendwo fest, nimmt der Halt den Stoß auf. Aus: Werfen bewegt dich nicht, und dein Körper wiegt die 50 kg des Spiels."));
+                ("Extended body physics. On: your arms push small loose things, your chest has a slim shape of its own down to the hip, so you no longer fit through every hole your head passes, and what you throw pushes your body back as much as it takes along (your body weighs 100 kg, with suit, in everything that pushes or pulls it: throwing, the tool's line, climbing, pushing parts): a tool thrown forward pushes you gently back, and its line catching it pulls you forward again. While a hand holds on to something, the hold takes the push. Off: throwing does not move you, and your body weighs the game's 50 kg.",
+                    "Erweiterte Körperphysik. An: Deine Arme stoßen kleine lose Dinge an, dein Oberkörper hat bis zur Hüfte eine eigene schmale Form, sodass du nicht mehr durch jedes Loch passt, durch das dein Kopf passt, und was du wirfst, stößt deinen Körper so weit zurück, wie es Schwung mitnimmt (dein Körper wiegt mit Anzug 100 kg, überall, wo etwas ihn stößt oder zieht: beim Werfen, an der Werkzeugleine, beim Hangeln, beim Teileschieben): Ein nach vorn geworfenes Werkzeug schiebt dich leicht zurück, fängt die Leine es auf, zieht sie dich wieder nach vorn. Hält sich eine Hand irgendwo fest, nimmt der Halt den Stoß auf. Aus: Werfen bewegt dich nicht, und dein Körper wiegt die 50 kg des Spiels."));
             ToolWeight = Bind("Steuerung", "Werkzeuggewicht", 5f,
                 ("With extended tool physics, how heavy the cutter and the grapple are in your hand: moved fast they lag behind the controller and settle, and your hand stays on them. 0 for none.",
                     "Mit erweiterter Werkzeugphysik: wie schwer Cutter und Grappler in der Hand sind. Schnell bewegt hängen sie dem Controller nach und pendeln aus, deine Hand bleibt an ihnen. 0 für keins."),
@@ -325,10 +363,33 @@ namespace ShipbreakerVR
                 ("On: the station's computer screens show on their monitors in the room. Large screens: each screen shows as large as the menus, in front of you where the monitor is, so every detail is easy to read with any headset or glasses.",
                     "Ein: die Computerscreens der Station erscheinen auf ihren Monitoren im Raum. Große Screens: jeder Screen erscheint so groß wie die Menüs vor dir, dort wo der Monitor ist, damit man alle Details mit jedem Headset und jeder Brille gut lesen kann."),
                 (new[] { "On", "Large screens" }, new[] { "Ein", "Große Screens" }));
+            // Until 0.33.1 a choice of three; "Game default" left the helmet on the body, a thing hanging over it in
+            // VR (Raik, 2026-12-05: "total nonsense"). Now on or off (HelmetShown), which takes its first value from
+            // this one; no longer in the options.
             Helmet = Bind("Anzeige", "Helm", VrHelmet.Mode.Kopf,
-                ("Follows head: the helmet frame moves with the headset. Hidden: a clear view without the frame. Game default: the helmet stays on the body.",
-                    "Folgt dem Kopf: der Helmrahmen bewegt sich mit dem Headset. Ausgeblendet: freie Sicht ohne Rahmen. Spielstandard: der Helm bleibt am Körper."),
+                ("Replaced by Anzeige/HelmEinblenden and no longer used; kept so an older setting carries over.",
+                    "Ersetzt durch Anzeige/HelmEinblenden und nicht mehr benutzt; bleibt, damit eine ältere Einstellung übernommen wird."),
                 (new[] { "Follows head", "Hidden", "Game default" }, new[] { "Folgt dem Kopf", "Ausgeblendet", "Spielstandard" }));
+            HelmetShown = Bind("Anzeige", "HelmEinblenden", Helmet.Value != VrHelmet.Mode.Aus,
+                ("On: the helmet's frame around your view, moving with your head. Off: a clear view without the frame.",
+                    "An: der Helmrahmen um dein Sichtfeld, er bewegt sich mit deinem Kopf. Aus: freie Sicht ohne Rahmen."));
+            VisorGlassOn = Bind("Anzeige", "HelmglasAn", true,
+                ("Shows the glass of your helmet in front of your face, with the helmet frame shown or hidden: a trace of dust that lights up around the sun, the sun's reflection on the glass, and the VR mod's cracks and holes when your suit is damaged. Off: none of it; damage then shows as the game's own cracks.",
+                    "Zeigt das Glas deines Helms vor dem Gesicht, mit eingeblendetem oder ausgeblendetem Helmrahmen: ein Hauch Staub, der rund um die Sonne aufleuchtet, der Lichtreflex der Sonne auf dem Glas und die Risse und Löcher der VR-Mod, wenn dein Anzug beschädigt ist. Aus: nichts davon; Schaden erscheint dann als die Risse des Spiels."));
+            VisorGlass = Bind("Anzeige", "Helmglas", 0.5f,
+                ("How strong the dust and the sun's reflection on the helmet glass are. 0 switches both off; cracks still show.",
+                    "Wie stark Staub und Lichtreflex der Sonne auf dem Helmglas sind. 0 schaltet beides aus; Risse bleiben sichtbar."),
+                "Strength, from 0 to 1.", Between(0f, 1f));
+            GlassCracks = Bind("Anzeige", "Glasschaeden", VrVisorGlass.Cracks.Eigene,
+                ("How damage to your suit shows on the helmet glass. VR mod: a crack for every point your suit has lost, and holes in the glass once the suit loses its air; where the glass has a hole there is no dust and no reflection. Game: the game's own cracks, now also with the helmet frame hidden. Both: the two together.",
+                    "Wie Schaden an deinem Anzug am Helmglas erscheint. VR-Mod: ein Riss für jeden Punkt, den dein Anzug verloren hat, und Löcher im Glas, sobald der Anzug Luft verliert; wo das Glas ein Loch hat, gibt es keinen Staub und keinen Lichtreflex. Spiel: die Risse des Spiels, jetzt auch bei ausgeblendetem Helmrahmen. Beide: beides zusammen."),
+                (new[] { "VR mod", "Game", "Both" }, new[] { "VR-Mod", "Spiel", "Beide" }));
+            GlassDistance = Bind("Anzeige", "HelmglasAbstand", 0.12f,
+                "How far in front of the head the helmet glass (dust, reflection, cracks) is drawn, in meters. Raik, 2026-12-04: 0.3 was far too far away; 0.08 too close, the eyes cannot hold on to the scratches and cracks there; 0.12.",
+                Between(0.05f, 1f));
+            GlassTest = Bind("Experimente", "GlasRisseTest", 0,
+                "Shows that many cracks on the helmet glass instead of the suit's damage, to look at them without getting hurt: from the fourth on with a hole each, from 7 on the pane shattered with a large hole in the middle. 0: the suit's damage.",
+                new AcceptableValueRange<int>(0, 9));
 
             AntiAliasing = Bind("Bild", "Kantenglaettung", VrResolution.AntiAliasing.SMAA,
                 ("Smooths jagged edges. SMAA stays sharp and is the best choice in VR. TAA looks blurry in VR and makes objects jitter, FXAA is cheap but soft.",

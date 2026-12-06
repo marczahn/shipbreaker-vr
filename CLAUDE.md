@@ -111,7 +111,7 @@ whoever asks.
     `VrTouchSound` (what the hands touch is heard through the suit), `VrFire` (fire on the suit shaken off),
     `VrPickupLayer` (collectables the cutter and the grapple can reach), `VrShaftPull` (the processor's and the furnace's
     pull up to the shaft walls).
-  - Tools: `VrLooseTools` (tools let go stay afloat on a line to the hip; `VrToolLine` shows the line, `ToolLine` is its
+  - Tools: `VrLooseTools` (tools let go stay afloat on a line to the hip; `VrToolLine` shows the line, `LineWrap` lays it around the things in its way, `VrLineSound` is heard while it runs through a hand, `ToolLine` is its
     chain of points; `VrToolShape` / `ToolPieces` are the tool's collision shape from its model), `VrToolCollide` /
     `VrToolWeight` / `VrToolSteady` / `VrToolSupport` (extended tool physics: bumping into things, weight, steadying,
     the second hand on a tool), `VrToolMirror` (the cutter's right side), `VrCutterModel` and `CutterBuild` (the new cutter, built from the game's at load), `VrCutterIdle` (the cutter does not sway),

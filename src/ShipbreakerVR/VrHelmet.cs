@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using BBI.Unity.Game;
+using Carbon.Core.Unity;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -7,10 +9,32 @@ namespace ShipbreakerVR
 {
     // The game's helmet is attached to the body. In VR the head moves inside it and looks out of it.
     // Mode "Kopf" (head): the helmet follows the VR head, with the same pose relative to the head as to the game camera in-game.
-    // Mode "Aus" (off): the helmet model is hidden (light and warning lamp remain). Mode "Spiel" (game): change nothing.
+    // Mode "Aus" (off): the helmet's frame is hidden (light and warning lamp remain). Mode "Spiel" (game): change nothing.
+    // Raik, 2026-12-04: damage to the glass must show with the frame hidden too. The game spawns its cracks as
+    // children of the helmet's model (PlayerFXActionVitalityCountHelmetVFX: FXElements under
+    // HelmetObjectContainer.MeshGameObject), so switching that object off took them along. Now the model stays on and
+    // only the renderer of the model itself is switched off, not those below it; and hidden, the helmet follows the head
+    // as in "Kopf", so the cracks stay in front of the face (the lamp comes along, as it does in "Kopf").
+    // The game's cracks themselves show or not by VrSettings.GlassCracks (VrVisorGlass draws the mod's own).
     internal class VrHelmet : MonoBehaviour
     {
         public enum Mode { Kopf, Aus, Spiel }
+
+        private static VrHelmet current;
+
+        // Whether the player wears the helmet in the VR view now: in a shift, the game's helmet model switched on.
+        public static bool Worn
+        {
+            get
+            {
+                if (current == null || current.controller == null || !current.InSuit) return false;
+                var helmet = current.controller.CurrentHelment;
+                return helmet != null && helmet.MeshGameObject != null && helmet.MeshGameObject.activeInHierarchy;
+            }
+        }
+
+        // Another number for every helmet the game makes (one per shift): what is random about the glass changes with it.
+        public static int Shift => current != null && current.controller != null ? current.controller.GetInstanceID() : 0;
 
         private static readonly AccessTools.FieldRef<HelmetController, GameObject> ContainerRef =
             AccessTools.FieldRefAccess<HelmetController, GameObject>("m_HelmetContainer");
@@ -25,13 +49,20 @@ namespace ShipbreakerVR
         private Vector3 originalLocalScale;
         private bool moved;
         private float nextSearch;
-        // The helmet model hidden here, to show again.
-        private GameObject hiddenMesh;
+        // The helmet model whose renderers are sorted below, the frame's own ones, and those switched off here, to
+        // switch on again.
+        private GameObject sortedMesh;
+        private readonly List<Renderer> frame = new List<Renderer>();
+        private readonly List<Renderer> hiddenFrame = new List<Renderer>();
+        private readonly List<Renderer> hiddenCracks = new List<Renderer>();
+        private float nextCracks;
+        private static int logs;
 
         public static VrHelmet Attach(VrCamera vr)
         {
             var helmet = vr.gameObject.AddComponent<VrHelmet>();
             helmet.vr = vr;
+            current = helmet;
             return helmet;
         }
 
@@ -42,7 +73,8 @@ namespace ShipbreakerVR
         // Unloading (ScriptEngine reload): the helmet goes back onto the body and shows again.
         private void OnDestroy()
         {
-            SetHidden(false);
+            if (current == this) current = null;
+            Unsort();
             if (!moved || container == null) return;
             container.localPosition = originalLocalPosition;
             container.localRotation = originalLocalRotation;
@@ -75,8 +107,8 @@ namespace ShipbreakerVR
             }
 
             var mode = CurrentMode;
-            SetHidden(mode == Mode.Aus);
-            if (mode == Mode.Kopf) Follow();
+            Show(mode != Mode.Aus, !InSuit || VrVisorGlass.ShowsGameCracks);
+            if (mode != Mode.Spiel) Follow();
             else if (moved && container != null)
             {
                 moved = false;
@@ -89,14 +121,16 @@ namespace ShipbreakerVR
         // Once more right before the VR camera renders, so the helmet has the latest head pose.
         private void OnBeginCamera(ScriptableRenderContext context, Camera camera)
         {
-            if (vr != null && camera == vr.Camera && CurrentMode == Mode.Kopf) Follow();
+            if (vr != null && camera == vr.Camera && CurrentMode != Mode.Spiel) Follow();
         }
 
         // Only while the VR camera is the player's: in the Hab the helmet would otherwise come along from the bay
         // and hang around the head in the player's quarters.
-        private Mode CurrentMode => VrXr.IsRunning && vr != null && vr.GameCamera != null && vr.GameCamera == LynxCameraController.MainCamera
-            ? VrSettings.Helmet.Value
-            : Mode.Spiel;
+        private bool InSuit => VrXr.IsRunning && vr != null && vr.GameCamera != null && vr.GameCamera == LynxCameraController.MainCamera;
+
+        // In the suit the frame follows the head or is hidden (VrSettings.HelmetShown); out of it, and with VR off, the
+        // helmet is the game's.
+        private Mode CurrentMode => InSuit ? (VrSettings.HelmetShown.Value ? Mode.Kopf : Mode.Aus) : Mode.Spiel;
 
         private void Follow()
         {
@@ -109,18 +143,80 @@ namespace ShipbreakerVR
             container.localScale = originalLocalScale * VrCamera.WorldScale;
         }
 
-        // Checked every frame: a new shift brings a new helmet, and the game may switch its model on again itself.
-        private void SetHidden(bool hide)
+        // Checked every frame: a new shift brings a new helmet. The frame is the model's own renderer
+        // ('Helmet_visor_shell'); everything below it is the game's damaged glass: parts of the model (the cracked
+        // glass 'polySurface3', crack sprites, 'FX_Helmet') and the effects the game hangs onto it (FXElements), by
+        // the log of 2026-12-04. Those are looked for now and then, as the game spawns them when it likes.
+        private void Show(bool frameShown, bool cracksShown)
         {
             var mesh = controller != null && controller.CurrentHelment != null ? controller.CurrentHelment.MeshGameObject : null;
-            if (hiddenMesh != null && (!hide || hiddenMesh != mesh))
+            if (mesh != sortedMesh)
             {
-                hiddenMesh.SetActive(true);
-                hiddenMesh = null;
+                Unsort();
+                sortedMesh = mesh;
+                if (mesh != null)
+                {
+                    foreach (var renderer in mesh.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.gameObject == mesh) frame.Add(renderer);
+                    LogModel(mesh);
+                }
             }
-            if (!hide || mesh == null || !mesh.activeSelf) return;
-            mesh.SetActive(false);
-            hiddenMesh = mesh;
+            if (mesh == null) return;
+
+            if (frameShown) SwitchOn(hiddenFrame);
+            else
+                foreach (var renderer in frame)
+                    if (renderer != null && renderer.enabled)
+                    {
+                        renderer.enabled = false;
+                        hiddenFrame.Add(renderer);
+                    }
+
+            if (cracksShown) SwitchOn(hiddenCracks);
+            else if (Time.unscaledTime >= nextCracks)
+            {
+                nextCracks = Time.unscaledTime + 0.25f;
+                foreach (var renderer in mesh.GetComponentsInChildren<Renderer>(true))
+                    if (renderer.gameObject != mesh && renderer.enabled)
+                    {
+                        renderer.enabled = false;
+                        hiddenCracks.Add(renderer);
+                        if (logs++ < 20) Plugin.Log.LogInfo($"Helmet: the game's '{renderer.name}' on the glass is not shown ({renderer.GetType().Name})");
+                    }
+            }
+        }
+
+        private static void SwitchOn(List<Renderer> hidden)
+        {
+            foreach (var renderer in hidden)
+                if (renderer != null) renderer.enabled = true;
+            hidden.Clear();
+        }
+
+        private void Unsort()
+        {
+            SwitchOn(hiddenFrame);
+            SwitchOn(hiddenCracks);
+            frame.Clear();
+            sortedMesh = null;
+        }
+
+        // What the helmet's model is made of, once per helmet: which renderers are its frame and which effects hang
+        // on it, to tell from the log how the game builds its glass.
+        private void LogModel(GameObject mesh)
+        {
+            if (logs >= 20) return;
+            logs++;
+            var parts = new System.Text.StringBuilder();
+            foreach (var renderer in frame)
+            {
+                if (renderer == null) continue;
+                var material = renderer.sharedMaterial;
+                parts.Append($" '{renderer.name}' ({renderer.GetType().Name}, {(material != null ? material.name + " / " + material.shader.name : "no material")})");
+            }
+            var effects = mesh.GetComponentsInChildren<FXElement>(true);
+            Plugin.Log.LogInfo($"Helmet model '{mesh.name}': {frame.Count} renderer(s) of its own:{parts}; {effects.Length} effect(s) of the game on it"
+                + (effects.Length > 0 ? " ('" + effects[0].name + "', ...)" : ""));
         }
 
     }

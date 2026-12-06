@@ -19,7 +19,8 @@ namespace ShipbreakerVR
     // holds the line instead: more of it can be drawn out, and the hip winds it in again once it is let go.
     internal static class VrToolLine
     {
-        private const int Points = 26;
+        // 48 (were 26, then 36 on Raik's word, 2026-11-28): short links for a line that lies around things.
+        private const int Points = 48;
         // Half the length of the tube a fist is for the line, in meters at world scale 1: the hand's width.
         private const float FistHalf = 0.05f;
         // The least line left free beside a fist, in meters at world scale 1.
@@ -27,6 +28,35 @@ namespace ShipbreakerVR
         private static readonly ToolLine.Hold[] FistHolds = new ToolLine.Hold[4];
         private static readonly int[] SpreadPoints = new int[4];
         private static readonly float[] SpreadAlongs = new float[4];
+        // Around things. For what the line does to the tool, its way is kept as stretches with bends (LineWrap), a bend
+        // BendOff off a thing's edge; that way is not seen. The line that is seen is held by nothing: each of its
+        // links is a capsule Thick around, moved out of what it is in (Push). In meters at world scale 1.
+        private const float BendOff = 0.025f;
+        private const float Thick = 0.012f;
+        // A point stopped on its way by a surface comes to lie this far off it.
+        private const float PointOff = 0.015f;
+        // A line lying around more than the way kept for it knows of is that much longer than what is out: more is
+        // paid out then, from this share on.
+        private const float Stretched = 1.02f;
+        private static readonly RaycastHit[] WrapHits = new RaycastHit[32];
+        private static readonly Collider[] PushNear = new Collider[16];
+        private static readonly LineWrap.Cast WrapCast = Cast;
+        private static readonly ToolLine.Push LinePush = Push;
+        private static readonly ToolLine.Stop PointStop = Stop;
+        private static CapsuleCollider probe;
+        // Two hands on one line (Through): which of them moves is taken from their speeds against the body, smoothed
+        // over MoverTime seconds; one moves when it is Clearly times as fast as the other and faster than Still (meters
+        // per second at world scale 1). LeastRest of line always stays between the last hand and the tool (Raik,
+        // 2026-11-28: the tool stops 1 to 2 cm before the outer hand, it cannot go through it; were 10 cm).
+        private const float MoverTime = 0.12f;
+        private const float Clearly = 1.5f;
+        private const float Still = 0.08f;
+        private const float LeastRest = 0.02f;
+        // The line counts as wound in within this of what the reel leaves out.
+        private const float WoundWithin = 0.03f;
+        private static Rigidbody castPlayer;
+        private static float castLeast;
+        private static int wrapLogs;
         // The smooth curve through the points has this many steps between two of them.
         private const int Between = 3;
         // In meters at world scale 1.
@@ -87,6 +117,25 @@ namespace ShipbreakerVR
             public readonly Vector3[] Axis = new Vector3[2];
             public readonly float[] Turned = { 1f, 1f };
             public float Near, Mid, Rest;
+            // Two hands on the line: where each was against the hip and how fast it moves there, whether the hand
+            // nearer to the body is the one that pulls (Draws), and how fast line runs in through the other (Draw).
+            public readonly Vector3[] HandBefore = new Vector3[2];
+            public readonly bool[] HandKnown = new bool[2];
+            public readonly float[] HandSpeed = new float[2];
+            public bool Draws;
+            public float Draw;
+            // How fast the line runs through a hand now, either way, and through which (VrLineSound).
+            public float Run;
+            public int RunHand = -1;
+            // The line has been drawn in as far as it goes, up to the outer hand (AtHandOf: which).
+            public bool AtHand;
+            // On the reel and no hand on it: no more of it is out than the reel leaves.
+            public bool Wound;
+            public int AtHandOf = -1;
+            // Where the line lies around things, for what it does to the tool: from the hip or from the fist nearest to
+            // the tool (FromFist: which hand, -1 the hip) to the tool.
+            public readonly LineWrap Wrap = new LineWrap();
+            public int FromFist = -1;
 
             public Vector3 HipSide(int hand) => HeldAt[hand] - Axis[hand] * (FistHalf * VrCamera.WorldScale);
             public Vector3 ToolSide(int hand) => HeldAt[hand] + Axis[hand] * (FistHalf * VrCamera.WorldScale);
@@ -117,15 +166,22 @@ namespace ShipbreakerVR
         // How much of a tool's line is out, in meters (0 while it is not shown).
         public static float PaidOut(int index) => Lines[index].Out ? Lines[index].PaidOut : 0f;
 
-        // From VrLooseTools.Place, each frame for each tool: its line's ends in the world, whether the hip reels it, and
-        // how fast the player moves (which the line shares).
-        public static void Update(int index, bool show, Vector3 hip, Vector3 end, bool reels, Vector3 carried)
+        // From VrLooseTools.Place, twice a frame for each tool: its line's ends in the world, whether the hip reels it, and
+        // how far the player's body moved since the call before (carried, which the line shares).
+        // winds: the tool is at its place on the body, and the line a hand still holds is wound in from there as well,
+        // up to the hand.
+        public static void Update(int index, bool show, Vector3 hip, Vector3 end, bool reels, Vector3 carried, bool winds = false)
         {
             var line = Lines[index];
             if (!show)
             {
                 line.Out = false;
                 line.Held[0] = line.Held[1] = -1;
+                line.HandKnown[0] = line.HandKnown[1] = false;
+                line.Draws = false;
+                line.Draw = line.Run = 0f;
+                line.RunHand = -1;
+                Unwrap(line);
                 return;
             }
             var scale = VrCamera.WorldScale;
@@ -136,9 +192,11 @@ namespace ShipbreakerVR
             {
                 var rig = VrCamera.Instance != null ? VrCamera.Instance.transform.parent : null;
                 line.Line.Lay(hip, end, rig != null ? rig.up * (-Bow * scale) : Vector3.zero);
+                Unwrap(line);
                 line.PaidOut = Mathf.Min(straight, most);
                 line.StepBefore = dt;
                 line.CarriedBefore = Vector3.zero;
+                carried = Vector3.zero;
                 for (var i = 0; i < line.Lit.Length; i++) line.Lit[i] = line.LitGoal[i] = 1f;
                 if (!line.Out && logs++ < 40) Plugin.Log.LogInfo($"Tool line {index}: out, {straight / scale:0.00} m to the tool");
                 line.Out = true;
@@ -153,13 +211,14 @@ namespace ShipbreakerVR
             line.StepBefore = dt;
             var keep = Mathf.Exp(-(reels ? LossReeled : Loss) * dt) * ratio;
             var bend = 1f - Mathf.Exp(-Stiff * dt);
-            var moved = carried * dt;
+            var moved = carried;
             if (reels)
             {
                 var rig = VrCamera.Instance != null ? VrCamera.Instance.transform.parent : null;
                 if (rig != null) moved -= rig.up * (Settle * scale * dt);
             }
             Order(line, out var inner, out var outer);
+            var around = Around(line, inner >= 0 ? outer : -1, inner >= 0 ? line.ToolSide(outer) : hip, end);
             if (inner >= 0)
             {
                 // Held in a hand: the hip reels what lies up to the hand, as it does up to a tool in the hand; the rest
@@ -168,8 +227,10 @@ namespace ShipbreakerVR
                 var two = outer != inner;
                 var fist = 2f * FistHalf * scale;
                 line.Near = ToolLine.PaidOut(line.Near, (line.HipSide(inner) - hip).magnitude, most, true, Slack, Spare * scale, Reel * scale, dt);
-                if (two) line.Mid = Mathf.Max(line.Mid, (line.HipSide(outer) - line.ToolSide(inner)).magnitude);
-                var far = Mathf.Max(line.Rest, (end - line.ToolSide(outer)).magnitude);
+                Through(index, line, inner, outer, hip, reels, dt);
+                if (winds) line.Rest = ToolLine.PaidOut(line.Rest, around, most, true, Slack, Spare * scale, Reel * scale, dt);
+                var far = Mathf.Max(line.Rest, around);
+                line.Wound = false;
                 if (reels) line.Rest = far;
                 line.PaidOut = line.Near + fist + (two ? line.Mid + fist : 0f) + far;
                 // Each fist holds two points, one at either end of it: the line is straight through the hand.
@@ -186,10 +247,254 @@ namespace ShipbreakerVR
             }
             else
             {
-                line.PaidOut = ToolLine.PaidOut(line.PaidOut, straight, most, reels, Slack, Spare * scale, Reel * scale, dt);
+                line.PaidOut = ToolLine.PaidOut(line.PaidOut, around, most, reels, Slack, Spare * scale, Reel * scale, dt);
+                line.Wound = reels && line.PaidOut <= Mathf.Min(around * (1f + Slack) + Spare * scale, most) + WoundWithin * scale;
                 line.Line.Step(hip, end, line.PaidOut, line.CarriedBefore, moved, keep, bend, Rounds);
+                // Lying around more than the kept way knows of (a thing drifted into it): more line is out then.
+                if (line.Line.Pushes != null)
+                {
+                    var lies = line.Line.Length();
+                    if (lies > line.PaidOut * Stretched) line.PaidOut = Mathf.Min(most, lies);
+                }
             }
             line.CarriedBefore = moved;
+        }
+
+        // Two hands on one line and moving apart, the line between them taut (Raik, 2026-11-28): the hand nearer to the
+        // body pulls, the one further out holds still: the line runs through the outer hand, and what the hands gain
+        // between them comes off the line to the tool, which is drawn in. The other way round, the outer hand pulls
+        // away from the inner one that holds still: the line runs through the inner hand from the hip, and more of it
+        // is out. Which it is goes by the hand that clearly moves more; while neither does, it stays as it was.
+        private static void Through(int index, Shown line, int inner, int outer, Vector3 hip, bool reels, float dt)
+        {
+            var scale = VrCamera.WorldScale;
+            for (var hand = 0; hand < 2; hand++)
+            {
+                if (line.Held[hand] <= 0)
+                {
+                    line.HandKnown[hand] = false;
+                    continue;
+                }
+                var against = line.HeldAt[hand] - hip;
+                if (line.HandKnown[hand]) line.HandSpeed[hand] = Mathf.Lerp(line.HandSpeed[hand], (against - line.HandBefore[hand]).magnitude / dt, 1f - Mathf.Exp(-dt / MoverTime));
+                else line.HandSpeed[hand] = 0f;
+                line.HandBefore[hand] = against;
+                line.HandKnown[hand] = true;
+            }
+            line.Draw = line.Run = 0f;
+            line.RunHand = -1;
+            // Free to arrive again once more line than that is out to the tool, or the hands changed.
+            if (inner == outer || line.Rest > 2f * LeastRest * scale) line.AtHand = false;
+            if (inner == outer) return;
+            var draws = line.Draws;
+            if (line.HandSpeed[inner] > Clearly * line.HandSpeed[outer] + Still * scale) draws = true;
+            else if (line.HandSpeed[outer] > Clearly * line.HandSpeed[inner] + Still * scale) draws = false;
+            if (draws != line.Draws && logs++ < 80)
+                Plugin.Log.LogInfo($"Tool line {index}: two hands, the {(draws ? "inner one pulls the line in through the outer" : "outer one pulls more line out through the inner")}"
+                    + $" (inner {line.HandSpeed[inner] / scale:0.00} m/s, outer {line.HandSpeed[outer] / scale:0.00} m/s, {line.Rest / scale:0.00} m to the tool)");
+            line.Draws = draws;
+            var apart = (line.HipSide(outer) - line.ToolSide(inner)).magnitude;
+            if (apart <= line.Mid) return;
+            var more = apart - line.Mid;
+            line.Mid = apart;
+            // With the tool in the other hand there is nothing to draw in: the line follows the tool there.
+            if (!draws || reels)
+            {
+                line.Run = more / dt;
+                line.RunHand = inner;
+                return;
+            }
+            // No further than up to the outer hand: what the hands gain beyond that comes from the hip, as line paid
+            // out, so the hands can still move along the line and apart.
+            var least = LeastRest * scale;
+            var taken = Mathf.Min(more, Mathf.Max(0f, line.Rest - least));
+            line.Rest -= taken;
+            var atHand = line.Rest <= least + 1e-4f;
+            if (atHand && !line.AtHand && logs++ < 80) Plugin.Log.LogInfo($"Tool line {index}: drawn in as far as it goes, up to the outer hand");
+            line.AtHand = atHand;
+            line.AtHandOf = outer;
+            line.Draw = line.Run = taken / dt;
+            line.RunHand = outer;
+        }
+
+        // Whether a tool's line is drawn in as far as it goes, up to the outer hand; which hand that is, where the line
+        // leaves it towards the tool, where the thumb's end of that fist is (the fist's axis goes from the little
+        // finger's side to the thumb's; the line may run through it either way), and how much line is left there.
+        public static bool DrawnIn(int index, out int hand, out Vector3 leaves, out Vector3 thumb, out float rest)
+        {
+            var line = Lines[index];
+            hand = line.AtHandOf;
+            leaves = thumb = Vector3.zero;
+            rest = line.Rest;
+            if (!line.Out || !line.AtHand || hand < 0 || line.Held[hand] <= 0) return false;
+            leaves = line.ToolSide(hand);
+            thumb = line.HeldAt[hand] + line.Axis[hand] * (line.Turned[hand] * FistHalf * VrCamera.WorldScale);
+            return true;
+        }
+
+        // Whether a tool's line, on the reel with no hand on it, is wound in (or not out at all).
+        public static bool Wound(int index) => !Lines[index].Out || Lines[index].Wound;
+
+        // How fast a tool's line runs through a hand that holds it, either way (per second), and through which hand.
+        public static float Running(int index, out int hand)
+        {
+            var line = Lines[index];
+            hand = line.Out ? line.RunHand : -1;
+            return hand >= 0 ? line.Run : 0f;
+        }
+
+        // How fast a tool's line runs in through the hand nearest to the tool, drawn by the other hand (per second).
+        public static float Drawing(int index) => Lines[index].Out ? Lines[index].Draw : 0f;
+
+        private static void Unwrap(Shown line)
+        {
+            line.Wrap.Clear();
+            line.FromFist = -1;
+        }
+
+        // Where the line lies around the things in its way, from start (the hip, or the fist nearest to the tool: fist,
+        // -1 for the hip) to the tool's end: how long that way is. Off: the straight way.
+        private static float Around(Shown line, int fist, Vector3 start, Vector3 end)
+        {
+            var wrap = line.Wrap;
+            if (!VrLooseTools.LineCollides)
+            {
+                if (wrap.Count > 0) Unwrap(line);
+                line.Line.Pushes = null;
+                line.Line.Stops = null;
+                return (end - start).magnitude;
+            }
+            castPlayer = VrToolCollide.Player();
+            castLeast = VrLooseTools.LineCollidesFrom * VrCamera.WorldScale;
+            line.Line.Pushes = LinePush;
+            line.Line.Stops = PointStop;
+            // Another start (a hand took the line or let it go): how the first stretch lay says nothing any more.
+            if (fist != line.FromFist)
+            {
+                line.FromFist = fist;
+                wrap.Forget(0);
+            }
+            // The bends go along with what they lie on; one whose thing is gone (cut up, put away) is gone with it.
+            for (var i = wrap.Count - 1; i >= 0; i--)
+            {
+                var on = wrap.Bends[i].Thing as Collider;
+                if (on == null || !on.enabled || !on.gameObject.activeInHierarchy) wrap.Remove(i);
+                else wrap.Bends[i].At = on.transform.TransformPoint(wrap.Bends[i].Local);
+            }
+            var before = wrap.Count;
+            wrap.Step(start, end, BendOff * VrCamera.WorldScale, WrapCast);
+            for (var i = 0; i < wrap.Count; i++)
+            {
+                if ((!wrap.Bends[i].Fresh && !wrap.Bends[i].Slid) || !(wrap.Bends[i].Thing is Collider made)) continue;
+                wrap.Bends[i].Local = made.transform.InverseTransformPoint(wrap.Bends[i].At);
+                if (!wrap.Bends[i].Fresh) continue;
+                if (wrapLogs++ < 60)
+                    Plugin.Log.LogInfo($"Tool line: bends around '{made.name}' on '{made.transform.root.name}' ({wrap.Count} bend(s), "
+                        + $"{wrap.Length(start, end) / VrCamera.WorldScale:0.00} m around, {(end - start).magnitude / VrCamera.WorldScale:0.00} m straight)");
+            }
+            if (wrap.Count == 0 && before > 0 && wrapLogs++ < 60) Plugin.Log.LogInfo("Tool line: free of what it lay around");
+            return wrap.Length(start, end);
+        }
+
+        // What stands between two places, for the line: the nearest thing that stops it.
+        private static bool Cast(Vector3 from, Vector3 to, out Vector3 at, out Vector3 normal, out object thing)
+        {
+            at = normal = Vector3.zero;
+            thing = null;
+            var way = to - from;
+            var length = way.magnitude;
+            if (length < 1e-5f) return false;
+            var count = Physics.RaycastNonAlloc(from, way / length, WrapHits, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var nearest = float.MaxValue;
+            for (var h = 0; h < count; h++)
+            {
+                var hit = WrapHits[h];
+                if (hit.distance >= nearest || !Stops(hit.collider)) continue;
+                nearest = hit.distance;
+                at = hit.point;
+                normal = hit.normal;
+                thing = hit.collider;
+            }
+            return thing != null;
+        }
+
+        // A point of the line on its way from one place to the next: what stands in the way keeps it on its surface,
+        // under where it would have gone, so it slides on.
+        private static bool Stop(Vector3 from, Vector3 to, out Vector3 stays)
+        {
+            stays = to;
+            if (!Cast(from, to, out var at, out var normal, out _)) return false;
+            var off = PointOff * VrCamera.WorldScale;
+            var met = at + normal * off;
+            stays = to + normal * (off - Vector3.Dot(to - at, normal));
+            // Unless something else stands in the way there (an inner corner).
+            if (Cast(met, stays, out _, out _, out _)) stays = met;
+            return true;
+        }
+
+        // A link of the line, from a to b, in something: the way out of it, by the physics engine (a capsule around the
+        // link against each thing it overlaps).
+        private static bool Push(Vector3 a, Vector3 b, out Vector3 way)
+        {
+            way = Vector3.zero;
+            var radius = Thick * VrCamera.WorldScale;
+            var count = Physics.OverlapCapsuleNonAlloc(a, b, radius, PushNear, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (count == 0) return false;
+            var along = b - a;
+            var length = along.magnitude;
+            var turn = length > 1e-5f ? Quaternion.LookRotation(along / length) : Quaternion.identity;
+            var middle = (a + b) * 0.5f;
+            var set = false;
+            for (var h = 0; h < count; h++)
+            {
+                var thing = PushNear[h];
+                if (!Stops(thing)) continue;
+                if (!set)
+                {
+                    if (probe == null)
+                    {
+                        var holder = new GameObject("ShipbreakerVR line probe") { hideFlags = HideFlags.HideAndDontSave };
+                        Object.DontDestroyOnLoad(holder);
+                        probe = holder.AddComponent<CapsuleCollider>();
+                        probe.isTrigger = true;
+                        probe.direction = 2;
+                        probe.enabled = false;
+                    }
+                    probe.radius = radius;
+                    probe.height = length + 2f * radius;
+                    set = true;
+                }
+                if (Physics.ComputePenetration(probe, middle, turn, thing, thing.transform.position, thing.transform.rotation, out var direction, out var distance))
+                    way += direction * distance;
+            }
+            return way.sqrMagnitude > 1e-14f;
+        }
+
+        // Whether a thing stops the line: the ships and what is fixed, and loose things from a size on (Raik: crates
+        // and the like; not screws, the radio or cassettes). Not the player, the tools afloat or the demo charges.
+        private static bool Stops(Collider collider)
+        {
+            if (collider == null || (castPlayer != null && VrToolCollide.Own(collider, castPlayer)) || VrLooseTools.HandsPass(collider)) return false;
+            var body = collider.attachedRigidbody;
+            if (body == null || body.isKinematic) return true;
+            var size = collider.bounds.size;
+            return Mathf.Max(size.x, Mathf.Max(size.y, size.z)) >= castLeast;
+        }
+
+        // For what the line does to the tool (VrLooseTools, each physics step): whether the line from start (the hip,
+        // or the fist nearest to the tool when fromFist) lies around things, the first and the last bend on its way,
+        // and how much line lies from start to the last bend.
+        public static bool Bent(int index, bool fromFist, Vector3 start, out Vector3 first, out Vector3 last, out float used)
+        {
+            var line = Lines[index];
+            var wrap = line.Wrap;
+            first = last = start;
+            used = 0f;
+            if (!line.Out || wrap.Count == 0 || fromFist != (line.FromFist >= 0)) return false;
+            first = wrap.Bends[0].At;
+            last = wrap.Bends[wrap.Count - 1].At;
+            used = wrap.Used(start);
+            return true;
         }
 
         // The hands that hold a line, by where they hold it: inner the one nearer to the hip, outer the one nearer to the
@@ -226,6 +531,14 @@ namespace ShipbreakerVR
             var fist = 2f * half;
             var beside = Beside * scale;
             var turned = Vector3.Dot(chain.Way(along), axis) >= 0f ? 1f : -1f;
+            // The bends the line's kept way has before this place (by where on the line each lies nearest): gone, should
+            // this fist become the one nearest to the tool, from which that way then starts.
+            var bendsBefore = 0;
+            for (var k = 0; k < line.Wrap.Count; k++)
+            {
+                chain.Nearest(line.Wrap.Bends[k].At, out var bendAlong);
+                if (bendAlong < along) bendsBefore = k + 1;
+            }
             if (line.Held[other] > 0)
             {
                 var otherIn = chain.Along(line.Held[other]);
@@ -288,6 +601,10 @@ namespace ShipbreakerVR
                 line.Near = Mathf.Max(inAlong, (line.HipSide(hand) - hip).magnitude);
                 line.Rest = Mathf.Max(total - outAlong, (end - line.ToolSide(hand)).magnitude);
             }
+            line.HandKnown[hand] = false;
+            line.Draws = false;
+            Order(line, out _, out var nearestToTool);
+            if (nearestToTool == hand) line.Wrap.RemoveFirst(bendsBefore);
             return true;
         }
 
@@ -356,6 +673,7 @@ namespace ShipbreakerVR
             {
                 line.Out = false;
                 line.Held[0] = line.Held[1] = -1;
+                Unwrap(line);
             }
         }
 
@@ -517,11 +835,14 @@ namespace ShipbreakerVR
             foreach (var line in Lines)
             {
                 line.Out = false;
+                Unwrap(line);
                 if (line.Mesh != null) Object.Destroy(line.Mesh);
                 line.Mesh = null;
             }
             if (material != null) Object.Destroy(material);
             material = null;
+            if (probe != null) Object.Destroy(probe.gameObject);
+            probe = null;
         }
     }
 }

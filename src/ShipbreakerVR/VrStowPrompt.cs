@@ -47,10 +47,13 @@ namespace ShipbreakerVR
             offered = name;
         }
 
-        // From VrFrame, after the things that offer.
+        // Whether the game shows a prompt of its own now (VrFlatCollect leaves the button to it).
+        public static bool GameHasPrompt => ui != null && Current(ui) != null;
+
+        // From VrFrame, after the things that offer. Also with VR off: VrFlatCollect offers there.
         public static void Update()
         {
-            if (!VrXr.IsRunning || Time.frameCount - offeredFrame > 1)
+            if (Time.frameCount - offeredFrame > 1)
             {
                 Hide();
                 return;

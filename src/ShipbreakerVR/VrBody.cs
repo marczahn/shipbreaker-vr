@@ -93,7 +93,8 @@ namespace ShipbreakerVR
             }
 
             // Stabilized: whatever tipped it, it comes back level with the horizon.
-            playspace = VrFlightComfort.Level(playspace, Time.deltaTime);
+            // Not while it swings round a hand (climbing as Hachimaki): that is the turn asked for.
+            if (!VrClimb.Swings) playspace = VrFlightComfort.Level(playspace, Time.deltaTime);
 
             vr.Playspace = playspace;
             var target = playspace * headAsBody;

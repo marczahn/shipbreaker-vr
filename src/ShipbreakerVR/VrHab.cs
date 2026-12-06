@@ -117,6 +117,25 @@ namespace ShipbreakerVR
         // Looking from the living area at the work area, the terminal is a turn to the left away, but the game goes there
         // only by way of the turned view. So that spot gets a copy of the bed's way to the terminal: the same left, with
         // a prompt of its own, among the spot's other options.
+        // VR starts or stops (F3, from VrCamera): the extra way is VR's only.
+        public static void TerminalTurn(bool on)
+        {
+            if (on)
+            {
+                AddTerminalTurn();
+                return;
+            }
+            if (turnAdded != null && turnList != null) turnList.Remove(turnAdded);
+            if (turnPrompt != null) Object.Destroy(turnPrompt);
+            turnAdded = null;
+            turnList = null;
+            turnPrompt = null;
+        }
+
+        private static NavigationOption turnAdded;
+        private static List<NavigationOption> turnList;
+        private static GameObject turnPrompt;
+
         private static void AddTerminalTurn()
         {
             if (!VrXr.IsRunning) return;
@@ -144,6 +163,9 @@ namespace ShipbreakerVR
             fields.Field("m_GameEventListener").SetValue(null);
             fields.Field("m_ButtonStateChanger").SetValue(source.ButtonStateChanger != null ? prompt.GetComponentInChildren(source.ButtonStateChanger.GetType(), true) : null);
             living.Add(turn);
+            turnAdded = turn;
+            turnList = living;
+            turnPrompt = prompt;
             Plugin.Log.LogInfo("Hab: left from the living area goes to the terminal");
         }
 

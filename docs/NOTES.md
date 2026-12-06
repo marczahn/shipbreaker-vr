@@ -1909,6 +1909,104 @@ terminal was off to the left after he sat down again, and 60 cm was a little too
   mouse's; "equip ... (with the tool menu open)") go away altogether (Raik 2026-11-27). Every tutorial prompt is logged
   once ("Tutorial prompts: '<path>' <set> <action>, line '...'") to find any still left.
 
+## The tools' lines no longer go through ships and larger things (0.34.0, experiment)
+Raik (2026-11-28): "the line must not slip through ships and physical things; small things (screws, the radio,
+cassettes) do not matter, everything larger and the ships do". Switch `Experimente/LeineKollision` (on),
+`Experimente/LeineKollisionAb` (0.5 m: a loose thing counts from that size of its collider's bounds along the longest
+side; everything fixed or kinematic always counts; never the player, the tools afloat, the demo charges, triggers or the
+Ignore Raycast layer, where the small debris is).
+- `LineWrap` (engine-free, `LineWrapTests`) keeps the line's way as straight stretches with bends 2.5 cm off a thing's
+  edge. Each frame (`VrToolLine.Around`) every stretch is asked with a ray. A stretch that was free and no longer is gets
+  a bend: between how it last lay free and how it lies now the first touching place is found by halving six times, and
+  the bend goes off that place towards the side the line was free on. A bend is taken out when the straight way past
+  it is free and two more rays across the triangle it spans are (so a line around a thin post is not let through). A
+  stretch never seen free passes through until it is: a line laid through something (a respawn), and also **a thing
+  that drifts into a resting line** (known gap). At most 8 bends; a round thing uses them up in about 5 cm steps, after
+  that the line cuts through.
+- A bend remembers its place in its collider's own axes and goes along with it; a collider that is gone (cut up) takes
+  its bends with it.
+- The way starts at the hip, or at the fist nearest to the tool while a hand holds the line (the line between hip and
+  hand is not asked). A hand that takes the line beyond some bends drops those.
+- What is drawn: the bends are held points of the chain (`ToolLine.Step`'s holds, after the fists'), the chain's points
+  and the line shared out by each stretch's length; the points are laid anew (`Spread`) only when a bend's point moves
+  by more than one. Besides, every free point of the chain is stopped where a ray from its last place to its new one
+  meets something (`ToolLine.Stops`), 1 cm off it, so slack lies against a wall. That is up to 24 short rays a line a
+  frame.
+- What it does (`VrLooseTools.Tighten`): the line's length counts along the bends; the tool is pulled towards the last
+  bend, the body towards the first, and the things the line lies around take nothing (they are taken as standing
+  still). The reel and what is paid out go by the way around as well.
+- After Raik's first test (2026-11-28: "goes the right way, but it sticks a little where it touches a wall; it should
+  move freely and only not go through"): a stopped point no longer rests at the place its way met the surface. It is
+  set onto the surface under where it would have gone and keeps its movement along the surface, losing only what went
+  into it (`ToolLine.Step`, `VrToolLine.Stop`). The chain has 36 points, were 26.
+- Two hands on one line (Raik 2026-11-28, `VrToolLine.Through`): while the hands move apart with the line between them
+  taut, the hand that clearly moves more decides (speeds against the hip, smoothed over 0.12 s; 1.5 times the other's
+  and more than 8 cm/s; otherwise as before). The inner hand pulls: the line runs through the outer hand, what the hands
+  gain comes off `Rest` (the line from the outer hand to the tool, never below 10 cm), and the tool comes in at that
+  speed (`VrToolLine.Drawing` into `VrLooseTools.Tighten`). The outer hand pulls: more line comes out through the inner
+  hand from the hip, as any pull apart did before. Letting the inner hand go gives its slack to the hip's reel, so the
+  tool is hauled in hand over hand. Log "Tool line N: two hands, ...".
+- The line heard where it runs through a hand (Raik 2026-11-28, `VrLineSound`): while `VrToolLine.Through` moves line
+  through a hand (either way, from 5 cm/s), the game's looping Wwise event `sfx_mech_grapple_retract` (the grapple
+  reeling in) plays on an emitter of the mod at that hand, its output bus volume by the speed (35 % to 100 % of
+  `Experimente/LeineTonLautstaerke`, 0.6), stopped by its playing id with a 120 ms fade 0.15 s after the line last ran;
+  the hand's controller hums. `Experimente/LeineTon` takes another event's name (found in the game's
+  `SoundbanksInfo.xml`: `fol_suit_shake_medium_LP` is the suit's rustle, also a loop) or empty for none. Chosen by its
+  name and kind, not by ear. Log "Line sound: ...".
+- Drawn in with two hands the tool stops 2 cm before the outer hand (`LeastRest`, were 10 cm); what the hands gain
+  beyond that is paid out from the hip, so the hands can still move along the line. Reaching that end knocks once in the
+  outer hand's controller (`VrToolLine.Arrived`, buzz 0.9 for 0.1 s), again only after more than 4 cm were out. Log
+  "Tool line N: drawn in as far as it goes".
+- Bends as eyelets (Raik 2026-11-28: the line "sticks to one point and makes folds, as if something did not work"):
+  a bend no longer stays where the line first touched the thing. Each step it slides by the pull of its two stretches
+  (the sum of the unit ways to its neighbors, taken along the edge only: square to the way it was set off the edge by and to the way the line runs through it), up to 10 cm a
+  step, halved twice while the bend's own way or one of its stretches would be blocked (`LineWrap.Step`). So on an
+  edge it goes to where the line is shortest. The chain's points next to a held point (bend, fist, end) are no longer
+  stopped by surfaces (`ToolLine.Step`): held point and stop together folded the line.
+- The knock of a tool drawn in with two hands comes when the tool itself has come to the outer hand (its line's end
+  within 3 cm of what the line can still reach, `VrLooseTools.Carry`), not when the line's end is reached. Log "Loose
+  tools: ... drawn in, it knocks against the ... hand".
+- A tool put back at its place while a hand still holds its line (Raik 2026-11-28: the line vanished from the hand):
+  the line stays shown, from the hip over the hand to where the tool's grip hangs on the body (`TryGetGripOnBody`,
+  else the hip), and the part from the hand to the tool is wound in to the way there plus the reel's slack
+  (`VrToolLine.Update`'s `winds`). Once the hand lets go the reel winds all of it in at its 1.2 m/s, and the line is
+  hidden when no more is out than the reel leaves (`VrToolLine.Wound`), after 6 s at the latest (`WindUntil`).
+- The line that is seen is held by nothing any more (Raik 2026-11-28, with screenshots of knots and sharp folds at the
+  tool and of the line through a thin antenna: "it should slide over edges sideways and move along its own length; it
+  should not hang anywhere, only not get into a collision body"). The bends of `LineWrap` are no longer held points of
+  the chain and no point is stopped by a ray; they only give the way for what the line does to the tool
+  (`VrLooseTools.Tighten`) and the least line that is out. The chain itself (48 points) collides link by link
+  (`ToolLine.Collide`, twice a step: halfway through the rounds and after them): `VrToolLine.Push` asks
+  `Physics.OverlapCapsuleNonAlloc` for a capsule 1.2 cm around the link and moves both its points out by
+  `Physics.ComputePenetration` (a capsule of the mod against any collider, also a mesh that is not convex); a moved
+  point loses only what it moved into the thing. A link is as thick as it is long between its points, so thin things
+  (an antenna) are met as well, as long as the line does not cross them in one frame. With no hand on the line, a line
+  that lies around more than the kept way knows (2 % longer than what is out) gets that much paid out.
+- Raik's test of that (2026-11-28): the line ran through things again. Most collision shapes of a ship are meshes that
+  are not convex, hollow shells: the 1.2 cm capsule of a link overlaps one only while it crosses the shell, and slack
+  moves further than that in a frame. So each point's own way since the step before is asked with a ray again
+  (`ToolLine.Stops`, `VrToolLine.Stop`), which keeps it on the surface it would cross, 1.5 cm off, sliding on; the
+  capsules stay for what lies between two points (thin things, edges). The knock of a tool drawn in was never logged
+  though the line's end was reached twice: the tool's end does not come within 3 cm of what the line reaches; now 10 cm.
+- The knock's place (Raik 2026-11-28: "5 cm, and take the thumb's end as the reference"): the tool's line end within
+  5 cm of the thumb's end of the outer fist (`VrToolLine.DrawnIn`), or within 5 cm of what its line reaches from the
+  fist's other end, for a line that runs through the hand the other way round. The first frame the line is drawn in
+  and the knock log both distances ("Loose tools: ... drawn in, its line's end N cm from the thumb's end ...").
+
+## The tool line carried by the body's way, not its speed (0.34.0)
+Raik (2026-11-29): with a tool in the hand, thrust in one direction drew a loop out of the line, as if something
+sped it up. `VrToolLine` carries the line's points along with the player (`ToolLine.Step`'s carried), and
+`VrLooseTools.Place` passed the player body's speed for it, which `Update` turned into a way by `Time.deltaTime`. But
+`Place` is one of VrFrame's placed steps and runs twice a frame (see "The placed steps run twice a frame"), so the
+points went twice as far as the body and its hip and hand, the line's ends; the links pulled them back and the line
+kept the difference as its own movement, ahead of the player and the more the faster the player flew. The speed was also a
+physics step (20 ms) ahead of the body as drawn (interpolated), which bowed it further while thrusting. A simulation
+(50 Hz physics, 80 Hz frames, two steps a frame, 10 m/s² for 2 s) gave a bow of 39 cm against 19 cm at rest. Now the
+line is carried by the way the body (its interpolated transform) moved since the call before: the whole frame's way
+in the first pass, none in the second. The line lies as at rest then (test `LineInTheHandKeepsItsShapeUnderThrust`).
+The rest of the line's step still runs twice a frame, as tuned in the headset (reel, loss of its own movement,
+stiffness).
+
 ## Stabilization: always level with the horizon (0.33.1)
 Raik (2026-11-28; on his list since 2026-11-27 as "never tipped, always at the horizon, rather like Shooter flying"):
 `Steuerung/Stabilisierung` (Comfort, off). The body's turning in VR all goes through `VrBody.MoveRotation` (the game's
@@ -2022,3 +2120,448 @@ shoulder; it is to come about 3 cm nearer the head. `VrToolBelt.ZoneAt` gave the
 for first, so that shell took hands reaching back for the cutter. The scanner now has its own `ScannerReach` of 19 cm;
 the flashlight keeps 22 cm. The 3 cm given up are the cutter's where the body-measured cutter zone reaches them, and
 nothing otherwise. Headset test open.
+
+## The helmet's glass: dust, the sun's reflection, cracks and holes (0.34.0)
+Raik (2026-12-04): damage to the helmet must show in VR with the helmet's frame shown or hidden (he uses the frame as a
+vignette at most), and one should always see that there is glass in front of the face: a little dust, a little lens
+flare. Where a crack's picture shows a hole, the pane should have a hole in fact.
+- The game's cracks are `FXElement`s spawned as children of the helmet's model
+  (`PlayerFXActionVitalityCountHelmetVFX.VFXParentTransform` = `HelmetObjectContainer.MeshGameObject`), their number by
+  a vitality. `VrHelmet` hid the frame by switching that object off, which took the cracks along. It now leaves the
+  object on and switches off only the renderers that are not under an `FXElement`; hidden, the helmet follows the head
+  as in "Kopf" (the lamp with it), so the cracks stay in front of the face. The log names the model's renderers and
+  materials once per helmet (`Helmet model '...'`), to tell how the game builds its glass.
+- `VrVisorGlass` draws a pane of its own in the UI pass, under the visor display: a part of a sphere around the head
+  (`VisorGlass`, 60 degrees to each side, 50 up and down, `Anzeige/HelmglasAbstand` 0.3 m out, fading at its rim), with
+  `UI/Default` as the other overlays. Nothing of it is a file: the dust (specks, smears, scratches, 512 x 512) and the
+  glow are made at run time.
+- Dust and reflection follow the brightest directional light: faint in the shade, strong when one looks into the sun
+  and a ray from the head towards it meets nothing. `Anzeige/Helmglas` (VR options, 0 to 1, 0.5) is their strength.
+- Cracks of the mod's own: the player's `SuitComponent` against its `Max` and `SuitInformation.DangerPipCount` (below
+  it the game counts the helmet as shattered, `GameOverMessageController`). A crack for each point lost (at most 6), at
+  a place of its own for the shift, around the middle of the view; for each point below the danger count the newest
+  cracks have a hole. Inside a hole nothing is drawn: no dust (cut out of the picture), no reflection while the sun
+  stands in it. `Anzeige/Glasschaeden`: the mod's cracks (default; the game's effects on the model are then not
+  shown), the game's, or both. `Experimente/GlasRisseTest` shows 1 to 9 cracks without damage, to look at them.
+- Open, not seen in the headset: the pane's distance (too near cannot be looked at, too far and it is no visor), the
+  dust against the stars, how the game's own cracks look in VR, where an impact struck (the cracks' places are not
+  where one hit something), sound and a jolt as a crack comes.
+
+Raik after the first look in the headset (2026-12-04): the pane and its round shape work, the cracks are all right;
+the dust was far too coarse and too much and its light "looks like nothing"; the pane at 0.3 m is far too far away
+(0.08 m to try); the sun's reflection should be a real lens flare; and a switch for the glass next to the helmet's.
+- The log of that test names the helmet's model: the frame is the model's own renderer `Helmet_visor_shell`
+  (`M_HelmetProxy`); below it are the game's damaged glass (`polySurface3` with `M_Glass_Cracked_HelmetVisor`,
+  `Sprite_Visor_Crack2`, `FX_Helmet`, a `Quad` with `M_FX_VisorCrack`) and six `FXElement`s. So the frame is now the
+  renderer on the model's object itself, and all below it counts as the game's cracks. The suit had 7 points and
+  loses its air below 2, so holes come at 1 and 0.
+- Dust: only specks about a texel wide and five hair-thin scratches, a picture of 1024 laid three times across the
+  pane (about a pixel of the headset per texel). Next to nothing in the shade; it lights up around where the sun is
+  seen through the pane (`VisorGlass.Lit`), written into the pane's corners (84 x 70) every frame. A hole is no longer
+  cut out of the picture but out of the pane: its corners inside a hole are clear.
+- The sun's reflection: thirteen parts (`VrVisorGlass.Parts`) from four pictures made at run time: a veil over the
+  glass, a star with rays, a streak, a halo in three colors, six-sided reflections across the middle of the view.
+- Each eye its own: at 8 cm the eyes are 0.4 pane distances off the pane's middle, so each sees the sun through
+  another place of it (`VisorGlass.SunPoint`); the dust's light has a pane per eye and the reflection is placed for
+  the eye drawn, else it would stand beside the sun for both.
+- `Anzeige/HelmglasAn` (VR options "Helmet glass") switches all of it; off, the game's cracks show whatever is chosen.
+- Limits: `UI/Default` blends, it does not add light, and nothing here reads the game's picture, so there is no real
+  glare, no light bending in the glass, no reflection of the helmet's inside. That would need a shader of our own,
+  shipped in the AssetBundle of the Unity helper project.
+
+Raik's second look (2026-12-04): the reflection was cut off at some angles, looked flat instead of following the
+glass, and lay over the whole view "as through opal glass".
+- Cut off: the VR camera's near plane is 5 cm; a pane 8 cm from the head's middle is nearer than that to an eye in
+  places. Everything of the glass is now drawn 12 times as far from the eye as it is, each point on its own line of
+  sight (`Away`: a scale about the eye's place), so the eye's picture is the same and nothing is clipped.
+- Flat: the reflection's parts were flat squares touching the pane. Each is now a patch of 10 x 10 fields bent onto
+  the pane every frame (`Bend`).
+- Opal glass: the wide veil (2.6 pane distances) is gone, the glow around the sun is small, all parts are weaker and
+  the dust lights up only close around the sun.
+- Two suns: Raik's pictures show the reflection about 12 degrees beside the sun the game draws (which has a star and
+  a glare of its own). The eye's place was right (0.40 pane distances off the middle, by the log), so the bay's main
+  light does not shine from where the sun is drawn. `VrVisorGlass.FindBody` now looks for the sun's body, something
+  drawn with "sun" in its name or its parent's, far away, and the reflection stands where that is seen; without one it
+  stays with the light. The log names the candidates (`could be the sun`). Not seen yet whether the game has such an
+  object or paints its sun into the sky.
+
+### The glass lit: light added to the picture (2026-12-04)
+Raik asked for "a really good, realistic effect where the glass itself is lit". What was checked first:
+- No Unity editor is installed on Raik's machine (no Hub, no editor on any drive), so no shader of our own can be
+  built there; the `xrmanager` bundle comes from Marc's build of `unity/ShipbreakerVRUnity` (menu *ShipbreakerVR →
+  Build for the game*). A shader would go into a bundle the same way, built with 2020.3.35f1.
+- Shaders the game always has loaded (names in `Resources/unity_builtin_extra`, `unity default resources`,
+  `globalgamemanagers.assets`, `resources.assets`): `UI/Default`, `Sprites/Default` and `Legacy
+  Shaders/Particles/Alpha Blended` only lay a picture over the image; `Hidden/Internal-Colored` takes any blend but no
+  picture; `HDRP/Unlit` can add, but draws through HDRP's own camera constants, not the matrices our pass sets. The one
+  that fits is the engine's own lens flare shader, `Hidden/Internal-Flare`: `Blend One One`, no depth, no culling, the
+  picture `_FlareTexture` times the corners' colors. It names no properties, so `_FlareTexture_ST` has to be set by
+  hand (1, 1, 0, 0), else every corner reads the picture's first point.
+- Whether it does that here is tried once when the glass is made (`VrVisorGlass.Tried`): a grey square in the colors
+  (1, 0.5, 0) onto black, once and twice, read back. The log line `Visor glass: light is added to the picture with
+  ...` has the values read; if they are off, or the shader is missing, everything is drawn with `UI/Default` as before
+  (`Visor glass: ... drawn with UI/Default`).
+
+What is drawn with it (`VrVisorGlassLight.cs`, the other part of `VrVisorGlass`; pictures and falloffs in
+`VisorGlass`):
+- The pane: its picture is a haze (`VisorGlass.Haze`, 0.3) with a fine grain and the dust's specks; the corners' colors
+  are the light in the glass for the eye drawn. In the shade next to nothing (0.0015 of white), around where that eye
+  sees the sun a veil (`VisorGlass.Veil`, 0.12 at the sun, a fifth of that 11 degrees off), and a sheen towards the
+  rim on the sun's side, also with the sun beside the view (the ray towards the sun is now cast up to about 107
+  degrees off the view). The grain is what keeps the wide, faint light from showing steps.
+- Scratches: three pictures of hair-thin scratches, each running one way (0, 60, 120 degrees), fixed on the glass;
+  around the sun a small mesh of rings lights each where its scratches run around the sun (a scratch shines when the
+  light comes from across it). The sun's place only chooses which scratches shine, so nothing swims with the head.
+- The glare: ten parts from one picture (an atlas 1024 x 512: a glare with needles, the halo with its colors apart, a
+  glow, a hexagon), each a patch bent onto the pane, all in one mesh per eye and one draw.
+- Cracks: laid over as before, plus light added along each (`Hidden/Internal-Colored` set to add), by how near the sun
+  stands to that crack for the eye drawn; the strength goes with the draw as a property block, so the eyes do not
+  share it. Each crack is a part of the cracks' mesh for that.
+- A hole has none of it: the pane's corners in a hole are black, the scratches' corners too, and with the sun seen
+  through a hole there is no glare.
+- The amounts are shares of white added after the game's post-processing, where the picture is not yet in the
+  screen's steps: 0.01 is already a clear grey on black space. Raik's "opal glass" came from light of that kind over
+  the whole view, so the veil is weak and close.
+
+Cost per frame: on the main thread the pane's 6035 corners are written for each eye only while the sun reaches the
+glass (in the shade once), plus about 1300 corners of scratches and glare while one looks towards the sun. For the
+graphics card one pass over the view per eye that adds one picture (as the dust before), and near the sun four small
+draws more. Video memory about 12 MB of pictures (before: 6 MB).
+
+Limits, as before without a shader of our own: nothing reads the game's picture, so the glass does not bend what is
+seen through it and mirrors nothing; the light is added after the game's bloom, so it has none of its own beyond what
+the pictures paint; the sun counts as hidden or not by one ray from the head. Not seen in the headset yet.
+
+#### Raik's first looks at the added light (2026-12-04, evening)
+
+- The self-test passed in the game (`Hidden/Internal-Flare`, drawn once (0.50, 0.25, 0.00), twice (1.00, 0.50, 0.00)),
+  and the sun's body was found: `.../Salvage Bay Directional  (MAIN)/SunCard`, 17 degrees off the light.
+- "Looks quite good already", then fine tuning: fewer and fainter scratches (one per 2600 points of a sheet instead of
+  1500, `GlintAtSun` 0.65), the glare weaker and smaller (0.7 rad, light 0.42; glow, streak, ring and veil with it).
+- 0.08 m was too close: the eyes cannot hold on to scratches and cracks there, each eye sees them elsewhere, which is
+  tiring. `Anzeige/HelmglasAbstand` is 0.12 by default now. A value already in a player's config file stays as it is.
+- The cracks: the first is the main one, larger and about in the middle of the view (one hits with the middle of the
+  helmet); the others keep off the middle as before. Their lines follow a blow in a pane more closely: straight
+  stretches with sharp bends, most rays short and a few long, a split at a small angle far out, straight lines across
+  at four distances (many close in, few far out), crushed glass at the middle, each stretch its own brightness.
+  Not seen in the headset yet.
+- A shattered pane (`Damage.Shattered`: the suit at its last point and losing its air; `Experimente/GlasRisseTest`
+  7 or more): the main crack becomes one large hole in the middle of the view, about 20 degrees to each side, its
+  rim jagged (`LargeRimSteps` 30 corners, teeth standing in). The other cracks draw nothing inside another one's
+  hole (`Lines.All`).
+- The glass is thick (`GlassThickness` 6 mm, seen as 4 mm through the glass's bending of the light): lines and faces
+  on the pane's far side are corners farther from the head (`Lines.Segment(..., far)`, `Lines.Face`), so each eye
+  sees them at another place, as with a real pane; no shader does this, only depth. A hole's rim shows the broken
+  face between its near and far edge (far edge farther out, another measure at each corner, lines down the face, a
+  little green); a crack is a faint band to a second line on the far side, a little askew. Rebuilt when
+  `Anzeige/HelmglasAbstand` changes, as the thickness is in pane distances. Not seen in the headset yet.
+- Second round of fine tuning (Raik: "the right direction"): the glare thinner and smaller again (0.6 rad, light 0.32;
+  glow, streak, ring and veil with it), a fifth fewer scratches (one per 3250 points of a sheet).
+- Third round (Raik: glass, scratches, sun and halo "look quite good"): the reflections across the middle of the view
+  (the six-sided ones) are gone, in the fallback drawing too. The glare is cut out where the glass has a hole,
+  corner by corner (`ShineCells` 20, so a hole over a third of the glare takes that third away; before, the whole
+  glare went when the sun stood in a hole). And as the glass keeps some light off the eye, the sun seen through a hole
+  has a glow of its own that shows only in holes (`Shine.Through`).
+- Raik in the headset (2026-12-04, late evening): the glass's thickness at holes and cracks is "quite cool" and stays
+  as it is for now; glass, scratches, sun and halo look good. Not yet reported on: the cut of the glare at a hole's rim
+  and the brighter sun in a hole.
+- Leaking and destroyed differ (Raik, after seeing the large hole at 1 of 7 points): below `DangerPipCount` the pane
+  has `LeakHoles` (3) small holes at once and one more per further point lost; the large hole in the middle is only
+  for the destroyed helmet, no point left. In the game: 7 points, air lost below 2, so 1 point = three small holes,
+  0 points = the large hole.
+- The small holes of a leaking helmet are a little more than pinheads now (`SmallHole`: rim 0.06 of the crack's size,
+  3 to 4 mm across at 12 cm, before 1 to 1.6 cm), their rim's line and broken face narrower to fit.
+
+## "VR MOD" under the game's title (0.34.0)
+
+Raik, 2026-12-04: the main menu shows "VR MOD" under the game's title as the mod's videos do, while VR runs. The title is the image `Canvas - FrontEnd/View - Logos/Logo` (455 x 100, left, its lower edge 3 units below the top of the button column; read from the frontend scene's bundle). `VrMenuTitle` hangs the lettering under it as a child and moves the title up by what the lettering needs; with VR off both are as the game has them. The picture (`Menu/VrMod.png`) is cut from the title card of Raik's videos and is the mod's own; the game's logo is neither changed nor shipped. Not yet seen in the headset: the log line "Menu title, ..." gives the sizes it found.
+
+## The machines' pull takes the player's tools (0.34.0)
+
+Raik, 2026-12-04: tools afloat on their lines should be caught by the processor's and the furnace's pull and draw the
+player in by the line, "then one has to think of something"; a switch in the VR options under Physics. Until now
+`VrShaftPull` left them out on purpose. With `Steuerung/SogErfasstWerkzeuge` (VR options, Physics: *Pull takes loose
+tools*, off by default) the tools `VrLooseTools.Afloat` names are pulled anywhere in the shaft, also inside the game's
+boxes, with 6 m/s² up to 2 m/s along the axis (parts: 2.5 m/s² up to 0.8 m/s) and towards the axis like parts. The
+line (`VrLooseTools.Tighten`) passes that on to the body by the masses, and not at all while a hand holds on to
+something. A 5 kg tool pulls with about 30 N: gentle on the body, the suit's thrust is stronger. Not yet seen in the
+headset; the log says "Shaft pull: ... the player's tool ...".
+## The grapple's function: Extended, first called Spider-Man (0.34.0)
+
+Raik, after his first test (2026-12-04): it works; the step is called "Erweitert" (Extended), not Spider-Man.
+
+Raik, 2026-12-04: an option "Grappler-Funktion" in the VR options under Physics, Normal or Spider-Man (an "extended"
+step with a weak recoil from light parts is put off). His three pictures of Spider-Man: pulled to a wall at speed, he
+turns and fixes the beam where he came from, and it brakes him and snaps him back; letting go at the turning point
+he stands still; flying past a ship and fixing the beam to it, he swings around it.
+What the game does (`LaserRope`, `GrapplingHook`, read from the decompiled code): by the mass of what is held
+against the grapple's range (100 to 3000 kg, each strength upgrade adds 1000 kg to the upper end) only the part moves,
+both move, or only the player (mass ratio 1). In that last case the rope pulls the player only when the ends are
+farther apart than its length, with a soft spring that grows over 5 m of stretch; reeling shortens the length at
+15 m/s. `VrGrappleSwing` (`Steuerung/GrapplerFunktion`) takes that case over while the reel is not held: its own
+length (the distance at taking hold, or when the reel is let go), a pull of 4 m/s² per metre of stretch with a loss
+of 0.3 m/s² per m/s, 40 m/s² at most (`GrappleSpring`, tested), and the same force the other way on what is held if
+it can move. The game's own pull is kept out by raising its rope length to how far apart the ends are. Not yet seen
+in the headset; the log says "Grapple swing: ...".
+## F3: with VR off, as the flat game (0.34.0)
+
+Raik, 2026-12-04: F3 is not an unload. The mod stays loaded and has two states it switches between at once, both
+ways; with VR off everything of play is the game's: HUD, aim dots, tools as the game shows them, prompts for keyboard
+or gamepad, the whole control. What stays with VR off, by his word: the "VR options" entry, the mod's mails, the own
+posters (shown and selectable), the radio and the AI nodes (in the station and to be found in ships), and the two
+plain fixes (the grapple's reel, the option lists' scrolling).
+How the mod runs: `Plugin.cs` attaches the rig (`VrCamera`) to every game camera, VR or not, so every step of
+`VrFrame` runs always and has to ask `VrXr.IsRunning` itself; `VrXr.Stop` tears nothing down, `VrCamera.LateUpdate`
+does on the change. An audit of all 140 files found most steps going back by themselves and these that did not, now
+closed:
+- the new or mirrored cutter in the hand and on the workbench (`VrToolMirror.Off`, applied only in VR);
+- arms and fingers: `VrHands.KeepLength`, `Shorten` (undone by `Unshorten`) and `AtControl` only in VR, and
+  `VrToolModels.PosesRightArm`;
+- the game's UI camera stayed on the mod's texture with its size and aspect (`VrUi.Late` gives it back);
+- the station: walking went on when F3 came while walking (`VrCamera.FollowGameCamera`, `VrHabWalk.AtBed`), the
+  extra way to the terminal stayed (`VrHab.TerminalTurn`);
+- a second tool stayed out (`VrDualTools.PutAway` on the change, `Check`), thrust mode Realistisch switched the
+  game's auto brake off in the flat game too (`NoAutoBrakePatch`), the kiosk's housing and platform stayed fitted
+  (`VrKiosk.Off`), `ChargeMarkerPatch`.
+Left as they are, small: the Hab's base post-processing volume stays off until the next Hab state event; a part
+flying into the hand at the moment of F3 stays where it is (`VrPullOff.Reset`); charges let go at the limit stay
+without their hold until the count drops; the controllers stay listed as a gamepad that sends nothing; AI nodes laid
+out and radio music started in VR stay (content). Not yet seen in the game.
+### Collecting the mod's own things with VR off
+
+Raik, 2026-12-04: the radio and the AI nodes stay to be found with VR off and get a prompt there; an AI node only
+once it is off its wall, which only the grapple does; the radio always, with the collect prompt and the standard
+animation. So with VR off `VrAiNode` still lays the collected nodes out in the Hab and lets the grapple take a node
+off (its `Update` ran neither before), and `VrFlatCollect` offers the game's prompt (`VrStowPrompt`, no longer VR
+only) while the view's middle is on the radio or a loose node within 3 m and nothing is in between; the game's
+interact button then collects it as a hand does over the shoulder (`VrRadio.Collect`, `VrAiNode.Collect`), with the
+left hand's grab for 0.45 s through the animator's own parameters (`VrHands.FlatGrab`). Not while the game shows a
+prompt of its own. Not yet seen in the game: whether the prompt shows the interact key's picture and whether the
+grab reads as the game's pickup is to be looked at.
+## Climbing as Hachimaki, first called Juri Gagarin (0.34.0)
+
+Raik, 2026-12-05: the step is called "Hachimaki", the nickname of the main character of the anime Planetes (the
+config value is `Hachimaki`). Only the word is used, nothing else of the series.
+
+Raik, 2026-12-03/04: a third way of climbing beside Simple and Realistic (`Steuerung/Hangeln`, his name for it, in
+jest). Flying along a hull and taking hold with one hand, the hand stays and the body's way carries it on round the
+hand, the view with it, as hanging on a bar; and with grip and trigger the hand stays as it is, turned from there
+the body follows slowly, with inertia. Not for sensitive players; the two other ways are unchanged.
+How: `VrClimb.Gagarin`, from `Twist` when not both hands hold. With one hand on a fixed hold (`TwistsFixed`) and the
+other on nothing, the body turns (`bodySpin`, taken by `VrBody` as the two-hand twist is) as fast as its way goes
+round the hold: arm x way / arm² (`ClimbSwing.Spin`, tested), the arm from the hold to the body's own place,
+`player.position`, about which `MoveRotation` turns it. That is what makes it hold together: turned so, the hand's
+place against the body goes round, `Pull` measures that as the hand's motion and asks for just the velocity the body
+has, so the catch brakes only the way towards or away from the hold. Taken from the head or the centre of mass the
+two would not agree and the swing would feed or starve itself. At most 4 rad/s; what the arm cannot hold tears the
+hand off as before (ArmPull, CatchForce). The trigger: the grip's rotation in the world is kept at its press, the
+turn back to it (`ClimbSwing.Back`) over 0.6 s, eased in over 0.35 s, at most 1.5 rad/s. `VrFlightComfort.Level`
+is left out while it swings (`VrClimb.Swings`). The turn ends as the hand lets go. Left for later: the same with
+both hands by the trigger (Raik: "one could"). Not yet seen in the headset; the log says "Climbing: the body swings
+round ..." and "... is fixed as it is".
+Raik's first test of Hachimaki (2026-12-05): it works in principle, but standing at a ship with one hand on it "the
+physics freak out and tip me over". The log shows why: the swing ran at 0.2 to 1.9 m/s, the speeds his own arm gives
+the body, so every move of the arm turned him. His rule: the body is carried round the hand only by the way one
+comes with; once it is down to a speed the hand holds, the control is his, and the body's turn at the hold changes
+only with both hands or by the trigger. So the swing now begins only in the step a hand takes hold at 0.8 m/s or
+more (`ClimbSwing.Begins`; not with the other hand off a hold less than 0.3 s ago, when the speed is the arms'), and
+is over for that hold once the body is slower than 0.4 m/s. Still to come, by his word: a function for both hands on
+the wall with the triggers.
+Hachimaki with both hands (Raik, 2026-12-05, after the trigger turn with one hand worked): with both hands on the
+wall the twisting and swivelling of realistic climbing happens only while at least one trigger is held, and the
+wrists turn the body as well: hands level side by side, both wrists tipped over, the body tips about the axis
+across, which the hands' places cannot ask for. `VrClimb.BothTurn`: a hand with its trigger held is fixed as it was
+at the press; the mean of the turns back (`ClimbSwing.Back`), only its part about the line through the two hands
+(`ClimbSwing.About`), eased as with one hand, added to the twist. Without a trigger `Twist` returns before it turns
+anything and the hands pull as ever. Realistic climbing is unchanged.
+Raik's second test of Hachimaki (2026-12-05): going hand over hand with one hand, pushing off again and again, the
+body still tipped over without the trigger; and floating along the wall at 3 to 4 m/s and taking hold, the body was
+not drawn at all. "The force still acts in the wrong places." The log shows both: each new hold at the arm's own
+1.2 to 2 m/s began a swing, and from 3 to 4 m/s the hand "glides to a stop" (above `HoldsUpTo` the hold goes along
+with the body and the glove brakes it to rest), so by the time the hand held there was no speed left to ask about.
+Now:
+- A swing is for a hold out of a free flight: no hand pulling at anything for 1.2 s before (`freeFlight`, kept in
+  `Twist`), and not with the other hand just off a hold. Hand over hand is half a second off the wall: none.
+- While the hand glides, the glove's braking draws the body on past the hand: a pendulum about the hold under that
+  braking along the way (`ClimbSwing.Spin` of the arm and the pull, 0.75 of it for the body's own inertia, 1.5 of the
+  turn lost each second), so the body comes to rest stretched out ahead of the hand, as hanging from a bar.
+- Coming to hold, it goes on with the turn the glide gave it, or begins from 1.2 m/s as before, and the way across
+  the arm dies down over 1.2 s (`SwingCalm`), so a swing ends.
+All of it by reckoning, not yet seen in the headset; the log says "glides at ... the body is drawn round it" and
+"holds at ... : the body swings round it / no swing".
+Raik's third test of Hachimaki (2026-12-05): gliding and taking hold, the body is swung round, bumps into the wall,
+and by that knock the hand lets go; it should keep its hold through this kind of bump. The log had the hand torn
+off 0.53 m from the hold (`TearOff`): swung round, the hand's place against the body goes round faster than the arms
+may move the body, and the wall holds the body back besides. Now the hand the body swings round keeps its hold while
+it swings and 0.8 s after, up to three times as far from the hold (`SwingHolds`), and the wall ends the swing (the
+body stopped short of something by `KeepClear`: the glide's turn dies within 0.08 s, a swing at a hold is over), so
+the body is not pressed on against it.
+Raik's fourth test of Hachimaki (2026-12-05), four things:
+- Drawn long on a hold and come to rest, the hand at times went wild until he let go and took hold again. And on a
+  thin antenna (in effect an edge) the body went round and round, ten times. Both from the swing at a hold being read
+  from the body's speed each step while the pull set that speed from the swing: fed by itself, it stayed at its
+  most (the 1 % a step that was taken off could not win), and when it stopped the hand's measured motion still had
+  the turn in it. Now the swing at a hold is a turn of its own (`holdSpin`): begun with what the body came with,
+  dying down over 0.9 s whatever else happens, so at the most (4 rad/s) a little over half a turn in all, as he
+  asked ("at most one turn, rather a half or three quarters"); and when it is over the body is drawn back softly
+  and the hand's motion measured anew (`EndSwing`). A free flight is used up by the hold it led to.
+- With both hands gliding along the wall there was no pull: now a little of it (`BothGlide`, 0.4 of one hand's,
+  only about the line through the hands).
+- With both hands on the wall and no motion, the twisting and swivelling may come without a trigger again; only the
+  tipping at the wrists needs one.
+Raik's fifth test of Hachimaki (2026-12-05): works rather well by now; one thing left: with the trigger held the hands should no longer turn on the walls, "that is really holding fast". The hand shown turned with its controller as ever (`VrHands.Grip`, flat on a surface) while the body turned after it. Now it keeps the turn it shows while `VrClimb.HeldFixed` (Hachimaki, a fixed hold, the hand's trigger held); let go of the trigger, it turns with the controller again.
+
+Raik's sixth test of Hachimaki (2026-12-05): the pull should set in only at the end of what climbing reaches, "rather 3 m/s or a little over": moving a little up or down and taking an edge still swung him round too fast and too hard. `SwingFrom` is 3 m/s now (it was 1.2), for a hold and for a glide alike (a glide draws the body only if it began that fast, `glideDrawn`; both hands the same).
+And the wall before the tools (the rule of 2026-11-26, `VrToolBelt.Update`): reaching for the wall near the hip or the shoulder he still got a tool. `VrClimb.WallNear` counted only what has no body or a kinematic one, and a ship's hull is a body that can move; now what weighs 100 kg or more counts as a wall too, and the rule also holds at the shoulder (the scanner's place), no longer only at the hips and the back.
+
+Raik's seventh test of Hachimaki (2026-12-05), "not perfectly real, but more pleasant", flying at an antenna and
+taking it:
+- The turn that tips him across the antenna (from not meeting his middle) less: on an edge or a bar only 0.3 of
+  what does not go about its line counts (`TiltShare`).
+- With the hand held far out to the side the turn round the antenna is the strong one; that is what
+  `ClimbSwing.Spin` gives by itself, and it stays.
+- Taking it near his middle, no pirouette: where the hold lies less than 0.3 m beside the body's way
+  (`ClimbSwing.Beside`), the body goes on past it (`StartPast`: the catch simple climbing has on an edge, `Stretch`,
+  the hand staying and the arm braking with the handle's 900 N), and is turned so the head looks at the hold
+  (`FaceHold`, `ClimbSwing.Facing`, over 0.4 s, at most 3 rad/s, to within 12°). Stopped within 0.8 m it is drawn
+  back softly as ever; farther, the hand lets go and he flies on backwards, looking at the antenna. From 3 m/s
+  that is 0.5 m of way, from about 3.8 m/s the arm is too short.
+Not yet seen in the headset. The log says "... lies N m beside the body's way ...: the body goes on past it" and
+"too fast for the arm".
+Raik's eighth test of Hachimaki (2026-12-05): works well by now; but coming at an antenna faster and letting it sling him, the hand came off the antenna to the eye and snapped back, though the hold held: "the connection to the eye has to come first, without this spring travel". The hold did hold (`SwingHolds`), but the arm drawn is at most 15 % longer than the model's (`VrToolModels.Reach`, `MostStretch`), so with the body lagging the wrist stayed short of the hold. Now, while the body swings round a hold or is drawn past it (`VrClimb.StaysOnHold`), the arm may get up to three times as long (`HoldStretch`), so the hand stays on the hold.
+
+Raik (2026-12-05): the trigger at a wall works well, with one hand it is "really cool"; but tipping the body by the trigger and the wrist and letting go meanwhile gave a rather strong impulse. It should be a turn, not a way: let go, the body stays where it is and the turn goes on a very little and is over. Turned about itself with the hand on its hold, the body goes round the hold, and `LetGo` let it fly on with that speed (`pushOff`). Now a hand let go within 0.3 s of such a turn leaves the body at rest against the hold, and `TakeSpin` carries the turn on with a time constant of 0.12 s.
+
+Raik on the long arm (2026-12-05): "the hand stays on the antenna, but the arm is stretched by it. All of it has to stay on; the whole energy goes into the turn. The body is not deformed." So the three times longer arm is out again. Instead, while the body swings round a hand (`SwingHolds`) the pull is not held to the arms' force: the body keeps to the hold at once, so there is no lag for an arm to bridge, and what the body came with is the turn's (`holdSpin`) or gone. Past a hold on the long arm (`StartPast`) the body goes only as far as the arm reaches (0.75 m from the head), braked to stop just there (v²/2s, at least the handle's 9 m/s², at most 25 m/s²: from about 4.5 m/s on the hand is lost); the arm drawn may get 40 % longer there instead of 15.
+
+## Realistic thrust: the brake and straightening up are the thrusters' (0.34.0)
+
+Raik, 2026-12-05: at the highest step of the thrust mode (Schubmodus Realistisch) straightening up with the left
+stick and braking with Y take fuel and go only as fast as the thrust allows: braking clearly slower; straightening
+up never faster than now, slower if the thrusters would be.
+- Straightening up took fuel already (AlignFuelPatch, 2026-11-20). Its speed is now the slower of 90 degrees a
+  second and what the thrusters could do (`FlightThrusters.TurnRate`: a quarter turn, sped up for half and stopped
+  over the other, the game's sideways thrust on 100 kg at 0.3 m from the middle of a body of 12 kg m²).
+- The brake: the game brakes with `IThrusterData.BrakingForce` against the way and its own drain. `RealBrakePatch`
+  (a postfix on `ThrustController.Update`, in VR only) cuts what it asks for to what thrusting at full against the
+  way gives (`FlightThrusters.Against`, each of the body's axes with the game's own thrust) and takes the fuel
+  thrusting that way takes instead of the brake's (`FlightThrusters.Drain`). The game still sets the speed to zero
+  once it is below what its own brake would take away in a step.
+The log says once what the two come to with the game's numbers. Not yet seen in the headset.
+## The one hand gesture: the index finger held out (0.34.0)
+
+Raik, 2026-12-05, in place of the finger gestures by the touch sensors taken out of 0.33.0 (cf0d318): "the only
+gesture we make is the index finger held out, with a hand that is really free, nothing to take hold of near it, only
+the grip pressed and the index finger without pressure or held far out". No touch sensors: the trigger's pull tells
+(below 0.06 the finger is off it, and it stays so up to 0.2, so it does not flicker), the grip is pressed, the hand
+holds nothing and no tool, and nothing a hand could take hold of is within its reach (`VrClimb.GrabNear`). Then the
+empty hand's fist (`VrHands.Curl`) keeps its index finger straight (`arm.Point`, eased as the fist is) and the thumb
+lies on the middle finger. The stiff finger that pushed the body off (0.33.0's try) is not part of it. Not yet seen
+in the headset.
+The blow of the fist on a device (`VrDevicePunch`) is heard through the suit since the commit before: the game's
+sound of that hand taking hold, at the head; a first try, Raik and Marc may choose another.
+Raik's test the same evening: "the index finger is somehow always out", also with the finger lying on the trigger. By the trigger's pull alone a finger lying on it cannot be told from one held away. So the trigger's touch sensor after all (`VrInput.TriggerTouch`, as 0.33.0's try read it; over Virtual Desktop it comes): the finger is off only when the sensor, having told of touches before, tells of none for 0.15 s and the trigger is not pulled (`IndexOff`). A controller without the sensor never points.
+
+Raik, right after: the index finger held out should be stiff as well, unlike the other fingers, so it can push the air conditioner's button, and one can push oneself off a wall with it, slowly, "because of the little force in a finger". The buttons take every fingertip already (`VrButtons`, `VrHands.TryGetFingerTips`), so the pose is enough for them. For walls `VrHands.Poke`: a ray along the finger as drawn, from the knuckle to the tip, at where the hand is about to go; what it meets holds the hand back by how deep the tip would be in it, and that depth pushes the body off with 600 N a metre, 40 N at most (a loose thing met is pushed as hard the other way). Not right at a button, where the tip has to go in. And what is in reach decides as the grip is pressed, not afterwards (`GrabNear` is gone again): near a wall the grip takes hold, a fist made before may come to it.
+
+The blow's sound on everything (Raik, 2026-12-05: the blow on a computer "works and sounds good"; the same sound for a blow on anything else, a wall, a sign, "simply more real, even if it does nothing"; the sparks stay with what can be stripped): `VrDevicePunch.Step` now also takes the fist coming onto anything solid that is not the player's own, at the same speed and no sooner again, and plays the sound with a short buzz.
+
+The trigger's sensor, measured (2026-12-05): both controllers tell of a touch at no pull at all, and a finger lying on is lost only rarely (gaps mostly of a second and more, which are lifts; one of 0.28 s). The finger first counted as off after 0.15 s without a touch, then 0.4 s ("better, halfway"). Raik then: lying on should be the default and held out "what takes a little effort", the finger "really held far out by the sensor's data". The controller has only `TriggerTouch`, touch or none, no distance; so the effort is in the time: off after 0.8 s without a touch, on again at once.
+
+## The body's shape: a head with the headset, a slim chest, tools that give way (0.34.0)
+
+Raik, 2026-12-05, on extended body physics:
+- The tool against the own arm stays where it is (with the tool physics): "for later, perhaps too much".
+- The arms pushing small loose things (`VrArmPush`) belong to extended body physics and are on only with it.
+- The head: he comes close to every surface, which is good, but very often slides a little too far and looks
+  through it. The game's one sphere (`VrHitbox`) sits where the game has the head; the headset leans out of it.
+  `VrBodyShape` adds a ball of 13 cm that goes with the headset itself, always while VR runs.
+- The chest: with extended body physics a slim shape from 20 to 72 cm below the eyes, 30 cm across, along the
+  playspace's up: no wider than the chest itself, no legs. For the feel of a body and so that one no longer fits
+  through every hole the head alone passes.
+  Both are capsules on children of the player's body, on its sphere's layer, placed against the body each frame the
+  rig is placed; the body's centre of mass and inertia are set back after they are added.
+- The tools on the body (`VrBeltGrapple.Give`, with extended body physics): a ray from the chest's middle out
+  through where the grapple, the cutter or the detonator hangs and 14 cm beyond; what lies within pushes the tool
+  back along that surface's outward direction, at most 8 cm, eased over 0.08 s. Closer than that it slips into the
+  wall, which he accepts: it is about what one sees.
+Not yet seen in the headset. To watch: a blow of the head or the chest counts for the game as any collision of the
+body does (its damage from impacts), and a part held in a hand is kept from colliding with the body's shapes as
+with its sphere (`VrClimb.Collide` takes all of the player's colliders).
+Raik's first test of the body's shape (2026-12-05): the chest and the head "look good for now"; the tools on the body showed no movement at all, they clipped into the wall as ever. The log had them giving way by 0 to 4 cm: the one ray through where a tool hangs saw the wall only when it was nearly at the body, while the tool's ends were long in it. `VrBeltGrapple.Give` now asks the tool's own box as drawn, its middle and eight corners, and gives way by the deepest of them, up to 15 cm.
+
+The tools on the body giving way to a wall is out again (Raik, 2026-12-05, after the second try with the tool's whole box: "still a little janky"; the effect is small and gives the game too little; an idea for later). `VrBeltGrapple.Give` is removed; the two tries are in the history (f3ea37a, 40ab5a0).
+
+The options' hints (Raik, 2026-12-05): for a list setting (thrust complexity, thrust control, climbing, grapple function ...) the strip below the list no longer tells of every choice at once, only of the one that is set, in a somewhat larger type. `OptionHint.Active` cuts that part out of the one hint text (from the choice's name and a colon to the next choice's; a name with brackets by its first part), `VrSettings.Hint` keeps it per value; a hint without such parts stays whole. The strip's text is as large as fits (0.6 to 0.95 of the rows' size, before a fixed 0.75).
+
+## Experiment: the body's heading from the headset's body tracking (0.34.0)
+
+Raik, 2026-12-05, the last thing for this release: in his Titanfall 2 setup the headset's body tracking was tried to
+turn the in-game body as the real one stands; whether that can be done here and tried. There it needed an OpenXR
+layer of its own beside a closed DLL. Here the mod is inside Unity's OpenXR plugin already (its own features hook
+xrGetInstanceProcAddr and xrEndFrame), so it asks itself: `VrBodyTrackingFeature` requests XR_FB_body_tracking
+(`openxrExtensionStrings`, set before the loader starts), makes a body tracker for the session and reads the joints
+once a frame, at the display time of the frame last handed in (`VrXr.FrameTime`, from the xrEndFrame hook), in the
+app's space. `VrBodyTracking` takes only how far the chest is turned against the head joint and adds that to the
+headset's own heading; `VrTorso` uses it as the body's heading in place of its guess from head and hands, and with
+it everything that hangs on the body's frame (the model, the tools' places). Behind `Experimente/Koerpertracking`,
+off by default, needs a restart; without the extension or the data nothing changes. From the Titanfall measurement:
+a joint's +Y is its forward, the chest's turn jitters by half a degree, head against chest goes to 50 degrees
+either way. Not yet run at all: whether the plugin (1.2.8) passes the extension on and the runtime gives a tracker
+is what the first start's log says ("Body tracking: ...").
+
+Since then (2026-12-05, all tried by Raik in the headset, Quest 3 over Virtual Desktop, runtime VirtualDesktopXR,
+confidence 1.00):
+- First it was kept local and always asked for. The chest's heading as the headset's heading plus a smoothed turn of
+  chest against head made the body come along with the head for a moment and go back ("the only thing that really
+  bothers me"). Now the heading is the line through the two shoulders (the upper arms' joints), taken as it is in the
+  joints' space; only how that space lies against the headset's (head joint against headset) is added, followed
+  slowly. The chest joint's own forward stood 25 to 30 degrees beside the head's with him standing straight.
+- Bending forward ("that I bend forward to look down, and the standing point stays at the feet"): the line from the
+  hips to the neck, less 8 degrees that count as standing straight, at most 75. `VrTorso.Lean` turns the model about
+  its neck, the legs keep their direction, the tools on the body go with it (`VrToolBelt.BodyFrame`) and the chest's
+  shape lies along the bent spine (`VrBodyShape`).
+- "It works so well. Take it into the mod": VR options, Physics, its own heading *Experimental*, the row *Body
+  tracking* (`VrSettings.BodyTracking`, still `Experimente/Koerpertracking`, off by default). The hint names what it
+  needs: tested only with a Quest 3 over Virtual Desktop, body tracking allowed on the headset and the forwarding of
+  tracking data switched on in Virtual Desktop; the same in the release notes and the README. The switch in Virtual
+  Desktop is "Forward tracking data to PC" (Raik, 2026-12-06; its sub-switches, emulating SteamVR Vive trackers and
+  Index controllers, do not matter here).
+- The extension is asked for only with the option on at the game's start (`VrXr.LoadSettings`), so nobody else's
+  runtime is asked for anything new; switching it on needs a restart, off works at once.
+- Steam Link (looked up, 2026-12-05): it hands on hand tracking to OpenXR and SteamVR; nothing found that it hands on
+  the Quest's body tracking, a user request for it from January 2024 is unanswered. Virtual Desktop also offers the
+  body as emulated Vive trackers for SteamVR, which this does not use. Not tested: Quest Link (Meta's own runtime may
+  offer the extension), anything else.
+
+## Tools afloat are taken as they lie (0.34.0)
+
+Raik, 2026-12-05, the last idea for this release: "when I take hold of tools afloat and reach into the grip, however
+they are turned to me, they always fly into the hand. Make it so that, when they stand 90 degrees or more across the
+hand, in any direction, one takes them as an object only and has to change one's hold, so that one has to reach for
+the grip within a certain cone for it to glide into the hand at all."
+While a tool is held, `VrLooseTools.Fit` measures how its model is turned against the controller of that hand
+(`Tool.TurnIn`, smoothed as the hand's place on the model is). `VrLooseTools.Zone` gives a tool afloat as a grip to
+take only while it is turned less than `ToolGripFit.Cone` (90 degrees, the whole turn between the two, so rolled over
+counts as well) from that; for a hand that has not held it, the other hand's hold mirrored; not measured at all, any
+way will do. Otherwise the hand's grip finds no tool and holds it by its housing as any loose part (`VrClimb`), as it
+did outside the grip's ball before; the belt's light buzz at the grip comes only when the tool can be taken. A grip
+pressed at a tool turned too far is logged ("Loose tools: ... turned N° from how that hand holds it"). Not yet seen
+in the headset.
+
+## Thumbs up (0.34.0)
+
+Raik, 2026-12-06: "as with the index finger, we now do the thumbs up as well. The function is the same, only with the
+thumb: when it does not touch the controller, it is thumbs up." And the hand gestures' switch goes under Physics,
+Experimental, beside body tracking.
+`VrInput.Hand.ThumbOff`: the touch sensors under the thumb (`primaryTouch`, `secondaryTouch`, `primary2DAxisTouch`, and
+`ThumbrestTouch` where there is one), as many as the controller has, tell of no touch for 0.8 s (as the index finger's),
+no button is pressed and the stick is not moved. Sensors that tell of nothing while a button is held for a second do
+not count, until they tell of a touch. The first time, the controller's touch usages are logged ("Input: the ...
+controller tells where the thumb is").
+`VrHands.Curl`: the same free fist as for pointing (`arm.ThumbsUp`, eased as `arm.ThumbOut`), and `ThumbUp` on top of
+where the fist's thumb lies: its bones in one line, the whole thumb turned at its base to stand up off the fist, from
+the little finger's knuckle towards the index finger's, leaning back a little. The thumb is not stiff as the index
+finger is. Each change is logged ("Hands: ... thumb goes up").
+Raik's right controller: its stick's sensor hangs (tells of a touch for good), so his right thumb never goes up; he
+tests with the left, the right hand runs the same code. Not yet seen in the headset.

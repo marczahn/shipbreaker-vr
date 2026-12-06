@@ -56,6 +56,8 @@ namespace ShipbreakerVR
         private static string PaintPath => Path.Combine(Paths.PluginPath, "ShipbreakerVR", "Cutter", PaintFile);
 
         public static bool Wanted => VrSettings.NewCutter.Value && !failed;
+        // Whether the model stands in for the game's anywhere now.
+        public static bool Shown => replaced.Count > 0 || benchModel != null || bench != null;
 
         // Builds the model once a shift loads, not as the cutter is first drawn, where the game stood still as the hand
         // took the cutter (Raik 2026-11-28, 0,36 s in the take, then from reading files). Under the loading screen it is

@@ -11,7 +11,7 @@ namespace ShipbreakerVR
     {
         public const string Guid = "de.marczahn.shipbreakervr";
         public const string Name = "ShipbreakerVR";
-        public const string Version = "0.33.1";
+        public const string Version = "0.34.0";
 
         internal static ManualLogSource Log;
 
