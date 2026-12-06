@@ -1465,7 +1465,10 @@ With three values Raik saw *New body* spring on to *None* (log 17:44: the suit d
 times): one press went two values on, which with two values had looked like doing nothing. The game's
 `OptionEntryList.Update` steps at most once a frame and repeats a held stick only after 0.8 s, so the second step
 comes from elsewhere; `VrOptions.TryStep` now holds back a second step of the same row within 0.2 s and logs every
-step with its callers ('Options list ...'), to find the source.
+step with its callers ('Options list ...'), to find the source. Raik's test (18:04) found it: both steps come from
+`OptionEntryList.Update`, the second two frames after the first but 1.1 s later, since building the new suit stops
+the game that long; the stick still pushed then counts as held past the first repeat (0.8 s). Time alone did not hold
+it back, so a second step within 5 frames is held back too.
 
 `geo_suit` stays and only stops drawing, so the game keeps switching it as before and the suit follows. The helmet
 hangs on the head bone and, for the player wearing it, only casts its shadow, since the camera sits inside it. The

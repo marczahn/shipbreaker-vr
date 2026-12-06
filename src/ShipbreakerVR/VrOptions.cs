@@ -506,29 +506,35 @@ namespace ShipbreakerVR
         }
 
         // Raik, 2026-12-06: the body's list (Graphics > Body) went two values on for one press: with two values it
-        // seemed to do nothing, with three it sprang from the new body on to none (log: the suit dressed and at once
-        // hidden again). One step per row within StepGap; the game's own repeat of a held stick comes every 0.1 s only
-        // after 0.8 s, and a hand presses twice no faster. Each step and each one held back is logged with its caller.
+        // seemed to do nothing, with three it sprang from the new body on to none. The log with the steps showed why:
+        // building the new suit stops the game for over a second (frame 18929 to 18931: 1.1 s), so the stick still
+        // pushed counts as held past the game's first repeat (0.8 s, OptionEntryList.Update) and steps once more, two
+        // frames after the press. So a second step of the same row is held back within StepFrames frames as well as
+        // within StepGap seconds: a hand does not press twice in a few frames, and the game's repeat of a held stick
+        // comes every 0.1 s (9 frames at 90 Hz). Each step and each one held back is logged with its callers.
         private const float StepGap = 0.2f;
+        private const int StepFrames = 5;
         private static OptionEntry lastStepped;
         private static float lastStepAt = -1f;
+        private static int lastStepFrame = -100;
         private static int stepLogs;
 
         public static bool TryStep(OptionEntry entry, int step)
         {
             if (!Rows.TryGetValue(entry, out var row) || !(row is ListRow l)) return false;
             var now = Time.unscaledTime;
-            var held = entry == lastStepped && now - lastStepAt < StepGap;
+            var held = entry == lastStepped && (now - lastStepAt < StepGap || Time.frameCount - lastStepFrame <= StepFrames);
             if (stepLogs++ < 60)
             {
                 var frames = new System.Diagnostics.StackTrace(2, false).GetFrames() ?? new System.Diagnostics.StackFrame[0];
                 var callers = string.Join(" < ", frames.Take(3).Select(f => f.GetMethod()).Select(m => m == null ? "?" : m.DeclaringType?.Name + "." + m.Name));
                 Plugin.Log.LogInfo($"Options list '{l.Label}': {(held ? "second step held back" : "step")} {step:+0;-0} from '{l.ValueText}' "
-                    + $"(frame {Time.frameCount}, {now - lastStepAt:0.000} s after the last step, from {callers})");
+                    + $"(frame {Time.frameCount}, {Time.frameCount - lastStepFrame} frames and {now - lastStepAt:0.000} s after the last step, from {callers})");
             }
             if (held) return true;
             lastStepped = entry;
             lastStepAt = now;
+            lastStepFrame = Time.frameCount;
             l.Set(l.Get() + step);
             return true;
         }
