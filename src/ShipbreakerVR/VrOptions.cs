@@ -505,9 +505,30 @@ namespace ShipbreakerVR
             return true;
         }
 
+        // Raik, 2026-12-06: the body's list (Graphics > Body) went two values on for one press: with two values it
+        // seemed to do nothing, with three it sprang from the new body on to none (log: the suit dressed and at once
+        // hidden again). One step per row within StepGap; the game's own repeat of a held stick comes every 0.1 s only
+        // after 0.8 s, and a hand presses twice no faster. Each step and each one held back is logged with its caller.
+        private const float StepGap = 0.2f;
+        private static OptionEntry lastStepped;
+        private static float lastStepAt = -1f;
+        private static int stepLogs;
+
         public static bool TryStep(OptionEntry entry, int step)
         {
             if (!Rows.TryGetValue(entry, out var row) || !(row is ListRow l)) return false;
+            var now = Time.unscaledTime;
+            var held = entry == lastStepped && now - lastStepAt < StepGap;
+            if (stepLogs++ < 60)
+            {
+                var frames = new System.Diagnostics.StackTrace(2, false).GetFrames() ?? new System.Diagnostics.StackFrame[0];
+                var callers = string.Join(" < ", frames.Take(3).Select(f => f.GetMethod()).Select(m => m == null ? "?" : m.DeclaringType?.Name + "." + m.Name));
+                Plugin.Log.LogInfo($"Options list '{l.Label}': {(held ? "second step held back" : "step")} {step:+0;-0} from '{l.ValueText}' "
+                    + $"(frame {Time.frameCount}, {now - lastStepAt:0.000} s after the last step, from {callers})");
+            }
+            if (held) return true;
+            lastStepped = entry;
+            lastStepAt = now;
             l.Set(l.Get() + step);
             return true;
         }

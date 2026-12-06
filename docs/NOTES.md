@@ -1461,6 +1461,11 @@ the game's own body shows; *None* (`Keiner`) hides `geo_suit` as well, only the 
 (2026-12-06) took the switch for doing nothing: it had only *Off* (the game's body) and the new body, and from the
 head both are an orange suit below the chest; the log showed it switching each time. Hence the third value and the
 plain names; the names in the .cfg stay.
+With three values Raik saw *New body* spring on to *None* (log 17:44: the suit dressed and at once hidden, three
+times): one press went two values on, which with two values had looked like doing nothing. The game's
+`OptionEntryList.Update` steps at most once a frame and repeats a held stick only after 0.8 s, so the second step
+comes from elsewhere; `VrOptions.TryStep` now holds back a second step of the same row within 0.2 s and logs every
+step with its callers ('Options list ...'), to find the source.
 
 `geo_suit` stays and only stops drawing, so the game keeps switching it as before and the suit follows. The helmet
 hangs on the head bone and, for the player wearing it, only casts its shadow, since the camera sits inside it. The
