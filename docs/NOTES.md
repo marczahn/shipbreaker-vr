@@ -2584,3 +2584,20 @@ the little finger's knuckle towards the index finger's, leaning back a little. T
 finger is. Each change is logged ("Hands: ... thumb goes up").
 Raik's right controller: its stick's sensor hangs (tells of a touch for good), so his right thumb never goes up; he
 tests with the left, the right hand runs the same code. Not yet seen in the headset.
+
+## Tools knock loose things aside (0.34.1)
+
+Raik, 2026-12-06: with a tool in the hand one should knock away small things and fragments that do not weigh 100 kg,
+as with the hands' impulses, "but quite a bit stronger: the tools weigh 5 kg and are rigid, not as squishy as the
+hands. 5 kg plus the movement."
+Before, with extended tool physics, every loose thing stopped the tool as a wall does (`VrToolCollide.Free`), and the
+tool pushed nothing; pushing heavy parts with the tool had been tried and left out earlier.
+`VrToolPush`, late in the frame after the arms (`VrArmPush`): the tool's shape as `VrToolCollide` placed it this frame
+(`TryGetPose`: the boxes of its model, or the ball along it for the second tool), grown by 1.5 cm and swept from last
+frame's pose in steps of 3 cm. A blow as of a body of the tool's mass (Tool weight, 5 kg, plus 3 kg of the arm behind
+it) into the thing at the speed the controller's pose goes into it at that point, half elastic: the thing gets
+1.5 × M / (M + m) of that speed, at most 10 m/s. Up to 25 kg the tool goes through the thing (`VrToolPush.Passes`,
+asked in `VrToolCollide.Free`) and pushes it on each frame it is in it (the bounce only the first frame); heavier, up
+to 2000 kg, the tool stops at it as before and it gets one blow as the tool comes to it. Held things, tools afloat,
+the player's body and parts just let go (`VrArmPush.Spares`) are left alone. A buzz per blow, the log names each
+("Tool push: ..."). No push back on the body (the hands' blows have none either). Not yet seen in the headset.

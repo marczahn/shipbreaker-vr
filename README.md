@@ -279,7 +279,8 @@ The ones you are most likely to need:
   parts behave as in the game and do not move.
 - **Extended tool physics:** the cutter and the grapple bump into things instead of going through them and have
   weight, a second hand can hold them, and a tool or a demo charge you let go stays afloat (the tools on a line to
-  your hip) until you put it back by hand. Off: as in the game, and whatever you let go is back at its place.
+  your hip) until you put it back by hand. Swung against loose things the tools knock them aside, harder than a hand.
+  Off: as in the game, and whatever you let go is back at its place.
 - **Demo charge placing:** *Automatic*: the trigger places a charge where you point, with the game's preview, or throws
   it. *Manual*: you bring the charge to the surface by hand and let go (see [Demo charges](#demo-charges)).
 - **Handedness:** *Right* or *Left*. *Left* mirrors the places of the tools and the backpack on your body.

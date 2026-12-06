@@ -96,6 +96,7 @@ namespace ShipbreakerVR
             ("nacelle switches", VrNacelle.LateUpdate),
             ("hands", VrHands.LateUpdate),
             ("arm push", VrArmPush.LateUpdate),
+            ("tool push", VrToolPush.LateUpdate),
             ("crosshair", VrCrosshair.LateUpdate),
             ("local suit joints", VrSuitLocal.LateUpdate),
         };
