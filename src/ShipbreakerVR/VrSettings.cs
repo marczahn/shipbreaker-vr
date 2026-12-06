@@ -44,6 +44,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> ToolPhysics;
         public static ConfigEntry<bool> BodyPhysics;
         public static ConfigEntry<bool> BodyTracking;
+        public static ConfigEntry<bool> BodyTrackingArms;
         public static ConfigEntry<bool> ShaftPull;
         public static ConfigEntry<bool> ShaftPullTools;
         public static ConfigEntry<VrGrappleSwing.Mode> GrappleMode;
@@ -334,6 +335,10 @@ namespace ShipbreakerVR
             BodyTracking = Bind("Experimente", "Koerpertracking", false,
                 ("Experimental. The suit's body stands as your real body does: it faces where your chest faces while your head turns freely, and it bends forward with you, the hips staying back. Needs the headset's body tracking, handed on to the PC (OpenXR XR_FB_body_tracking). Tested only with a Quest 3 over Virtual Desktop: allow body tracking on the headset and switch on \"Forward tracking data to PC\" in Virtual Desktop (its two sub-switches are not needed). Restart the game after switching this on. Without the data nothing changes.",
                     "Experimentell. Der Körper im Anzug steht wie dein echter Körper: Er zeigt dorthin, wohin deine Brust zeigt, während sich der Kopf frei dreht, und beugt sich mit dir nach vorn, die Hüfte bleibt hinten. Braucht das Körper-Tracking des Headsets, an den PC weitergegeben (OpenXR XR_FB_body_tracking). Nur mit Quest 3 über Virtual Desktop getestet: Körper-Tracking am Headset erlauben und in Virtual Desktop \"Forward tracking data to PC\" einschalten (die beiden Unterschalter braucht es nicht). Nach dem Einschalten das Spiel neu starten. Ohne die Daten ändert sich nichts."));
+            // Experimental (VrBodyTracking.ArmsWanted, VrHands.Elbow).
+            BodyTrackingArms = Bind("Experimente", "KoerpertrackingArme", false,
+                ("Experimental, with body tracking on. The suit's elbows bend the way your real elbows do, as the headset's body tracking sees them, instead of a guess from your hands. Your hands stay on the controllers; only the way the elbow points is taken. With the arm straight, and without the data, the guess as before. Off: the guess.",
+                    "Experimentell, mit Bodytracking an. Die Ellenbogen des Anzugs zeigen dorthin, wohin deine echten Ellenbogen zeigen, so wie das Körper-Tracking des Headsets sie sieht, statt geschätzt aus deinen Händen. Deine Hände bleiben an den Controllern; übernommen wird nur, wohin der Ellenbogen zeigt. Bei gestrecktem Arm und ohne die Daten wie bisher geschätzt. Aus: geschätzt."));
             ToolPhysics = Bind("Steuerung", "ErweiterteWerkzeugphysik", false,
                 ("Extended tool physics. On: the cutter and the grapple bump into things instead of going through them and have weight (Tool weight); let go away from their place on the body they float on a line to the hip, and a demo charge let go floats where it is, until you put them back by hand. Off: as in the game, and a tool or a demo charge let go is back at its place on the body.",
                     "Erweiterte Werkzeugphysik. An: Cutter und Grappler stoßen an, statt durch Dinge hindurchzugehen, und haben Gewicht (Werkzeuggewicht); abseits ihres Platzes am Körper losgelassen schweben sie an einer Leine zur Hüfte, und ein losgelassener Sprengsatz schwebt, wo er ist, bis du sie von Hand zurücksteckst. Aus: wie im Spiel, und ein losgelassenes Werkzeug oder ein losgelassener Sprengsatz ist wieder an seinem Platz am Körper."));

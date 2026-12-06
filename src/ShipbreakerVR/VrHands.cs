@@ -305,6 +305,11 @@ namespace ShipbreakerVR
             public string HeldOn;
             // How far the elbow is turned out with the hand (Elbow), in degrees, eased.
             public float Swivel;
+            // How much the elbow points as the real one does (VrBodyTracking.TryElbow), eased, and its logs.
+            public float Tracked;
+            public Vector3 TrackedWay;
+            public int TrackedLogs;
+            public float TrackedLogAt;
             // The forearm's twist bone (Twist): the bone, its turn and the wrist's to the forearm in the bind pose, and
             // the forearm's axis in its own axes.
             public Transform TwistBone;
@@ -2725,12 +2730,47 @@ namespace ShipbreakerVR
             var wanted = Mathf.Clamp(Pronation(hand, body, left) * ElbowFollows, -ElbowInMost, ElbowOutMost);
             arm.Swivel = Mathf.MoveTowards(arm.Swivel, wanted, ElbowSpeed * Time.unscaledDeltaTime);
             var axis = arm.Upper != null ? wrist - arm.Upper.position : Vector3.zero;
-            if (Mathf.Abs(arm.Swivel) < 0.5f || axis.sqrMagnitude < 1e-6f) return pole;
-            axis.Normalize();
-            // The way round the arm that takes the elbow out (to its side, and up).
-            var outward = body * new Vector3(left ? -1f : 1f, 0.5f, 0f);
-            var sign = Vector3.Dot(Quaternion.AngleAxis(10f, axis) * pole - pole, outward) >= 0f ? 1f : -1f;
-            return Quaternion.AngleAxis(sign * arm.Swivel, axis) * pole;
+            if (Mathf.Abs(arm.Swivel) >= 0.5f && axis.sqrMagnitude >= 1e-6f)
+            {
+                axis.Normalize();
+                // The way round the arm that takes the elbow out (to its side, and up).
+                var outward = body * new Vector3(left ? -1f : 1f, 0.5f, 0f);
+                var sign = Vector3.Dot(Quaternion.AngleAxis(10f, axis) * pole - pole, outward) >= 0f ? 1f : -1f;
+                pole = Quaternion.AngleAxis(sign * arm.Swivel, axis) * pole;
+            }
+            return Tracked(arm, left, pole);
+        }
+
+        // With body tracking of the arms (Raik, 2026-12-06): the elbow points the way the real one does, off the line
+        // from shoulder to wrist, as the headset sees it. Only the way: the hand stays on the controller, and how far the
+        // arm bends is still the suit's arm reaching the hand. Eased in and out over TrackedBlend seconds, so the arm
+        // does not jump when the data comes or goes, and with the real arm near straight (where the way is no way) the
+        // guess takes over again.
+        // (0.3 s first, a little slow for Raik.)
+        private const float TrackedBlend = 0.2f;
+
+        private static Vector3 Tracked(Arm arm, bool left, Vector3 guess)
+        {
+            var want = 0f;
+            if (VrBodyTracking.TryElbow(left, out var tracked, out var clear))
+            {
+                arm.TrackedWay = tracked;
+                want = clear;
+            }
+            // Without fresh data the last way, in tracking space, while it eases out.
+            var way = arm.TrackedWay.sqrMagnitude > 1e-6f && VrToolModels.TrackingToWorld(Vector3.zero, Quaternion.identity, out _, out var rig)
+                ? rig * arm.TrackedWay : Vector3.zero;
+            if (way.sqrMagnitude < 1e-6f) want = 0f;
+            arm.Tracked = Mathf.MoveTowards(arm.Tracked, want, Time.unscaledDeltaTime / TrackedBlend);
+            if (arm.TrackedLogs < 30 && Time.unscaledTime >= arm.TrackedLogAt && (want > 0f || arm.Tracked > 0f))
+            {
+                arm.TrackedLogs++;
+                arm.TrackedLogAt = Time.unscaledTime + (arm.TrackedLogs < 5 ? 2f : 10f);
+                Plugin.Log.LogInfo($"Body tracking: the {(left ? "left" : "right")} elbow {arm.Tracked * 100f:0} % as tracked, "
+                    + (want > 0f ? $"{Vector3.Angle(guess, way):0}° from the guess" : "no tracked elbow just now"));
+            }
+            if (arm.Tracked <= 0f || way.sqrMagnitude < 1e-6f) return guess;
+            return Vector3.Slerp(guess.normalized, way.normalized, arm.Tracked);
         }
 
         // How far the hand (its own axes, Frame) is turned palm down from thumb up about its knuckles, in degrees: palm
