@@ -67,8 +67,9 @@ namespace ShipbreakerVR
         // The elbow stands this far off the line before its way counts at all, and this far for all of it, in meters.
         private const float ElbowLoose = 0.02f;
         private const float ElbowClear = 0.06f;
-        // Followed over this time, in seconds: quick enough for a swung arm, slow enough for the estimate's jitter.
-        private const float ElbowSmooth = 0.08f;
+        // Followed over this time, in seconds: quick enough for a swung arm, slow enough for the estimate's jitter
+        // (0.08 s first; Raik, 2026-12-06: "works really well, only the arms are a little too slow").
+        private const float ElbowSmooth = 0.05f;
         private static float logAt;
         private static int logs;
 

@@ -2746,7 +2746,8 @@ namespace ShipbreakerVR
         // arm bends is still the suit's arm reaching the hand. Eased in and out over TrackedBlend seconds, so the arm
         // does not jump when the data comes or goes, and with the real arm near straight (where the way is no way) the
         // guess takes over again.
-        private const float TrackedBlend = 0.3f;
+        // (0.3 s first, a little slow for Raik.)
+        private const float TrackedBlend = 0.2f;
 
         private static Vector3 Tracked(Arm arm, bool left, Vector3 guess)
         {
