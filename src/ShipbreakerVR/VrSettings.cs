@@ -166,9 +166,9 @@ namespace ShipbreakerVR
                 (new[] { "Low", "Off", "Game default" }, new[] { "Niedrig", "Aus", "Spielstandard" }),
                 "Low is half resolution and few steps, as the game uses it in the bay; the station asks for full resolution and 16 steps, which costs a lot of GPU time at VR resolution.");
             SuitQuality = Bind("Bild", "Anzugqualitaet", VrSuitLocal.Quality.Originalarme,
-                ("The player's new body (prototype): the new suit with the game's own arms, or off for the game's own body.",
-                    "Der neue Körper des Spielers (Prototyp): der neue Anzug mit den Armen des Spiels, oder aus für den Körper des Spiels."),
-                (new[] { "Off", "New body (prototype)" }, new[] { "Aus", "Neuer Körper (Prototyp)" }),
+                ("Which body you have: none (only arms and hands), the game's own, or the new body (prototype): the new suit with the game's own arms.",
+                    "Welchen Körper du hast: keinen (nur Arme und Hände), den des Spiels oder den neuen Körper (Prototyp): den neuen Anzug mit den Armen des Spiels."),
+                (new[] { "None", "Game's body", "New body (prototype)" }, new[] { "Kein Körper", "Körper des Spiels", "Neuer Körper (Prototyp)" }),
                 "Files in BepInEx\\plugins\\ShipbreakerVR\\Anzug.");
 
             ControlScheme = Bind("Steuerung", "Controllersteuerung", VrControls.Scheme.Vtol,
