@@ -125,8 +125,32 @@ namespace ShipbreakerVR
         private static float usedAt;
         private static float backAt = -1f;
 
-        // A lever this mod turns by hand: its prompt is hidden (VrLeverPrompt) and A does not use it.
-        public static bool Turnable(InteractableObject control) => control != null && FindHandle(control) != null;
+        // Without power (Raik, 2026-12-06: on a ship without power the hand did not take the airlock's lever): the console
+        // offers its 'Unpowered Interaction Volume' instead of its own, and that one has no hand target, so its handle is
+        // found from the console's other control (PoweredOf). Such a lever turns freely, idle: from closed to open and back
+        // as the hand likes, no use, no knocks, and it stays where it is let go of (FreePoses), until the power is back.
+        private static readonly Dictionary<InteractableObject, InteractableObject> PoweredOf = new Dictionary<InteractableObject, InteractableObject>();
+
+        private class FreeLever
+        {
+            public InteractableObject Control;
+            public Quaternion Rest;
+            public Quaternion Pose;
+            // Power back: going back to Rest from BackFrom since BackAt (negative until then).
+            public float BackAt = -1f;
+            public Quaternion BackFrom;
+        }
+
+        private static readonly Dictionary<Transform, FreeLever> FreePoses = new Dictionary<Transform, FreeLever>();
+
+        // Whether that control is the console's control without power while its own is off: the lever then turns freely.
+        private static bool Unpowered(InteractableObject control) =>
+            control != null && PoweredOf.TryGetValue(control, out var powered) && (powered == null || !powered.isActiveAndEnabled);
+
+        // A lever this mod turns by hand: its prompt is hidden (VrLeverPrompt) and A does not use it. The control without
+        // power only while the console's own control is off (else it stays a surface, as before).
+        public static bool Turnable(InteractableObject control) =>
+            control != null && FindHandle(control) != null && (!PoweredOf.ContainsKey(control) || Unpowered(control));
 
         // Whether at, where a hand takes hold, is on the lever's grip: then where on its middle line the hand sits, and
         // the line's direction.
@@ -252,6 +276,47 @@ namespace ShipbreakerVR
         {
             foreach (var held in Hands) Update(held);
             Used();
+            KeepFree();
+        }
+
+        // Levers turned without power keep where they were let go of (the console's Animator would put them back), and go
+        // back to their rest pose once the power is back (the console's own control on again), as a let-go lever does.
+        private static void KeepFree()
+        {
+            if (FreePoses.Count == 0) return;
+            List<Transform> gone = null;
+            foreach (var pair in FreePoses)
+            {
+                var handle = pair.Key;
+                var free = pair.Value;
+                if (handle == null)
+                {
+                    (gone ??= new List<Transform>()).Add(handle);
+                    continue;
+                }
+                var held = Hands[0].Handle == handle || Hands[1].Handle == handle;
+                if (free.BackAt < 0f && !held && !Unpowered(free.Control))
+                {
+                    free.BackAt = Time.time;
+                    free.BackFrom = free.Pose;
+                    if (logs++ < 200) Plugin.Log.LogInfo($"Lever: '{handle.name}' has power again, goes back to its rest pose");
+                }
+                if (free.BackAt >= 0f)
+                {
+                    var t = (Time.time - free.BackAt) / BackTime;
+                    if (t >= 1f)
+                    {
+                        handle.localRotation = free.Rest;
+                        (gone ??= new List<Transform>()).Add(handle);
+                        continue;
+                    }
+                    handle.localRotation = Quaternion.Slerp(free.BackFrom, free.Rest, t * t * (3f - 2f * t));
+                    continue;
+                }
+                handle.localRotation = free.Pose;
+            }
+            if (gone != null)
+                foreach (var handle in gone) FreePoses.Remove(handle);
         }
 
         private static void Update(Held held)
@@ -277,20 +342,38 @@ namespace ShipbreakerVR
                 if (logs++ < 200) Plugin.Log.LogInfo($"Lever: {held.Input.Name} controller is back on '{held.Handle.name}', turns it again");
             }
             if (!held.Engaged && Mathf.Abs(twist) < TakeOver) return;
+            // Without power it turns freely, idle (Raik): no latch, no use, nothing to feel but the light hum.
+            var free = Unpowered(held.Control);
             if (!held.Engaged)
             {
                 // Coming out of its rest it unlatches, as out of a bayonet lock: a short hard knock, and it holds for
                 // Unlatch before it follows the hand (Raik).
                 held.Engaged = true;
                 held.UnlatchedAt = Time.time;
-                held.Input.Buzz(SnapAmplitude, UnlatchKnock);
+                if (!free) held.Input.Buzz(SnapAmplitude, UnlatchKnock);
             }
-            if (Time.time - held.UnlatchedAt < Unlatch) return;
+            if (!free && Time.time - held.UnlatchedAt < Unlatch) return;
             // At most MostSpeed: a fast twist of the wrist turns it quickly, not at once; it catches up with the hand.
             var angle = Mathf.MoveTowards(held.Angle, Mathf.Clamp(held.StartAngle + twist, 0f, EndAngle), MostSpeed * Time.deltaTime);
             var speed = Mathf.Abs(angle - held.Angle) / Mathf.Max(Time.deltaTime, 1e-4f);
             held.Angle = angle;
             held.Handle.localRotation = held.Rest * Quaternion.AngleAxis(angle, LocalAxis);
+            if (free)
+            {
+                if (!FreePoses.TryGetValue(held.Handle, out var pose))
+                {
+                    pose = new FreeLever { Control = held.Control, Rest = held.Rest };
+                    FreePoses[held.Handle] = pose;
+                    if (logs++ < 200) Plugin.Log.LogInfo($"Lever: '{held.Handle.name}' has no power, turns freely and stays where it is let go of");
+                }
+                pose.Control = held.Control;
+                pose.Pose = held.Handle.localRotation;
+                pose.BackAt = -1f;
+                Hum(held, speed);
+                return;
+            }
+            // The control without power is never used, also when the power came back while the hand was on it.
+            if (PoweredOf.ContainsKey(held.Control)) return;
 
             if (angle < ArmBelow) held.Armed = true;
             if (!held.Armed || !Ready(held.Control, out _)) return;
@@ -302,6 +385,12 @@ namespace ShipbreakerVR
                 Use(held);
                 return;
             }
+            Hum(held, speed);
+        }
+
+        // Turning, it hums lightly, the faster the stronger.
+        private static void Hum(Held held, float speed)
+        {
             if (speed < HumFrom || Time.unscaledTime < held.HumAt) return;
             held.HumAt = Time.unscaledTime + HumEvery;
             held.Input.Buzz(Mathf.Lerp(LightLeast, LightMost, Mathf.InverseLerp(HumFrom, HumFull, speed)), HumLength);
@@ -436,6 +525,8 @@ namespace ShipbreakerVR
             // A lever off its rest pose (used, or going back) is taken where it is, from the rest pose it goes back to.
             var rest = handle.localRotation;
             if (handle == used) rest = usedRest;
+            // Turned freely without power and let go of there: from its rest pose.
+            if (FreePoses.TryGetValue(handle, out var free)) rest = free.Rest;
             foreach (var other in Hands)
                 if (other.Returning == handle)
                 {
@@ -470,8 +561,10 @@ namespace ShipbreakerVR
         {
             if (held.Handle != null)
             {
-                // A used lever stays at its end and goes back on its own (Used).
-                if (held.Handle != used && held.Engaged)
+                // A used lever stays at its end and goes back on its own (Used); one without power stays where it is
+                // (KeepFree).
+                var free = FreePoses.ContainsKey(held.Handle);
+                if (held.Handle != used && held.Engaged && !free)
                 {
                     held.Returning = held.Handle;
                     held.ReturnFrom = held.Handle.localRotation;
@@ -480,7 +573,7 @@ namespace ShipbreakerVR
                 }
                 if (logs++ < 200)
                     Plugin.Log.LogInfo($"Lever: {held.Input.Name} hand lets go of '{held.Handle.name}' at {held.Angle:0}°, "
-                        + (held.Handle == used ? "stays there while it is busy" : held.Engaged ? "goes back" : "not turned"));
+                        + (held.Handle == used ? "stays there while it is busy" : free ? "stays there, no power" : held.Engaged ? "goes back" : "not turned"));
             }
             held.Control = null;
             held.Handle = null;
@@ -518,9 +611,30 @@ namespace ShipbreakerVR
         {
             if (TypeName(control) != "Lever_InteractionTypeAsset") return null;
             var target = HandTarget?.GetValue(control) as Transform;
+            var own = HandleOf(target, control);
+            if (own != null) return own;
+            // Without a hand target of its own (the console's control without power): the handle of another control of
+            // the same console, the one used with power.
+            var console = control.transform.parent;
+            if (target == null && console != null)
+                foreach (var other in console.GetComponentsInChildren<InteractableObject>(true))
+                {
+                    if (other == control) continue;
+                    var handle = HandleOf(HandTarget?.GetValue(other) as Transform, control);
+                    if (handle == null) continue;
+                    PoweredOf[control] = other;
+                    if (logs++ < 200) Plugin.Log.LogInfo($"Lever: '{control.name}' turns the handle '{handle.name}' of '{other.name}' on '{console.name}', freely while that one is off (no power)");
+                    return handle;
+                }
+            if (logs++ < 200) Plugin.Log.LogInfo($"Lever: '{control.name}' is a lever without a handle found from its hand target '{(target != null ? target.name : "none")}'");
+            return null;
+        }
+
+        // The nearest parent of a hand target named like a handle, below the control's root.
+        private static Transform HandleOf(Transform target, InteractableObject control)
+        {
             for (var t = target; t != null && t != control.transform.root; t = t.parent)
                 if (t.name.EndsWith("_Handle")) return t;
-            if (logs++ < 200) Plugin.Log.LogInfo($"Lever: '{control.name}' is a lever without a handle found from its hand target '{(target != null ? target.name : "none")}'");
             return null;
         }
 
