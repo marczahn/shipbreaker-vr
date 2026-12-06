@@ -51,6 +51,8 @@ namespace ShipbreakerVR
         {
             if (control == null) return false;
             if (VrPullOff.Extracting && VrPullOff.Extractable(control)) return true;
+            // A thing on a piece cut loose from the ship: pulled off by hand (Raik, 2026-12-06: its prompt showed).
+            if (VrPullOff.OnPiece(control) && VrPullOff.Usable(control)) return true;
             return VrChargeDisarm.Holds && VrLever.TypeName(control).StartsWith("DemoCharge_Disarm");
         }
 

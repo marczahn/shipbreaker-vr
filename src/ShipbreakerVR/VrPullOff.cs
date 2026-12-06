@@ -170,6 +170,8 @@ namespace ShipbreakerVR
             public Vector3 Contact;
             public bool Braced;
             public Rigidbody Ship;
+            // On a piece cut loose from the ship (OnPiece): the other hand holding the piece braces the pull.
+            public bool Piece;
             // Flying into the hand: from where, which point of it goes to the hand, since when.
             public Rigidbody Body;
             public Vector3 FromPosition;
@@ -549,8 +551,11 @@ namespace ShipbreakerVR
         private static bool OnWall(Pull pull)
         {
             var other = pull.Input == VrInput.Left ? VrInput.Right : VrInput.Left;
-            if (!VrClimb.Braced(pull.Input)) return false;
             var held = VrClimb.HeldCollider(other);
+            // On a piece cut loose (OnPiece): the other hand holds that piece, not the thing (Raik, 2026-12-06).
+            if (pull.Piece && held != null && pull.Ship != null && held.attachedRigidbody == pull.Ship && !held.transform.IsChildOf(pull.Root))
+                return true;
+            if (!VrClimb.Braced(pull.Input)) return false;
             return held == null || !held.transform.IsChildOf(pull.Root);
         }
 
@@ -579,10 +584,40 @@ namespace ShipbreakerVR
             return joint != null && !joint.IsBroken ? joint : null;
         }
 
-        // A thing to use, fixed on the ship: removed when used, not a lever or switch, on no loose part.
+        // A thing to use, fixed on the ship: removed when used, not a lever or switch, on no loose part, unless that loose
+        // part is a piece cut out of the ship that it is mounted on (OnPiece).
         public static bool Usable(InteractableObject control) =>
             control != null && control.isActiveAndEnabled && control.DestroyOnComplete && !VrLever.Turnable(control)
-            && !VrNacelle.Is(control) && !VrClimb.Loose(control);
+            && !VrNacelle.Is(control) && (!VrClimb.Loose(control) || OnPiece(control));
+
+        // A thing mounted on a piece cut out of the ship (Raik, 2026-12-06: a small fuel tank on a cut-out piece of wall;
+        // holding the piece, the tank did not come off and the button's prompt showed): its control is on a loose body,
+        // but that body is more than the thing (another part of it, not of the thing's group). Held, it comes off as from
+        // the wall, the other hand holding the piece instead of the ship (OnWall), and it has no prompt (VrLeverPrompt).
+        // Not a thing already pulled off here, nor one floating loose by itself, nor the ship. Looked up once for each body
+        // it is on.
+        private static readonly Dictionary<InteractableObject, KeyValuePair<Rigidbody, bool>> Pieces = new Dictionary<InteractableObject, KeyValuePair<Rigidbody, bool>>();
+
+        public static bool OnPiece(InteractableObject control)
+        {
+            var body = control != null ? control.GetComponentInParent<Rigidbody>() : null;
+            // Not the ship itself (tens of tonnes, also not kinematic): what is too heavy to push is a wall (VrClimb.Fixed).
+            if (body == null || body.isKinematic || body.mass > BracedPush.MaxMass || Made.Contains(body)) return false;
+            if (Pieces.TryGetValue(control, out var known) && known.Key == body) return known.Value;
+            var part = control.GetComponentInParent<StructurePart>();
+            var piece = false;
+            if (part != null && part.transform != body.transform && part.GetComponent<Rigidbody>() == null)
+                foreach (var other in body.GetComponentsInChildren<StructurePart>())
+                    if (other != part && (part.Group == null || other.Group != part.Group) && !other.transform.IsChildOf(part.transform))
+                    {
+                        piece = true;
+                        break;
+                    }
+            if (Pieces.Count > 200) Pieces.Clear();
+            Pieces[control] = new KeyValuePair<Rigidbody, bool>(body, piece);
+            if (piece && logs++ < 40) Plugin.Log.LogInfo($"Pull off: '{control.name}' of '{part.name}' sits on a piece cut loose ('{body.name}', {body.mass:0} kg): pulled off by hand, the other hand holding the piece");
+            return piece;
+        }
 
         private static bool Begin(Pull pull, Component control)
         {
@@ -623,6 +658,7 @@ namespace ShipbreakerVR
             pull.Angle = 0f;
             pull.Braced = false;
             pull.Ship = ship;
+            pull.Piece = control is InteractableObject mounted && OnPiece(mounted);
             pull.YankDue = 0f;
             pull.BrokeAt = -1f;
             // The game moves a group's parts itself as their joint gives way.
