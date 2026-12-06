@@ -177,6 +177,7 @@ namespace ShipbreakerVR
                 new SliderRow { Label = L("Catch force (N)", "Abfangkraft (N)"), Entry = VrSettings.CatchForce, Format = "0", Step = 10f },
                 Sub(L("Experimental", "Experimentell")),
                 new BoolRow { Label = L("Body tracking", "Bodytracking"), Entry = VrSettings.BodyTracking },
+                new BoolRow { Label = L("Body tracking: arms", "Bodytracking: Arme"), Entry = VrSettings.BodyTrackingArms },
                 new BoolRow { Label = L("Hand gestures", "Handgesten"), Entry = VrSettings.HandGestures },
                 Header(L("Graphics", "Grafik")),
                 Sub(L("Image", "Bild")),

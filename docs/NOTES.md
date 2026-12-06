@@ -2533,6 +2533,14 @@ confidence 1.00):
   the Quest's body tracking, a user request for it from January 2024 is unanswered. Virtual Desktop also offers the
   body as emulated Vive trackers for SteamVR, which this does not use. Not tested: Quest Link (Meta's own runtime may
   offer the extension), anything else.
+- The arms (Raik, 2026-12-06, experiment after 0.34.0: "the Quest really sees chest, shoulders, elbows and trunk"):
+  the joints are read up to the right wrist's twist joint (17). Of each arm only the way the elbow stands off the line
+  from its upper arm's joint (the shoulder) to its wrist's twist joint is taken (`VrBodyTracking.TryElbow`, smoothed
+  over 0.08 s), never the place: the suit's arms have their own lengths and the hands stay on the controllers.
+  `VrHands.Elbow` turns its pole (the guess from the body and the hand's turn) towards that way, eased in and out over
+  0.3 s, and by how clearly the arm is bent (nothing below 2 cm off the line, all of it from 6 cm), so a straight arm
+  keeps the guess. Its own row *Body tracking: arms* (`Experimente/KoerpertrackingArme`, off by default, at once).
+  The log names the tracked arm lengths and how far the tracked elbow stands from the guess. Not tried yet.
 
 ## Tools afloat are taken as they lie (0.34.0)
 
