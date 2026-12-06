@@ -615,17 +615,44 @@ namespace ShipbreakerVR
             if (own != null) return own;
             // Without a hand target of its own (the console's control without power): the handle of another control of
             // the same console, the one used with power.
+            // Raik (2026-12-06, second try): on the first ship of the campaign that one had no hand target either, or was not
+            // there; then the console's own part named like a handle with its grip (in the game's prefab
+            // 'SM_AirlockConsole_LockPanel/Handle Parent/GRP_AirlockConsole_Handle'), and no control of its own: always free.
             var console = control.transform.parent;
             if (target == null && console != null)
+            {
+                InteractableObject powered = null;
+                Transform handle = null;
                 foreach (var other in console.GetComponentsInChildren<InteractableObject>(true))
                 {
                     if (other == control) continue;
-                    var handle = HandleOf(HandTarget?.GetValue(other) as Transform, control);
-                    if (handle == null) continue;
-                    PoweredOf[control] = other;
-                    if (logs++ < 200) Plugin.Log.LogInfo($"Lever: '{control.name}' turns the handle '{handle.name}' of '{other.name}' on '{console.name}', freely while that one is off (no power)");
+                    if (powered == null) powered = other;
+                    var its = HandleOf(HandTarget?.GetValue(other) as Transform, control);
+                    if (its == null) continue;
+                    powered = other;
+                    handle = its;
+                    break;
+                }
+                var how = "from its hand target";
+                if (handle == null)
+                {
+                    how = "by its name";
+                    foreach (var part in console.GetComponentsInChildren<Transform>(true))
+                        if (part.name.EndsWith("_Handle") && Bar(part) != null)
+                        {
+                            handle = part;
+                            break;
+                        }
+                }
+                if (handle != null)
+                {
+                    PoweredOf[control] = powered;
+                    if (logs++ < 200)
+                        Plugin.Log.LogInfo($"Lever: '{control.name}' turns the handle '{handle.name}' on '{console.name}' (found {how}), freely while "
+                            + (powered != null ? $"'{powered.name}' is off (active {powered.isActiveAndEnabled})" : "the console has no control of its own: always"));
                     return handle;
                 }
+            }
             if (logs++ < 200) Plugin.Log.LogInfo($"Lever: '{control.name}' is a lever without a handle found from its hand target '{(target != null ? target.name : "none")}'");
             return null;
         }
