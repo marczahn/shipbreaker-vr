@@ -1456,8 +1456,11 @@ the mesh space of the game's `geo_suit`, with skin weights for its bones; knees,
 own in the file), `Anzug-Farbe.png`, `Anzug-Normal.png` (4096, the ripstop fabric baked in) and `Anzug-Maske.png`
 (metal, occlusion, smoothness). A release ships them in `BepInEx\plugins\ShipbreakerVR\Anzug` (`SUIT_DIR` of
 `tools/build-release.sh`); `BepInEx\ShipbreakerVR-suit-local\Originalarme` goes first where it is there, for trying
-other files. Without the files, or with *Body* set to *Aus* in the VR options (`Bild/Anzugqualitaet`), the
-game's own body shows.
+other files. Without the files, or with *Body* set to *Game's body* in the VR options (`Bild/Anzugqualitaet = Aus`),
+the game's own body shows; *None* (`Keiner`) hides `geo_suit` as well, only the arms and hands draw. Raik
+(2026-12-06) took the switch for doing nothing: it had only *Off* (the game's body) and the new body, and from the
+head both are an orange suit below the chest; the log showed it switching each time. Hence the third value and the
+plain names; the names in the .cfg stay.
 
 `geo_suit` stays and only stops drawing, so the game keeps switching it as before and the suit follows. The helmet
 hangs on the head bone and, for the player wearing it, only casts its shadow, since the camera sits inside it. The
