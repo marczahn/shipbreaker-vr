@@ -2876,7 +2876,9 @@ namespace ShipbreakerVR
             {
                 if (Own(Found[i])) continue;
                 var control = Found[i].GetComponentInParent<InteractableObject>();
-                if (control == null || control.HandTarget == null || !control.isActiveAndEnabled) continue;
+                // A lever without a hand target of its own (the airlock console's control without power, VrLever) is
+                // taken too: its handle was found another way (Raik, 2026-12-06: the hand held nothing there).
+                if (control == null || !control.isActiveAndEnabled || (control.HandTarget == null && !VrLever.Turnable(control))) continue;
                 // Things that float loose, as cassettes to collect, are held as parts.
                 if (Loose(control)) continue;
                 var nearest = VrUtil.ClosestPoint(Found[i], at);
