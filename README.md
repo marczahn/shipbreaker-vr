@@ -298,11 +298,10 @@ The ones you are most likely to need:
 - **Handedness (tools):** *Right* or *Left*. *Left* mirrors the places of the tools and the backpack on your body.
 - **New cutter model** (Graphics): the mod's own cutter instead of the game's.
 - **Keep level:** for those who lose their bearings quickly. You always stay level with the horizon, head up and
-  feet down: nothing rolls or tips you, the right stick only turns you left and right, and you look up and down with
-  your head. Off by default.
-- **Upright body:** your suit's body stays upright and faces your hands while you look around, and leans with you, so
-  your hands reach the controllers the same way wherever you look. Switch it off to let the body turn with every look,
-  as before.
+  feet down: nothing rolls you. The right stick turns you left and right and tips your view up and down from where you
+  look, never sideways, also when you have turned away from the play area's front. Off by default.
+- **Upright body:** your suit's body always stays upright and faces your hands while you look around, and leans with
+  you, so your hands reach the controllers the same way wherever you look.
 - **Body tracking** (Physics, *Experimental*, off by default): your suit's body stands as your real body does. It
   faces where your chest faces while your head turns freely, and bends forward with you. It needs the headset's body
   tracking handed on to the PC (OpenXR extension `XR_FB_body_tracking`) and is **tested only with a Quest 3 over

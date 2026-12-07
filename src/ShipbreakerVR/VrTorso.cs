@@ -72,7 +72,9 @@ namespace ShipbreakerVR
             Correction = Quaternion.identity;
             var vr = VrCamera.Instance;
             var camera = vr != null ? vr.GameCamera : null;
-            var active = VrSettings.UprightBody.Value && VrAim.Active && camera != null && !vr.FollowsHab && Find();
+            // Always (Raik, 2026-12-07): the option Steuerung/OberkoerperAufrecht is gone; a body turning with every look
+            // no longer fits what hangs on it and was of no use.
+            var active = VrAim.Active && camera != null && !vr.FollowsHab && Find();
             weight = Mathf.MoveTowards(weight, active ? 1f : 0f, Time.unscaledDeltaTime / Blend);
             if (active != applied)
             {

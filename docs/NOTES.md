@@ -445,7 +445,8 @@ interacting, the grapple and the "entity of interest".
   eyes moving forward when looking down left the shoulders behind: the hips also move so that the neck sits below the
   tracked head as it sits below the game camera (at most 60 cm). Bone poses relative to the eye (the charge arm's
   wrist, the mirrored charge hand) use `VrTorso.Frame` instead of the camera's rotation. Body, camera and aiming are
-  untouched. Setting `Steuerung/OberkoerperAufrecht`. Logs: `Torso: upright, turned around the neck, the neck below
+  untouched. Setting `Steuerung/OberkoerperAufrecht` until 0.34.1; since then always on (Raik, 2026-12-07: the body
+  turning with every look no longer fit all that hangs on it). Logs: `Torso: upright, turned around the neck, the neck below
   the tracked head | back to the game`, once `Torso: from the eye, neck ... shoulders ...`.
 - Measured in test mode with the mock runtime, the head moving as on a neck (pivot 12 cm below and 8 cm behind the
   eyes), both controllers 70 cm in front at chest height: the hands fall short of the controllers by up to 11 cm
