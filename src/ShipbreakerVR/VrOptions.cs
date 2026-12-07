@@ -344,7 +344,6 @@ namespace ShipbreakerVR
                 new BoolRow { Label = L("Body tracking", "Bodytracking"), Entry = VrSettings.BodyTracking },
                 new BoolRow { Label = L("Body tracking: arms", "Bodytracking: Arme"), Entry = VrSettings.BodyTrackingArms },
                 new BoolRow { Label = L("Body tracking: lean to roll", "Bodytracking: Neigen rollt"), Entry = VrSettings.BodyTrackingRoll },
-                new BoolRow { Label = L("Body tracking: bend to pitch", "Bodytracking: Beugen neigt"), Entry = VrSettings.BodyTrackingPitch },
                 new BoolRow { Label = L("Hand gestures", "Handgesten"), Entry = VrSettings.HandGestures },
                 Header(L("Graphics", "Grafik")),
                 Sub(L("Image", "Bild")),

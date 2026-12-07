@@ -185,16 +185,6 @@ namespace ShipbreakerVR
             return true;
         }
 
-        // How far the real body bends forward, in degrees (negative: back), for bending to pitch (VrControls). False
-        // without fresh data.
-        public static bool TryForwardLean(out float degrees)
-        {
-            degrees = 0f;
-            if (!spineKnown || !known || !Wanted || Time.frameCount - frame > 30) return false;
-            degrees = LeanRoll.Side(spine, Quaternion.AngleAxis(body, Vector3.up) * Vector3.forward);
-            return true;
-        }
-
         // How the body is bent, in the headset's tracking space: the turn from plumb to where the spine points, less
         // what counts as standing straight. Identity without fresh data.
         public static Quaternion Lean()

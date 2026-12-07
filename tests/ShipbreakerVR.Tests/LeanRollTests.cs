@@ -42,14 +42,6 @@ namespace ShipbreakerVR.Tests
         }
 
         [Fact]
-        public void AgainstForwardItIsTheBendAndSidewaysCountsNothing()
-        {
-            Assert.Equal(30f, LeanRoll.Side(Spine(30f, 0f), Vector3.forward), 2);
-            Assert.Equal(-15f, LeanRoll.Side(Spine(-15f, 0f), Vector3.forward), 2);
-            Assert.Equal(0f, LeanRoll.Side(Spine(0f, 20f), Vector3.forward), 2);
-        }
-
-        [Fact]
         public void WithinTheDeadZoneNothingRolls()
         {
             Assert.Equal(0f, LeanRoll.Rate(LeanRoll.From, 100f));

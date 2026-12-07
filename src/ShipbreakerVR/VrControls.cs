@@ -222,7 +222,6 @@ namespace ShipbreakerVR
                     if (VrInput.Right.Valid) TurnFromStick(VrInput.Right.Stick, playspace);
                     turn = VrFlightComfort.AlignStep(playspace, Time.deltaTime) * turn;
                     RollFromLean(playspace);
-                    PitchFromLean(playspace);
                 }
             }
             if (tool) { held = false; triggerFromTool = true; return; }
@@ -354,45 +353,6 @@ namespace ShipbreakerVR
 
         private static int leanRollWay;
         private static int leanRollLogs;
-
-        // Physics, Experimental, "Body tracking: bend to pitch" (Raik, 2026-12-07, to try, for himself first): bending
-        // forward past the lean's dead zone tips the view down, bending back tips it up, as fast as the right stick at
-        // full; with Stabilized as the stick does there, about the level right axis within its limit. Not while a hand
-        // holds on. Measured against the room, so tipping the suit does not change it.
-        private static void PitchFromLean(Quaternion playspace)
-        {
-            if (VrSettings.BodyTrackingPitch == null || !VrSettings.BodyTrackingPitch.Value) return;
-            if (VrHand.Left.State == HandState.Holding || VrHand.Right.State == HandState.Holding) return;
-            if (!VrBodyTracking.TryForwardLean(out var bend)) return;
-            var most = TurnSpeed * Mathf.Max(LynxControlsUserOptions.SensitivityYAxis, LeastSensitivity);
-            // Positive tips down (as the stick pulled back), negative up.
-            var rate = -LeanRoll.Rate(bend, most);
-            var pitch = rate * Time.deltaTime;
-            var way = pitch > 0f ? 1 : pitch < 0f ? -1 : 0;
-            if (way != leanPitchWay)
-            {
-                if (leanPitchLogs < 40)
-                {
-                    leanPitchLogs++;
-                    var lean = $"bending {Mathf.Abs(bend):0}° {(bend < 0f ? "back" : "forward")}";
-                    Plugin.Log.LogInfo(way == 0 ? $"Lean pitch: stops, {lean}"
-                        : $"Lean pitch: {lean} tips {(way > 0 ? "down" : "up")} at {Mathf.Abs(rate):0}°/s");
-                }
-                leanPitchWay = way;
-            }
-            if (pitch == 0f) return;
-            if (VrFlightComfort.Stabilized)
-            {
-                var right = Vector3.ProjectOnPlane(playspace * Vector3.right, Vector3.up);
-                pitch = VrFlightComfort.PitchAllowed(FlightGaze.Pitch(playspace * Vector3.forward), pitch);
-                if (pitch != 0f && right.sqrMagnitude > 1e-6f) turn = Quaternion.AngleAxis(pitch, right.normalized) * turn;
-                return;
-            }
-            turn = Quaternion.AngleAxis(pitch, playspace * VrCamera.Instance.HeadRotation * Vector3.right) * turn;
-        }
-
-        private static int leanPitchWay;
-        private static int leanPitchLogs;
 
         // Right stick left/right turns around the body's up axis (smoothly or in snap steps), up/down pitches around its
         // right axis (stick up looks up, like the mouse), smoothly turning faster the further the stick is pushed.
