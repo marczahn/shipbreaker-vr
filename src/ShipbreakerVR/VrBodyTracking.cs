@@ -175,6 +175,16 @@ namespace ShipbreakerVR
             return known && Wanted && Time.frameCount - frame <= 30;
         }
 
+        // How far the real body leans to the chest's right, in degrees (negative: to its left), for leaning to roll
+        // (LeanRoll, VrControls). False without fresh data.
+        public static bool TrySideLean(out float degrees)
+        {
+            degrees = 0f;
+            if (!spineKnown || !known || !Wanted || Time.frameCount - frame > 30) return false;
+            degrees = LeanRoll.Side(spine, Quaternion.AngleAxis(body, Vector3.up) * Vector3.right);
+            return true;
+        }
+
         // How the body is bent, in the headset's tracking space: the turn from plumb to where the spine points, less
         // what counts as standing straight. Identity without fresh data.
         public static Quaternion Lean()

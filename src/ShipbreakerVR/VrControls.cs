@@ -215,6 +215,7 @@ namespace ShipbreakerVR
                 {
                     if (VrInput.Right.Valid) TurnFromStick(VrInput.Right.Stick, playspace);
                     turn = VrFlightComfort.AlignStep(playspace, Time.deltaTime) * turn;
+                    RollFromLean(playspace);
                 }
             }
             if (tool) { held = false; triggerFromTool = true; return; }
@@ -314,6 +315,36 @@ namespace ShipbreakerVR
             rollWay = roll > 0f ? 1 : roll < 0f ? -1 : 0;
             if (roll != 0f && !VrFlightComfort.Stabilized) turn = Quaternion.AngleAxis(roll, playspace * VrCamera.Instance.HeadRotation * Vector3.forward) * turn;
         }
+
+        // Physics, Experimental, "Body tracking: lean to roll" (Raik, 2026-12-07, to try): leaning sideways past the lean's
+        // dead zone rolls the body that way around its forward axis, as fast as a hand tilted as far would with VTOL;
+        // with a tool in the left hand too. Not while a hand holds on (it would wrench the hold), never with Stabilized.
+        // The real lean is measured against the room, so rolling the suit does not change it.
+        private static void RollFromLean(Quaternion playspace)
+        {
+            if (VrSettings.BodyTrackingRoll == null || !VrSettings.BodyTrackingRoll.Value || VrFlightComfort.Stabilized) return;
+            if (VrHand.Left.State == HandState.Holding || VrHand.Right.State == HandState.Holding) return;
+            if (!VrBodyTracking.TrySideLean(out var side)) return;
+            var roll = RollAllowed(LeanRoll.Rate(side, RollSpeed) * Time.deltaTime);
+            var way = roll > 0f ? 1 : roll < 0f ? -1 : 0;
+            if (way != leanRollWay)
+            {
+                if (leanRollLogs < 40)
+                {
+                    leanRollLogs++;
+                    var lean = $"leaning {Mathf.Abs(side):0}° to the {(side < 0f ? "left" : "right")}";
+                    Plugin.Log.LogInfo(way == 0 ? $"Lean roll: stops, {lean}"
+                        : $"Lean roll: {lean} rolls {(way > 0 ? "left" : "right")} at {Mathf.Abs(LeanRoll.Rate(side, RollSpeed)):0}°/s");
+                }
+                leanRollWay = way;
+            }
+            if (roll == 0f) return;
+            turn = Quaternion.AngleAxis(roll, playspace * VrCamera.Instance.HeadRotation * Vector3.forward) * turn;
+            rollWay = way;
+        }
+
+        private static int leanRollWay;
+        private static int leanRollLogs;
 
         // Right stick left/right turns around the body's up axis (smoothly or in snap steps), up/down pitches around its
         // right axis (stick up looks up, like the mouse), smoothly turning faster the further the stick is pushed.

@@ -45,6 +45,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> BodyPhysics;
         public static ConfigEntry<bool> BodyTracking;
         public static ConfigEntry<bool> BodyTrackingArms;
+        public static ConfigEntry<bool> BodyTrackingRoll;
         public static ConfigEntry<bool> ShaftPull;
         public static ConfigEntry<bool> ShaftPullTools;
         public static ConfigEntry<VrGrappleSwing.Mode> GrappleMode;
@@ -335,6 +336,10 @@ namespace ShipbreakerVR
             BodyTracking = Bind("Experimente", "Koerpertracking", false,
                 ("Experimental. The suit's body stands as your real body does: it faces where your chest faces while your head turns freely, and it bends forward with you, the hips staying back. Needs the headset's body tracking, handed on to the PC (OpenXR XR_FB_body_tracking). Tested only with a Quest 3 over Virtual Desktop: allow body tracking on the headset and switch on \"Forward tracking data to PC\" in Virtual Desktop (its two sub-switches are not needed). Restart the game after switching this on. Without the data nothing changes.",
                     "Experimentell. Der Körper im Anzug steht wie dein echter Körper: Er zeigt dorthin, wohin deine Brust zeigt, während sich der Kopf frei dreht, und beugt sich mit dir nach vorn, die Hüfte bleibt hinten. Braucht das Körper-Tracking des Headsets, an den PC weitergegeben (OpenXR XR_FB_body_tracking). Nur mit Quest 3 über Virtual Desktop getestet: Körper-Tracking am Headset erlauben und in Virtual Desktop \"Forward tracking data to PC\" einschalten (die beiden Unterschalter braucht es nicht). Nach dem Einschalten das Spiel neu starten. Ohne die Daten ändert sich nichts."));
+            // Experimental (Raik, 2026-12-07; LeanRoll, VrControls.RollFromLean).
+            BodyTrackingRoll = Bind("Experimente", "KoerpertrackingRollen", false,
+                ("Experimental, with body tracking on. Lean sideways more than 8 degrees and the suit rolls that way around its long axis, as tilting the hand with the trigger held does: the further you lean, the faster, full speed at 25 degrees. Not while a hand holds on, not with Keep level (Stabilization). Off: leaning only bends the suit's body.",
+                    "Experimentell, mit Bodytracking an. Neigst du dich mehr als 8 Grad zur Seite, rollt der Anzug in diese Richtung um seine Längsachse, wie beim Kippen der Hand mit gehaltenem Trigger: je weiter du dich neigst, desto schneller, volle Geschwindigkeit ab 25 Grad. Nicht, solange eine Hand sich festhält, nicht mit Stabilisierung. Aus: Neigen beugt nur den Körper des Anzugs."));
             // Experimental (VrBodyTracking.ArmsWanted, VrHands.Elbow).
             BodyTrackingArms = Bind("Experimente", "KoerpertrackingArme", false,
                 ("Experimental, with body tracking on. The suit's elbows bend the way your real elbows do, as the headset's body tracking sees them, instead of a guess from your hands. Your hands stay on the controllers; only the way the elbow points is taken. With the arm straight, and without the data, the guess as before. Off: the guess.",

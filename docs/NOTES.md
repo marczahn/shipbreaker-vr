@@ -2552,6 +2552,12 @@ confidence 1.00):
   0.2 s (first 0.3 s), and by how clearly the arm is bent (nothing below 2 cm off the line, all of it from 6 cm), so a straight arm
   keeps the guess. Its own row *Body tracking: arms* (`Experimente/KoerpertrackingArme`, off by default, at once).
   The log names the tracked arm lengths and how far the tracked elbow stands from the guess. Not tried yet.
+- Leaning to roll (Raik, 2026-12-07, to try): `VrBodyTracking.TrySideLean` gives the spine's angle out of the plane of
+  up and the chest's forward (`LeanRoll.Side`, an arcsine, so bending forward neither counts nor magnifies the sideways
+  part); `VrControls.RollFromLean` rolls around the head's forward as VTOL's hand tilt does (`RollSpeed`), nothing up to
+  8 degrees, all of it from 25 (`LeanRoll.Rate`), through the tutorial's roll blocks. Not while a hand holds on, never
+  with Stabilized. The lean is measured against the room, so the roll does not feed back. Row *Body tracking: lean to
+  roll* (`Experimente/KoerpertrackingRollen`, off). Log: "Lean roll:" when it starts and stops. Not tried yet.
 
 ## Tools afloat are taken as they lie (0.34.0)
 
