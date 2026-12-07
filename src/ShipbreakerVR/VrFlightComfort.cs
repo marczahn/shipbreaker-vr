@@ -58,8 +58,15 @@ namespace ShipbreakerVR
         private const float LevelSpeed = 180f;
         private static bool leveled;
 
+        // The body's frame for keeping level: the playspace turned to where the head looks within it (only its heading
+        // there). Raik (2026-12-07): turned away from the room's front in real life, the stick's up and down tipped the
+        // view about the room's right axis and so rolled it; up and down, and level, go with where one looks.
+        public static Quaternion Facing(Quaternion playspace) => playspace * VrCamera.Yaw(VrCamera.Instance.HeadRotation);
+
         // From VrBody, each step: the playspace with its up brought back to the world's, keeping its heading. Not with
-        // the suit shut down by the campaign, where nothing turns the body (VrSuitPower).
+        // the suit shut down by the campaign, where nothing turns the body (VrSuitPower). Leveled is the frame the head
+        // looks along (Facing), so turning round in the room while tipped up or down does not roll the view either: the
+        // tip follows the head round.
         public static Quaternion Level(Quaternion playspace, float dt)
         {
             if (!Stabilized || VrSuitPower.Off)
@@ -67,12 +74,14 @@ namespace ShipbreakerVR
                 leveled = false;
                 return playspace;
             }
+            var yaw = VrCamera.Yaw(VrCamera.Instance.HeadRotation);
+            var facing = playspace * yaw;
             // Upside down (the head's up below the horizon): first back over the shortest way, heading kept.
-            var up = playspace * Vector3.up;
+            var up = facing * Vector3.up;
             var target = up.y > 0f
-                ? Quaternion.LookRotation(LevelForward(playspace), Vector3.up)
-                : Quaternion.FromToRotation(up, Vector3.up) * playspace;
-            var angle = Quaternion.Angle(playspace, target);
+                ? Quaternion.LookRotation(LevelForward(facing), Vector3.up)
+                : Quaternion.FromToRotation(up, Vector3.up) * facing;
+            var angle = Quaternion.Angle(facing, target);
             if (!leveled)
             {
                 leveled = true;
@@ -80,7 +89,7 @@ namespace ShipbreakerVR
                 Plugin.Log.LogInfo($"Flight: stabilized, never rolled from now on, tipped up or down within {MaxPitch:0} degrees ({angle:0.0} degrees off)");
             }
             if (angle < 0.01f) return playspace;
-            return Quaternion.RotateTowards(playspace, target, LevelSpeed * dt);
+            return Quaternion.RotateTowards(playspace, target * Quaternion.Inverse(yaw), LevelSpeed * dt);
         }
 
         // Holding the left stick in: upright to the world's up, keeping the heading.

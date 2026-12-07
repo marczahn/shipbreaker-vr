@@ -364,13 +364,15 @@ namespace ShipbreakerVR
                 : Ramp(Mathf.Abs(stick.x), StickDeadzone, 1f) * Mathf.Sign(stick.x) * VrSettings.TurnSpeedDegrees.Value * Time.deltaTime;
             var pitch = -StickRate(stick.y, LynxControlsUserOptions.SensitivityYAxis);
             var up = VrSettings.TurnAround.Value == TurnAxis.Koerper ? playspace * Vector3.up : body * Vector3.up;
-            // Stabilized (VrFlightComfort): left and right around the world's up only; up and down about the body's level
-            // right axis, as a mouse in a shooter, within MaxPitch: never a roll.
+            // Stabilized (VrFlightComfort): left and right around the world's up only; up and down about the level right
+            // axis of where the head looks (Facing, not the room's front), as a mouse in a shooter, within MaxPitch:
+            // never a roll.
             if (VrFlightComfort.Stabilized)
             {
                 if (yaw != 0f) turn = Quaternion.AngleAxis(yaw, Vector3.up) * turn;
-                var right = Vector3.ProjectOnPlane(playspace * Vector3.right, Vector3.up);
-                pitch = VrFlightComfort.PitchAllowed(FlightGaze.Pitch(playspace * Vector3.forward), pitch);
+                var facing = VrFlightComfort.Facing(playspace);
+                var right = Vector3.ProjectOnPlane(facing * Vector3.right, Vector3.up);
+                pitch = VrFlightComfort.PitchAllowed(FlightGaze.Pitch(facing * Vector3.forward), pitch);
                 if (pitch != 0f && right.sqrMagnitude > 1e-6f) turn = Quaternion.AngleAxis(pitch, right.normalized) * turn;
                 return;
             }
