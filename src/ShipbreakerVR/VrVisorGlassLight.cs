@@ -39,7 +39,8 @@ namespace ShipbreakerVR
         // through opal glass", one should see the sun well. So the veil is weak and close around the sun.
         private const float VeilAtSun = 0.075f;
         private const float InShade = 0.0015f;
-        private const float SheenInSun = 0.05f;
+        // Raik, 2026-12-07: less of the milky lift in the sun (0.05 before); scratches and cracks unchanged.
+        private const float SheenInSun = 0.025f;
         private const float SheenInShade = 0.004f;
         // Raik, first look at the added light: fewer and fainter scratches ("looks too scuffed"), the glare around the
         // sun weaker and a little smaller, so that it does not dazzle.
