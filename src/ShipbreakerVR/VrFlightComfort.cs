@@ -58,15 +58,22 @@ namespace ShipbreakerVR
         private const float LevelSpeed = 180f;
         private static bool leveled;
 
-        // The body's frame for keeping level: the playspace turned to where the head looks within it (only its heading
+        // The body's frame for keeping level: the playspace turned to where the body faces within it (only its heading
         // there). Raik (2026-12-07): turned away from the room's front in real life, the stick's up and down tipped the
-        // view about the room's right axis and so rolled it; up and down, and level, go with where one looks.
-        public static Quaternion Facing(Quaternion playspace) => playspace * VrCamera.Yaw(VrCamera.Instance.HeadRotation);
+        // view about the room's right axis and so rolled it; up and down, and level, go with the body. Not with the
+        // head (tried first, the same evening): then turning or tipping the head made the view itself be leveled, and
+        // the head must move freely. The body's heading is the upright model's (VrTorso: towards the hands, within
+        // its dead zone of the head, or the real chest with body tracking); without it, the head's.
+        public static Quaternion Facing(Quaternion playspace) => playspace * BodyYaw();
+
+        private static Quaternion BodyYaw() => VrTorso.Upright
+            ? Quaternion.AngleAxis(VrTorso.Heading, Vector3.up)
+            : VrCamera.Yaw(VrCamera.Instance.HeadRotation);
 
         // From VrBody, each step: the playspace with its up brought back to the world's, keeping its heading. Not with
-        // the suit shut down by the campaign, where nothing turns the body (VrSuitPower). Leveled is the frame the head
-        // looks along (Facing), so turning round in the room while tipped up or down does not roll the view either: the
-        // tip follows the head round.
+        // the suit shut down by the campaign, where nothing turns the body (VrSuitPower). Leveled is the body's frame
+        // (Facing), so turning round in the room while tipped up or down does not roll the body either: the tip
+        // follows the body round. The head moves freely within it.
         public static Quaternion Level(Quaternion playspace, float dt)
         {
             if (!Stabilized || VrSuitPower.Off)
@@ -74,7 +81,7 @@ namespace ShipbreakerVR
                 leveled = false;
                 return playspace;
             }
-            var yaw = VrCamera.Yaw(VrCamera.Instance.HeadRotation);
+            var yaw = BodyYaw();
             var facing = playspace * yaw;
             // Upside down (the head's up below the horizon): first back over the shortest way, heading kept.
             var up = facing * Vector3.up;

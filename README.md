@@ -298,8 +298,9 @@ The ones you are most likely to need:
 - **Handedness (tools):** *Right* or *Left*. *Left* mirrors the places of the tools and the backpack on your body.
 - **New cutter model** (Graphics): the mod's own cutter instead of the game's.
 - **Keep level:** for those who lose their bearings quickly. You always stay level with the horizon, head up and
-  feet down: nothing rolls you. The right stick turns you left and right and tips your view up and down from where you
-  look, never sideways, also when you have turned away from the play area's front. Off by default.
+  feet down: nothing rolls your body. The right stick turns you left and right and tips you up and down from where your
+  body faces, never sideways, also when you have turned away from the play area's front. Your head moves freely.
+  Off by default.
 - **Upright body:** your suit's body always stays upright and faces your hands while you look around, and leans with
   you, so your hands reach the controllers the same way wherever you look.
 - **Body tracking** (Physics, *Experimental*, off by default): your suit's body stands as your real body does. It
