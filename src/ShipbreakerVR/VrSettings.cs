@@ -70,6 +70,13 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> NearLampShadows;
         public static ConfigEntry<VrControls.Scheme> ControlScheme;
         public static ConfigEntry<VrControls.Turning> TurnMode;
+        public static ConfigEntry<VrControls.TurnStyle> TurnStyle;
+        public static ConfigEntry<float> TurnSpeedDegrees;
+        public static ConfigEntry<float> TurnStepDegrees;
+        public static ConfigEntry<bool> TurnSpeedTaken;
+        public static ConfigEntry<VrVignette.Strength> Vignette;
+        public static ConfigEntry<bool> BrakeAssist;
+        public static ConfigEntry<VrControls.MoveAim> ShooterAim;
         public static ConfigEntry<VrControls.TurnAxis> TurnAround;
         public static ConfigEntry<float> ThrustDeadzone;
         public static ConfigEntry<float> ThrustFull;
@@ -178,17 +185,34 @@ namespace ShipbreakerVR
                     "VTOL: Linken Trigger halten, Controller verschieben gibt Schub in diese Richtung, seitlich Kippen rollt. Shooter: Der linke Stick gibt Schub nach vorne, hinten, links und rechts, so stark du ihn drückst; vorne ist, wohin der linke Controller zeigt, also nach oben oder unten kippen für Schub nach oben oder unten; mit gehaltenem linken Trigger rollt links und rechts. Beide: Rechter Stick dreht und neigt, Y bremst. Aus, wenn du mit Maus und Tastatur oder Gamepad fliegst."),
                 (new[] { "Off", "VTOL (trigger)", "Shooter (stick)" }, new[] { "Aus", "VTOL (Trigger)", "Shooter (Stick)" }),
                 "While the left hand holds a tool or holds on, it works that instead.");
+            // Replaced by Drehart, Drehgeschwindigkeit and Drehschritt (Raik, 2026-12-07); kept so an older choice is taken over.
             TurnMode = Bind("Steuerung", "Drehen", VrControls.Turning.Fliessend,
-                ("How the right stick turns you when flying with the controllers: smoothly, or in steps of 30, 45 or 90 degrees per flick. Steps are easier on the stomach.",
-                    "Wie der rechte Stick dich beim Fliegen mit den Controllern dreht: fließend oder in Schritten von 30, 45 oder 90 Grad pro Antippen. Schritte sind magenfreundlicher."),
-                (new[] { "Smooth", "30°", "45°", "90°" }, new[] { "Fließend", "30°", "45°", "90°" }));
+                "Replaced by Steuerung/Drehart and Steuerung/Drehschritt and no longer used; kept so that an older choice is taken over. Values: Fliessend, Snap30, Snap45, Snap90.");
+            TurnStyle = Bind("Steuerung", "Drehart", TurnMode.Value == VrControls.Turning.Fliessend ? VrControls.TurnStyle.Stufenlos : VrControls.TurnStyle.Schritte,
+                ("How the right stick turns you when flying with the controllers: smoothly, as fast as the row below says, or in steps, each flick as far as the row below says. Steps are easier on the stomach.",
+                    "Wie der rechte Stick dich beim Fliegen mit den Controllern dreht: stufenlos, so schnell wie die Zeile darunter sagt, oder in Schritten, jedes Antippen so weit wie die Zeile darunter sagt. Schritte sind magenfreundlicher."),
+                (new[] { "Smooth", "Snap" }, new[] { "Stufenlos", "In Schritten" }));
+            TurnSpeedDegrees = Bind("Steuerung", "Drehgeschwindigkeit", 60f,
+                ("How fast the right stick turns you with smooth turning, pushed all the way, in degrees per second.",
+                    "Wie schnell dich der rechte Stick beim stufenlosen Drehen dreht, ganz durchgedrückt, in Grad pro Sekunde."),
+                "In degrees per second. Taken once from the game's mouse sensitivity (47.5 times it), as before.", Between(10f, 240f));
+            TurnSpeedTaken = Bind("Steuerung", "DrehgeschwindigkeitUebernommen", false,
+                "Whether Drehgeschwindigkeit was taken once from the game's mouse sensitivity, as turning was before it had its own setting.");
+            TurnStepDegrees = Bind("Steuerung", "Drehschritt", TurnMode.Value == VrControls.Turning.Snap30 ? 30f : TurnMode.Value == VrControls.Turning.Snap90 ? 90f : 45f,
+                ("How far one flick of the right stick turns you with snap turning, in degrees.",
+                    "Wie weit dich ein Antippen des rechten Sticks beim Drehen in Schritten dreht, in Grad."),
+                "In degrees.", Between(10f, 90f));
+            Vignette = Bind("Anzeige", "Bewegungsvignette", VrVignette.Strength.Aus,
+                ("Darkens the edge of your view while you turn or are moved, so you see only the middle clearly; it fades in and out over about a quarter of a second, the more the faster you turn or speed up. Light leaves about 85 % of the view free, Medium about 70 %, Strong about 55 %. Helps many people who get queasy.",
+                    "Dunkelt den Rand deines Sichtfelds ab, während du dich drehst oder bewegt wirst, sodass du nur die Mitte scharf siehst; sie blendet in etwa einer Viertelsekunde ein und aus, stärker, je schneller du dich drehst oder beschleunigst. Leicht lässt etwa 85 % des Sichtfelds frei, Mittel etwa 70 %, Stark etwa 55 %. Hilft vielen, denen schnell übel wird."),
+                (new[] { "Off", "Light", "Medium", "Strong" }, new[] { "Aus", "Leicht", "Mittel", "Stark" }));
             TurnAround = Bind("Steuerung", "DrehenUm", VrControls.TurnAxis.Kopf,
                 ("What the right stick turns you left and right around when flying: your head's up, so you turn where you look, or your body's, so looking up or down does not tip the turn.",
                     "Worum der rechte Stick dich beim Fliegen nach links und rechts dreht: um die Hochachse des Kopfes, also dorthin, wohin du schaust, oder um die des Körpers, sodass Hoch- oder Runterschauen die Drehung nicht kippt."),
                 (new[] { "Head", "Body" }, new[] { "Kopf", "Körper" }));
             Stabilized = Bind("Steuerung", "Stabilisierung", false,
-                ("For those who lose their bearings quickly: you never roll or tip over sideways, head up and feet down, neither by yourself nor by what happens in the game. The right stick turns you left and right around the horizon's up, wherever you look, and tips your view up and down as a mouse does in a shooter (at most 85 degrees). Thrust in every direction stays. Off: you turn freely.",
-                    "Für alle, die schnell die Orientierung verlieren: Du rollst und kippst nie zur Seite, Kopf oben, Beine unten, weder selbst noch durch das Spielgeschehen. Der rechte Stick dreht dich nach links und rechts immer um die Senkrechte des Horizonts, egal wohin du schaust, und neigt deinen Blick nach oben und unten wie die Maus in einem Shooter (höchstens 85 Grad). Schub in alle Richtungen bleibt. Aus: Du drehst dich frei."));
+                ("Keep level. For those who lose their bearings quickly: you never roll or tip over sideways, head up and feet down, neither by yourself nor by what happens in the game. The right stick turns you left and right around the horizon's up, wherever you look, and tips your view up and down as a mouse does in a shooter (at most 85 degrees). Thrust in every direction stays. Off: you turn freely.",
+                    "Horizont halten. Für alle, die schnell die Orientierung verlieren: Du rollst und kippst nie zur Seite, Kopf oben, Beine unten, weder selbst noch durch das Spielgeschehen. Der rechte Stick dreht dich nach links und rechts immer um die Senkrechte des Horizonts, egal wohin du schaust, und neigt deinen Blick nach oben und unten wie die Maus in einem Shooter (höchstens 85 Grad). Schub in alle Richtungen bleibt. Aus: Du drehst dich frei."));
             ThrustDeadzone = Bind("Steuerung", "SchubTotzone", 2f,
                 ("How far you move the left controller from where you pressed the trigger before thrust starts. Raise it if you drift without meaning to.",
                     "Wie weit du den linken Controller von dort, wo du den Trigger gedrückt hast, bewegen musst, bevor Schub einsetzt. Erhöhen, wenn du ungewollt driftest."),
@@ -294,9 +318,20 @@ namespace ShipbreakerVR
                 "While it is on, frame times are also logged every 30 s, as with Debug/Diagnose.");
             FlipUi = Bind("Anzeige", "UiSpiegeln", false, "Flip the UI vertically in case it is upside down.");
             ThrustMode = Bind("Steuerung", "Schubmodus", VrFlightComfort.Thrust.Standard,
-                ("What happens when you stop thrusting. Simple: thrust only lasts while you hold it, you brake to a stop by yourself at a third of the brake's strength and fuel, not while holding on or with the grapple. Standard: as in the game, its auto brake slows you to 1 m/s after 3 seconds. Realistic: no auto brake, you keep your speed, and straightening up (left stick pressed in) costs fuel as the maneuvering thrusters do and goes no faster than they could turn you; the brake (Y) is the thrusters' too: no harder than thrusting against your way, for the fuel that takes, so braking takes clearly longer.",
-                    "Was passiert, wenn du keinen Schub gibst. Einfach: Schub wirkt nur, solange du ihn hältst, du bremst von selbst bis zum Stillstand, mit einem Drittel der Bremskraft und des Treibstoffs, nicht beim Festhalten oder mit dem Grappler. Standard: wie im Spiel, seine automatische Bremse verlangsamt dich nach 3 Sekunden auf 1 m/s. Realistisch: keine automatische Bremse, du behältst dein Tempo, und das Aufrichten (linken Stick drücken) kostet Treibstoff wie die Manöverdüsen und geht nicht schneller, als sie dich drehen könnten; auch die Bremse (Y) sind die Düsen: nicht stärker als voller Schub gegen deine Flugrichtung, für den Treibstoff, den das kostet, Bremsen dauert also deutlich länger."),
-                (new[] { "Simple", "Standard", "Realistic" }, new[] { "Einfach", "Standard", "Realistisch" }));
+                ("What happens when you stop thrusting. Standard: as in the game, its auto brake slows you to 1 m/s after 3 seconds. Realistic: no auto brake, you keep your speed, and straightening up (left stick pressed in) costs fuel as the maneuvering thrusters do and goes no faster than they could turn you; the brake (Y) is the thrusters' too: no harder than thrusting against your way, for the fuel that takes, so braking takes clearly longer.",
+                    "Was passiert, wenn du keinen Schub gibst. Standard: wie im Spiel, seine automatische Bremse verlangsamt dich nach 3 Sekunden auf 1 m/s. Realistisch: keine automatische Bremse, du behältst dein Tempo, und das Aufrichten (linken Stick drücken) kostet Treibstoff wie die Manöverdüsen und geht nicht schneller, als sie dich drehen könnten; auch die Bremse (Y) sind die Düsen: nicht stärker als voller Schub gegen deine Flugrichtung, für den Treibstoff, den das kostet, Bremsen dauert also deutlich länger."),
+                (new[] { "Simple", "Standard", "Realistic" }, new[] { "Einfach", "Standard", "Realistisch" }),
+                "Einfach is no longer offered: it became Komfort's brake assist (Steuerung/Bremshilfe) with Standard.");
+            // Raik, 2026-12-07: the old Simple thrust is brake assist now, a comfort switch of its own.
+            BrakeAssist = Bind("Steuerung", "Bremshilfe", ThrustMode.Value == VrFlightComfort.Thrust.Einfach,
+                ("As soon as you stop thrusting, the suit brakes you evenly to a stop by itself. Off: what Thrust complexity says.",
+                    "Sobald du keinen Schub mehr gibst, bremst dich der Anzug automatisch gleichmäßig bis zum Stillstand ab. Aus: Es gilt die Einstellung der Schubkomplexität."),
+                "Brakes as hard as the jetpack thrusts (Y stays the stronger brake), for the fuel thrusting would take; also with the grapple's beam on. Reeling in with the grapple it lets you go up to 15 m/s and brakes again once you let go of the reel. After pushing off with a hand you drift freely for 2 seconds first. Never while a hand holds on.");
+            if (ThrustMode.Value == VrFlightComfort.Thrust.Einfach) ThrustMode.Value = VrFlightComfort.Thrust.Standard;
+            ShooterAim = Bind("Steuerung", "Bewegungsausrichtung", VrControls.MoveAim.Controller,
+                ("With Shooter (stick): which way is forward for the left stick. Controller: where the controller points, tilted up or down it thrusts up or down. Head: where you look, up and down too.",
+                    "Mit Shooter (Stick): Wohin vorne für den linken Stick ist. Controller: wohin der Controller zeigt, nach oben oder unten gekippt gibt er Schub nach oben oder unten. Kopf: wohin du schaust, auch nach oben und unten."),
+                (new[] { "Controller", "Head" }, new[] { "Controller", "Kopf" }));
             // Test (Raik, 2026-11-14): whether twisting the arms at a large part turns the body, and from how far.
             ClimbTurning = Bind("Steuerung", "Hangeln", VrClimb.Turning.Einfach,
                 ("How the body moves when both hands hold the same large part that moves. Simple: you move along it but never turn or swing round; you stay level as you are. Realistic: twisting your arms against each other turns you round the part as far as its weight lets you, past a dead zone (Climbing turn dead zone); and your body has inertia: your arms move it only with their force (Arm force), and taking hold it glides on a little (Catch force). Hachimaki: as Realistic, and with one hand on a fixed hold your way past it is not stopped but swings you round the hand, your view with it; hold the trigger too and the hand stays as it is, turn it and your body slowly turns after it. With both hands on fixed holds, holding a trigger lets you tip your body by tipping the wrists as well. Not for sensitive stomachs.",
@@ -339,8 +374,8 @@ namespace ShipbreakerVR
                     "Experimentell. Der Körper im Anzug steht wie dein echter Körper: Er zeigt dorthin, wohin deine Brust zeigt, während sich der Kopf frei dreht, und beugt sich mit dir nach vorn, die Hüfte bleibt hinten. Braucht das Körper-Tracking des Headsets, an den PC weitergegeben (OpenXR XR_FB_body_tracking). Nur mit Quest 3 über Virtual Desktop getestet: Körper-Tracking am Headset erlauben und in Virtual Desktop \"Forward tracking data to PC\" einschalten (die beiden Unterschalter braucht es nicht). Nach dem Einschalten das Spiel neu starten. Ohne die Daten ändert sich nichts."));
             // Experimental (Raik, 2026-12-07; LeanRoll, VrControls.RollFromLean).
             BodyTrackingRoll = Bind("Experimente", "KoerpertrackingRollen", false,
-                ("Experimental, with body tracking on. Lean sideways more than 8 degrees and the suit rolls that way around its long axis, as tilting the hand with the trigger held does: the further you lean, the faster, full speed at 25 degrees. Not while a hand holds on, not with Keep level (Stabilization). Off: leaning only bends the suit's body.",
-                    "Experimentell, mit Bodytracking an. Neigst du dich mehr als 8 Grad zur Seite, rollt der Anzug in diese Richtung um seine Längsachse, wie beim Kippen der Hand mit gehaltenem Trigger: je weiter du dich neigst, desto schneller, volle Geschwindigkeit ab 25 Grad. Nicht, solange eine Hand sich festhält, nicht mit Stabilisierung. Aus: Neigen beugt nur den Körper des Anzugs."));
+                ("Experimental, with body tracking on. Lean sideways more than 8 degrees and the suit rolls that way around its long axis, as tilting the hand with the trigger held does: the further you lean, the faster, full speed at 25 degrees. Not while a hand holds on, not with Keep level. Off: leaning only bends the suit's body.",
+                    "Experimentell, mit Bodytracking an. Neigst du dich mehr als 8 Grad zur Seite, rollt der Anzug in diese Richtung um seine Längsachse, wie beim Kippen der Hand mit gehaltenem Trigger: je weiter du dich neigst, desto schneller, volle Geschwindigkeit ab 25 Grad. Nicht, solange eine Hand sich festhält, nicht mit Horizont halten. Aus: Neigen beugt nur den Körper des Anzugs."));
             // Experimental (Raik, 2026-12-07; VrControls.PitchFromLean).
             BodyTrackingPitch = Bind("Experimente", "KoerpertrackingNicken", false,
                 ("Experimental, with body tracking on. Bend forward more than 8 degrees and your view tips down, bend back and it tips up, as with the right stick: the further, the faster, full speed at 25 degrees. Not while a hand holds on. Off: bending only bends the suit's body.",

@@ -113,6 +113,7 @@ namespace ShipbreakerVR
             ("loose tools", VrLooseTools.Place),
             ("belt grapple", VrBeltGrapple.Update),
             ("detonator lights", VrDetonatorLights.Update),
+            ("motion vignette", VrVignette.Measure),
         };
 
         // From the VR camera's Update, FixedUpdate and LateUpdate, and from FollowGameCamera once the rig is placed.

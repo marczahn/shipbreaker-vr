@@ -19,6 +19,13 @@ namespace ShipbreakerVR
         private abstract class Row
         {
             public string Label;
+            // A name that changes with another setting (the turning value's), shown on every refresh; else Label.
+            public Func<string> LabelNow;
+            // Whether the row can be used now; greyed out and passed over when not (Raik, 2026-12-07).
+            public Func<bool> Enabled;
+            // Shown anew whenever any setting changes: its value, name or use hangs on others.
+            public bool Dynamic;
+            public bool Usable => Enabled == null || Enabled();
             // The setting the row shows (none for an action).
             public abstract ConfigEntryBase Setting { get; }
             // What the setting is for and when to change it, shown below the list in the VR tab; it comes with the
@@ -50,7 +57,10 @@ namespace ShipbreakerVR
         // A number setting; the slider's ends are the setting's range.
         private class SliderRow : Row
         {
-            public ConfigEntry<float> Entry;
+            // The setting, or one picked by another setting (Pick): the turning row is speed or step.
+            public ConfigEntry<float> Entry { get => Pick != null ? Pick() : entry; set => entry = value; }
+            private ConfigEntry<float> entry;
+            public Func<ConfigEntry<float>> Pick;
             public string Format;
             // Values snap to multiples of this.
             public float Step = 0.01f;
@@ -76,6 +86,124 @@ namespace ShipbreakerVR
             }
         }
 
+        // A tab's preset (Raik, 2026-12-06/07): the first row of Comfort, Gameplay and Physics sets the rows below it to
+        // one of three levels; it shows the level all of them are at, or Custom when one differs. Rows that are a
+        // person's own (head height, hand tilt, the turning speed, forces) are not part of it.
+        private sealed class Preset
+        {
+            public string[] NamesEn, NamesDe;
+            public string HintEn, HintDe;
+            public (ConfigEntryBase Entry, object[] Values)[] Sets;
+
+            public int Matching()
+            {
+                for (var level = 0; level < NamesEn.Length; level++)
+                    if (Sets.All(set => set.Entry == null || Same(set.Entry.BoxedValue, set.Values[level]))) return level;
+                return -1;
+            }
+
+            public void Apply(int level)
+            {
+                foreach (var set in Sets)
+                    if (set.Entry != null && !Same(set.Entry.BoxedValue, set.Values[level])) set.Entry.BoxedValue = set.Values[level];
+                Plugin.Log.LogInfo($"Options: preset {NamesEn[level]} set ({Sets.Length} rows)");
+            }
+
+            private static bool Same(object a, object b) => a is float x && b is float y ? Mathf.Abs(x - y) < 1e-3f : Equals(a, b);
+        }
+
+        private class PresetRow : ListRow
+        {
+            public Preset Preset;
+            public override ConfigEntryBase Setting => null;
+            public override string Hint => L(Preset.HintEn, Preset.HintDe);
+            public override string ValueText
+            {
+                get
+                {
+                    var level = Preset.Matching();
+                    return level < 0 ? L("Custom", "Eigene") : L(Preset.NamesEn, Preset.NamesDe)[level];
+                }
+            }
+        }
+
+        private static (ConfigEntryBase, object[]) S(ConfigEntryBase entry, params object[] values) => (entry, values);
+
+        private static PresetRow PresetOf(Preset preset)
+        {
+            var count = preset.NamesEn.Length;
+            return new PresetRow
+            {
+                Label = L("Preset", "Preset"), Preset = preset, Dynamic = true,
+                Get = preset.Matching,
+                // From Custom one step goes to the first level or back to the last.
+                Set = i =>
+                {
+                    var now = preset.Matching();
+                    preset.Apply(now < 0 ? (i >= 0 ? 0 : count - 1) : (i % count + count) % count);
+                },
+            };
+        }
+
+        private static Preset ComfortPreset() => new Preset
+        {
+            NamesEn = new[] { "Gentle", "Standard", "Immersive" }, NamesDe = new[] { "Sanft", "Standard", "Immersiv" },
+            HintEn = "Sets the rows below at once. Gentle: for those who get queasy or lose their bearings easily: turning in steps, keep level, brake assist, the edge darkened while moving, a steadier visor, larger screens. Standard: as most VR games. Immersive: everything free, turning around the body. What is yours alone stays as it is (head height, hands, visor and menus, turning speed). Custom: a row differs from all three.",
+            HintDe = "Setzt die Zeilen darunter auf einmal. Sanft: für alle, denen schnell übel wird oder die leicht die Orientierung verlieren: Drehen in Schritten, Horizont halten, Bremshilfe, Bewegungsvignette, ruhigeres Visier, große Screens. Standard: wie in den meisten VR-Spielen. Immersiv: alles frei, Drehen um den Körper. Was nur dich betrifft, bleibt, wie es ist (Kopfhöhe, Hände, Visier und Menüs, Drehgeschwindigkeit). Eigene: Eine Zeile weicht von allen dreien ab.",
+            Sets = new[]
+            {
+                S(VrSettings.TurnStyle, VrControls.TurnStyle.Schritte, VrControls.TurnStyle.Stufenlos, VrControls.TurnStyle.Stufenlos),
+                S(VrSettings.TurnAround, VrControls.TurnAxis.Kopf, VrControls.TurnAxis.Kopf, VrControls.TurnAxis.Koerper),
+                S(VrSettings.Vignette, VrVignette.Strength.Mittel, VrVignette.Strength.Aus, VrVignette.Strength.Aus),
+                S(VrSettings.Stabilized, true, false, false),
+                S(VrSettings.BrakeAssist, true, false, false),
+                S(VrSettings.UprightBody, true, true, true),
+                S(VrSettings.HelmetShown, true, true, true),
+                S(VrSettings.VisorGlassOn, false, true, true),
+                S(VrSettings.VisorGlass, 0f, 0.5f, 0.7f),
+                S(VrSettings.GlassCracks, VrVisorGlass.Cracks.Spiel, VrVisorGlass.Cracks.Eigene, VrVisorGlass.Cracks.Eigene),
+                S(VrSettings.HandSmoothing, 1f, 0f, 0f),
+                S(VrSettings.UiInVr, true, true, true),
+                S(VrSettings.HudSteadying, VrUi.Steadying.Stark, VrUi.Steadying.Schwach, VrUi.Steadying.Aus),
+                S(VrSettings.ImmersiveScreens, VrHab.Screens.Gross, VrHab.Screens.Ein, VrHab.Screens.Ein),
+            },
+        };
+
+        private static Preset GameplayPreset() => new Preset
+        {
+            NamesEn = new[] { "Vanilla", "Extended", "Realistic" }, NamesDe = new[] { "Vanilla", "Erweitert", "Realistisch" },
+            HintEn = "Sets the rows below at once. Vanilla: close to the game: one tool at a time, tools stay on the body, simple climbing, no walking in the station. Extended: two tools, stowing over the shoulder, realistic climbing, walking in the station. Realistic: a shorter line, charges placed by hand, climbing with the trigger and the wrist (Hachimaki), realistic thrust. Yours alone stays (how you fly, dead zones). Custom: a row differs from all three.",
+            HintDe = "Setzt die Zeilen darunter auf einmal. Vanilla: nah am Spiel: ein Werkzeug zur Zeit, Werkzeuge bleiben am Körper, einfaches Hangeln, kein Gehen in der Station. Erweitert: zwei Werkzeuge, Einpacken über die Schulter, realistisches Hangeln, Gehen in der Station. Realistisch: kürzere Leine, Sprengsätze von Hand, Hangeln mit Trigger und Handgelenk (Hachimaki), realistischer Schub. Was nur dich betrifft, bleibt (wie du fliegst, Totzonen). Eigene: Eine Zeile weicht von allen dreien ab.",
+            Sets = new[]
+            {
+                S(VrSettings.AimWithHand, true, true, true),
+                S(VrSettings.TwoTools, false, true, true),
+                S(VrSettings.ToolLineLength, 5f, 5f, 3f),
+                S(VrSettings.ShoulderStow, false, true, true),
+                S(VrSettings.ChargePlacing, VrChargeByHand.Placing.Automatisch, VrChargeByHand.Placing.Automatisch, VrChargeByHand.Placing.Manuell),
+                S(VrSettings.Climbing, true, true, true),
+                S(VrSettings.ClimbTurning, VrClimb.Turning.Einfach, VrClimb.Turning.Realistisch, VrClimb.Turning.Hachimaki),
+                S(VrSettings.ThrustMode, VrFlightComfort.Thrust.Standard, VrFlightComfort.Thrust.Standard, VrFlightComfort.Thrust.Realistisch),
+                S(VrSettings.FreeWalking, false, true, true),
+            },
+        };
+
+        private static Preset PhysicsPreset() => new Preset
+        {
+            NamesEn = new[] { "Vanilla", "Extended", "Realistic" }, NamesDe = new[] { "Vanilla", "Erweitert", "Realistisch" },
+            HintEn = "Sets the rows below at once. Vanilla: the game's physics. Extended: pushing heavy parts, tools with weight that bump into things, the pull up to the shaft walls. Realistic: also your body bumps into things, the pull takes loose tools, the grapple's beam is a spring. Forces and the experiments stay as they are. Custom: a row differs from all three.",
+            HintDe = "Setzt die Zeilen darunter auf einmal. Vanilla: die Physik des Spiels. Erweitert: schwere Teile schieben, Werkzeuge mit Gewicht, die anstoßen, der Sog bis zur Schachtwand. Realistisch: auch dein Körper stößt an, der Sog erfasst lose Werkzeuge, der Grappler-Strahl ist eine Feder. Kräfte und Experimente bleiben, wie sie sind. Eigene: Eine Zeile weicht von allen dreien ab.",
+            Sets = new[]
+            {
+                S(VrSettings.BracedPush, false, true, true),
+                S(VrSettings.ToolPhysics, false, true, true),
+                S(VrSettings.BodyPhysics, false, false, true),
+                S(VrSettings.ShaftPull, false, true, true),
+                S(VrSettings.ShaftPullTools, false, false, true),
+                S(VrSettings.GrappleMode, VrGrappleSwing.Mode.Normal, VrGrappleSwing.Mode.Normal, VrGrappleSwing.Mode.Erweitert),
+            },
+        };
+
         private static readonly Dictionary<OptionEntry, Row> Rows = new Dictionary<OptionEntry, Row>();
 
         // The rows show every change of their setting, from the menu or not (a value clamped or pushed along by another
@@ -100,27 +228,62 @@ namespace ShipbreakerVR
                 };
             }
 
+            // A list offering only some of its values (Thrust complexity without the old Simple): a step goes to the
+            // next one offered that way.
+            ListRow SomeOf<T>(string label, ConfigEntry<T> entry, params T[] offered) where T : Enum
+            {
+                var values = (T[])Enum.GetValues(typeof(T));
+                return new ListRow
+                {
+                    Label = label,
+                    Entry = entry,
+                    Get = () => Array.IndexOf(values, entry.Value),
+                    Set = i =>
+                    {
+                        var at = Array.IndexOf(offered, entry.Value);
+                        var step = i >= Array.IndexOf(values, entry.Value) ? 1 : -1;
+                        entry.Value = offered[at < 0 ? 0 : ((at + step) % offered.Length + offered.Length) % offered.Length];
+                    },
+                };
+            }
+
             // A heading: a row that does nothing, in capitals. A group's heading is a tab of the VR options; a sub-heading
             // (Raik, 2026-11-28) is a line between the rows of one tab, in bold, skipped by keyboard and gamepad.
             ActionRow Header(string label) => new ActionRow { Label = $"— {label.ToUpperInvariant()} —", Group = label, Run = () => { }, Explained = () => "", Silent = true };
             ActionRow Sub(string label) => new ActionRow { Label = label.ToUpperInvariant(), Run = () => { }, Explained = () => "", Silent = true };
+            // A row usable only while another setting allows it (greyed out otherwise).
+            T With<T>(T row, Func<bool> enabled) where T : Row
+            {
+                row.Enabled = enabled;
+                row.Dynamic = true;
+                return row;
+            }
 
             return new Row[]
             {
                 Header(L("Comfort", "Komfort")),
-                Sub(L("Turning and flying", "Rotation und Fliegen")),
+                PresetOf(ComfortPreset()),
+                Sub(L("Camera control", "Kamerasteuerung")),
                 new ActionRow
                 {
                     Label = L("Center view", "Ansicht zentrieren"), Run = VrCamera.RecenterView,
                     Explained = () => L($"Puts the view and the menus in front of you again, like {VrSettings.CenterKey.Value} or pressing the left stick. Use it after you turned around or moved away from your spot.",
                         $"Richtet Blick und Menüs wieder vor dir aus, wie {VrSettings.CenterKey.Value} oder ein Druck auf den linken Stick. Nutzen, wenn du dich umgedreht oder von deinem Platz entfernt hast."),
                 },
-                EnumRow(L("Turning", "Drehen"), VrSettings.TurnMode),
+                EnumRow(L("Turning", "Drehen"), VrSettings.TurnStyle),
+                new SliderRow
+                {
+                    Label = L("Turning speed (°/s)", "Drehgeschwindigkeit (°/s)"), Format = "0", Step = 5f, Dynamic = true,
+                    Pick = () => VrSettings.TurnStyle.Value == VrControls.TurnStyle.Schritte ? VrSettings.TurnStepDegrees : VrSettings.TurnSpeedDegrees,
+                    LabelNow = () => VrSettings.TurnStyle.Value == VrControls.TurnStyle.Schritte ? L("Turn step (°)", "Drehschritt (°)") : L("Turning speed (°/s)", "Drehgeschwindigkeit (°/s)"),
+                },
                 EnumRow(L("Turn around", "Drehen um"), VrSettings.TurnAround),
-                new BoolRow { Label = L("Stabilization", "Stabilisierung"), Entry = VrSettings.Stabilized },
+                EnumRow(L("Motion vignette", "Bewegungsvignette"), VrSettings.Vignette),
+                new BoolRow { Label = L("Keep level", "Horizont halten"), Entry = VrSettings.Stabilized },
+                new BoolRow { Label = L("Brake assist", "Bremshilfe"), Entry = VrSettings.BrakeAssist },
                 Sub(L("Body and head", "Körper und Kopf")),
                 new BoolRow { Label = L("Upright body", "Oberkörper aufrecht"), Entry = VrSettings.UprightBody },
-                EnumRow(L("Handedness", "Händigkeit"), VrSettings.Handedness),
+                EnumRow(L("Handedness (tools)", "Händigkeit Werkzeuge"), VrSettings.Handedness),
                 new SliderRow { Label = L("Head height (cm)", "Kopfhöhe (cm)"), Entry = VrSettings.HeadHeight, Format = "0", Step = 1f },
                 new SliderRow { Label = L("Head sideways (cm)", "Kopf seitlich (cm)"), Entry = VrSettings.HeadSideways, Format = "0", Step = 1f },
                 new SliderRow { Label = L("World scale", "Weltmaßstab"), Entry = VrSettings.WorldScale, Format = "0.00" },
@@ -142,6 +305,7 @@ namespace ShipbreakerVR
                 new SliderRow { Label = L("Menu width (m)", "Menübreite (m)"), Entry = VrSettings.MenuWidth, Format = "0.0" },
                 EnumRow(L("Immersive computer screens", "Immersive Computerscreens"), VrSettings.ImmersiveScreens),
                 Header(L("Gameplay", "Gameplay")),
+                PresetOf(GameplayPreset()),
                 Sub(L("Tools", "Werkzeuge")),
                 new BoolRow { Label = L("Aim with the hand", "Zielen mit der Hand"), Entry = VrSettings.AimWithHand },
                 new BoolRow { Label = L("Two tools at once", "Zwei Werkzeuge gleichzeitig"), Entry = VrSettings.TwoTools },
@@ -149,20 +313,21 @@ namespace ShipbreakerVR
                 new BoolRow { Label = L("Stow over the shoulder", "Über die Schulter einpacken"), Entry = VrSettings.ShoulderStow },
                 new BoolRow { Label = L("Adjust tool grip", "Werkzeuggriff justieren"), Entry = VrToolFit.Adjusting },
                 new BoolRow { Label = L("Place tools on the body", "Werkzeugposition anpassen"), Entry = VrToolPlace.Positioning },
-                new BoolRow { Label = L("New cutter model", "Neues Cutter-Modell"), Entry = VrSettings.NewCutter },
                 EnumRow(L("Demo charge placing", "Sprengsatzplatzierung"), VrSettings.ChargePlacing),
                 Sub(L("Climbing and hands", "Hangeln und Hände")),
                 new BoolRow { Label = L("Hold on and climb", "Festhalten und Hangeln"), Entry = VrSettings.Climbing },
                 EnumRow(L("Climbing", "Hangeln"), VrSettings.ClimbTurning),
                 new SliderRow { Label = L("Climbing turn dead zone (cm)", "Dead Zone für Hangelrotation (cm)"), Entry = VrSettings.ClimbTurnDeadzone, Format = "0", Step = 1f },
                 Sub(L("Flying", "Fliegen")),
-                EnumRow(L("Thrust complexity", "Schubkomplexität"), VrSettings.ThrustMode),
+                SomeOf(L("Thrust complexity", "Schubkomplexität"), VrSettings.ThrustMode, VrFlightComfort.Thrust.Standard, VrFlightComfort.Thrust.Realistisch),
                 EnumRow(L("Thrust control type", "Art der Schubsteuerung"), VrSettings.ControlScheme),
+                With(EnumRow(L("Movement direction", "Bewegungsausrichtung"), VrSettings.ShooterAim), () => VrSettings.ControlScheme.Value == VrControls.Scheme.Shooter),
                 new SliderRow { Label = L("Thrust deadzone (cm)", "Schub-Totzone (cm)"), Entry = VrSettings.ThrustDeadzone, Format = "0", Step = 1f },
                 new SliderRow { Label = L("Full thrust at (cm)", "Voller Schub ab (cm)"), Entry = VrSettings.ThrustFull, Format = "0", Step = 1f },
                 Sub(L("Station", "Station")),
                 new BoolRow { Label = L("Walk in the station", "Frei gehen in der Station"), Entry = VrSettings.FreeWalking },
                 Header(L("Physics", "Physik")),
+                PresetOf(PhysicsPreset()),
                 Sub(L("Extended physics", "Erweiterte Physik")),
                 new BoolRow { Label = L("Extended world physics", "Erweiterte Weltphysik"), Entry = VrSettings.BracedPush },
                 new BoolRow { Label = L("Extended tool physics", "Erweiterte Werkzeugphysik"), Entry = VrSettings.ToolPhysics },
@@ -192,6 +357,7 @@ namespace ShipbreakerVR
                 EnumRow(L("Body", "Körper"), VrSettings.SuitQuality),
                 new BoolRow { Label = L("Debris farther away", "Trümmer weiter sehen"), Entry = VrSettings.DebrisRange },
                 new BoolRow { Label = L("Lamp shadows only nearby", "Lampenschatten nur nah"), Entry = VrSettings.NearLampShadows },
+                new BoolRow { Label = L("New cutter model", "Neues Cutter-Modell"), Entry = VrSettings.NewCutter },
                 Sub(L("Performance", "Leistung")),
                 new BoolRow { Label = L("Share work between eyes", "Augen teilen"), Entry = VrSettings.EyeSharing },
                 new BoolRow { Label = L("Alternate eyes", "Augen abwechselnd"), Entry = VrSettings.AlternateEyes },
@@ -421,6 +587,8 @@ namespace ShipbreakerVR
         {
             if (!Rows.TryGetValue(entry, out var row)) return false;
             var t = Traverse.Create(entry);
+            if (row.LabelNow != null) SetText(t.Field("m_OptionNameText").GetValue<TextMeshProUGUI>(), row.LabelNow());
+            if (row.Enabled != null) Grey(entry, t, row.Usable);
             switch (row)
             {
                 case BoolRow b:
@@ -467,12 +635,24 @@ namespace ShipbreakerVR
             return true;
         }
 
-        // Shows a changed setting in all rows bound to it.
+        // A row that cannot be used now: not selectable, faded (Raik, 2026-12-07: "greyed out while VTOL is chosen").
+        private static void Grey(OptionEntry entry, Traverse t, bool usable)
+        {
+            var button = t.Field("m_BackgroundButton").GetValue<Component>();
+            var selectable = button != null ? button.GetComponent<Selectable>() : null;
+            if (selectable != null && selectable.interactable != usable) selectable.interactable = usable;
+            var group = entry.GetComponent<CanvasGroup>();
+            if (group == null) group = entry.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = usable ? 1f : 0.4f;
+        }
+
+        // Shows a changed setting in all rows bound to it, and the rows that hang on other settings (presets, the
+        // turning value, greyed rows).
         private static void Refresh(ConfigEntryBase setting)
         {
             foreach (var pair in Rows)
             {
-                if (pair.Key == null || pair.Value.Setting != setting) continue;
+                if (pair.Key == null || (pair.Value.Setting != setting && !pair.Value.Dynamic)) continue;
                 if (pair.Key == sliding) SetText(Traverse.Create(pair.Key).Field("m_ValueText").GetValue<TextMeshProUGUI>(), pair.Value.ValueText);
                 else TryRefresh(pair.Key);
             }
@@ -481,6 +661,7 @@ namespace ShipbreakerVR
         public static bool TryToggle(OptionEntry entry)
         {
             if (!Rows.TryGetValue(entry, out var row)) return false;
+            if (!row.Usable) return true;
             if (row is ActionRow action)
             {
                 action.Run();
@@ -495,7 +676,7 @@ namespace ShipbreakerVR
         {
             if (!Rows.TryGetValue(entry, out var row) || !(row is SliderRow s)) return false;
             // The range being set (TryRefresh): not the player's change.
-            if (filling) return true;
+            if (filling || !row.Usable) return true;
             sliding = entry;
             try
             {
@@ -525,6 +706,7 @@ namespace ShipbreakerVR
         public static bool TryStep(OptionEntry entry, int step)
         {
             if (!Rows.TryGetValue(entry, out var row) || !(row is ListRow l)) return false;
+            if (!row.Usable) return true;
             var now = Time.unscaledTime;
             var held = entry == lastStepped && (now - lastStepAt < StepGap || Time.frameCount - lastStepFrame <= StepFrames);
             if (stepLogs++ < 60)

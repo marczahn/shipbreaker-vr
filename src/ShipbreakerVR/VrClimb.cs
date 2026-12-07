@@ -2988,6 +2988,10 @@ namespace ShipbreakerVR
         }
 
         // Letting go keeps the speed the hands gave the body once the last hand is off: a push off flies on.
+        // When the last hand let go (Time.time): the body keeps what the hands gave it, so the brake assist lets it drift
+        // a moment first (BrakeAssistPatch).
+        public static float LetGoAt = -100f;
+
         private static void LetGo(Hand hand, bool push, string reason)
         {
             // Off a light part that moves the body keeps the speed the pulls gave it, as the part does: set from the
@@ -3027,7 +3031,11 @@ namespace ShipbreakerVR
                 afterAt = Time.time;
                 reason += ", turning by the trigger: stays in place";
             }
-            if (last) turnSpin = Vector3.zero;
+            if (last)
+            {
+                turnSpin = Vector3.zero;
+                LetGoAt = Time.time;
+            }
             if (flies && player != null) player.velocity = holdVelocity + speed;
             if (logs++ < 80)
                 Plugin.Log.LogInfo($"Climbing: {hand.Name} hand lets go ({reason}){(flies ? $", flies on at {speed.magnitude:0.00} m/s" : "")}");

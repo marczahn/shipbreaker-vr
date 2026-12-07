@@ -95,9 +95,10 @@ The settings that change the controls the most:
 
 - **Thrust control type:** fly with the motion controllers (VTOL, the default) or switch it off and fly with mouse and
   keyboard or a gamepad, as in the flat game.
-- **Thrust complexity:** what happens when you stop giving thrust. *Simple*: you slow down to a stop by yourself.
-  *Standard*: the game's own automatic brake slows you down after a few seconds. *Realistic*: no automatic brake, you
-  keep your speed until you brake or thrust the other way.
+- **Brake assist** (Comfort): as soon as you stop giving thrust, you slow down evenly to a stop by yourself.
+- **Thrust complexity:** what happens when you stop giving thrust and brake assist is off. *Standard*: the game's own
+  automatic brake slows you down after a few seconds. *Realistic*: no automatic brake, you keep your speed until you
+  brake or thrust the other way.
 - **Turning** and **Turn around:** smooth turning or turning in steps, around your head or your body.
 - **Aim with the hand**, **Two tools at once** and **Hold on and climb:** switch them off and the tools and the grip
   work closer to the flat game.
@@ -116,7 +117,7 @@ instead, and flying pauses until you let go. With a demo charge or the detonator
 | Roll | Keep the left trigger held and tilt the controller sideways. |
 | Turn left or right | Push the right stick left or right, smoothly or in steps (setting **Turning**). |
 | Look up or down | Push the right stick up or down. |
-| Slow down | Depends on **Thrust complexity**: in *Simple* you stop by yourself when you let go of the trigger, in *Standard* the game's automatic brake slows you after a few seconds, in *Realistic* nothing slows you. With a free left hand you can also use the game's brake with a button on the left controller; the picture above and the explanation of **Thrust control type** in the VR options name it. |
+| Slow down | With **Brake assist** you stop by yourself when you let go of the thrust. Otherwise it depends on **Thrust complexity**: in *Standard* the game's automatic brake slows you after a few seconds, in *Realistic* nothing slows you. With a free left hand you can also use the game's brake with a button on the left controller; the picture above and the explanation of **Thrust control type** in the VR options name it. |
 | Open the pause menu | Press the right stick (also in the station). |
 | Put the view back in front of me | Hold the left stick in for 1.2 seconds (or press F4 on the keyboard). |
 | Get upright again | Press the left stick briefly while flying. You turn back to level, keeping your heading. |
@@ -239,8 +240,11 @@ message in the station's inbox after the tutorial shift.
 
 ## Settings
 
-Choose **VR options** in the main menu or the pause menu, right above **Options**. The settings are in three groups,
-**Comfort**, **Gameplay** and **Graphics**, and every row explains itself when you select it. Changes apply right away.
+Choose **VR options** in the main menu or the pause menu, right above **Options**. The settings are in four tabs,
+**Comfort**, **Gameplay**, **Physics** and **Graphics**, and every row explains itself when you select it. Changes apply
+right away. Comfort, Gameplay and Physics start with a **Preset** row that sets the rows below at once: *Gentle*,
+*Standard* or *Immersive* for Comfort, *Vanilla*, *Extended* or *Realistic* for the other two; it shows *Custom* when a
+row differs. What is yours alone (head height, hand tilt, visor, turning speed, forces) is left as it is.
 The ones you are most likely to need:
 
 - **Center view:** puts the view and the menus in front of you again.
@@ -248,9 +252,15 @@ The ones you are most likely to need:
 - **Alternate eyes:** draws only one eye per picture, the left and the right in turn, which makes the bay run much
   smoother on most processors. Switch it off (or press F11) if fast movements flicker too much for you.
 - **Station resolution:** the same for the station between shifts, which is harder on the graphics card.
-- **Turning:** smooth turning, or turning in steps of 30, 45 or 90 degrees, which is easier on the stomach.
-- **Thrust complexity:** *Simple*, *Standard* or *Realistic*, see [Playing](#playing). *Simple* is the easiest to start
-  with if you get lost in free flight.
+- **Turning:** *Smooth* or *Snap* (in steps, easier on the stomach); the row below it sets the speed in degrees per
+  second or the step in degrees.
+- **Motion vignette:** *Off*, *Light*, *Medium* or *Strong*: darkens the edge of your view while you turn or are moved.
+- **Brake assist:** you slow down to a stop by yourself when you let go of thrust; after pushing off with a hand you
+  drift for 2 seconds first; reeling in with the grapple goes no faster than 15 m/s. The easiest start if you get lost
+  in free flight.
+- **Thrust complexity:** *Standard* or *Realistic*, see [Playing](#playing).
+- **Movement direction** (with *Shooter (stick)*): forward for the left stick is where the controller points, or where
+  you look.
 - **Climbing** and **Climbing turn dead zone:** with both hands on the same big part, *Simple* keeps you level, *Realistic*
   turns you round the part when you twist your arms past the dead zone (3 cm by default). *Realistic* also gives your
   body inertia, see **Arm force** and **Catch force**.
@@ -264,7 +274,7 @@ The ones you are most likely to need:
 - **Body tracking: arms** (Physics, *Experimental*, off by default, needs **Body tracking**): the suit's elbows point as
   your real ones do; your hands stay on the controllers.
 - **Body tracking: lean to roll** (Physics, *Experimental*, off by default, needs **Body tracking**): leaning sideways
-  more than 8 degrees rolls the suit that way, full speed at 25 degrees; not while holding on, not with **Stabilization**.
+  more than 8 degrees rolls the suit that way, full speed at 25 degrees; not while holding on, not with **Keep level**.
 - **Hand gestures** (Physics, *Experimental*): on, a free hand with the grip pressed points while the index finger is off the trigger, the finger stiff, and gives a thumbs up while the thumb is off the buttons and the stick; off, the fist stays a fist. Needs controllers that sense touch; tested only with the Quest 3's.
 - **Show helmet:** on, the helmet frame is around your view and follows your head; off, the view is clear.
 - **Helmet glass:** shows the glass in front of your face, with or without the helmet frame: a trace of dust, the sun's reflection, and cracks and holes when your suit is damaged.
@@ -285,8 +295,9 @@ The ones you are most likely to need:
   Off: as in the game, and whatever you let go is back at its place.
 - **Demo charge placing:** *Automatic*: the trigger places a charge where you point, with the game's preview, or throws
   it. *Manual*: you bring the charge to the surface by hand and let go (see [Demo charges](#demo-charges)).
-- **Handedness:** *Right* or *Left*. *Left* mirrors the places of the tools and the backpack on your body.
-- **Stabilization:** for those who lose their bearings quickly. You always stay level with the horizon, head up and
+- **Handedness (tools):** *Right* or *Left*. *Left* mirrors the places of the tools and the backpack on your body.
+- **New cutter model** (Graphics): the mod's own cutter instead of the game's.
+- **Keep level:** for those who lose their bearings quickly. You always stay level with the horizon, head up and
   feet down: nothing rolls or tips you, the right stick only turns you left and right, and you look up and down with
   your head. Off by default.
 - **Upright body:** your suit's body stays upright and faces your hands while you look around, and leans with you, so
@@ -329,7 +340,8 @@ Hold the **left stick** in for 1.2 seconds, press **F4**, or choose **Center vie
 you again.
 
 ### I keep drifting or cannot stop
-Set **Thrust complexity** to *Simple* in the VR options: you then slow down to a stop by yourself when you let go of thrust.
+Switch on **Brake assist** (Comfort) in the VR options, or choose the *Gentle* preset: you then slow down to a stop by
+yourself when you let go of thrust.
 If you drift without touching anything, raise **Thrust deadzone**.
 
 ### The game starts, but not in the headset

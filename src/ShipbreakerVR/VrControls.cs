@@ -28,8 +28,14 @@ namespace ShipbreakerVR
     {
         public enum Scheme { Aus, Vtol, Shooter }
 
-        // Turning with the right stick: smoothly, or one fixed step per flick.
+        // Turning with the right stick: smoothly, or one fixed step per flick. Only to take an older choice over
+        // (VrSettings.TurnMode); since Raik, 2026-12-07, the style (TurnStyle) and its degrees are settings of their own.
         public enum Turning { Fliessend, Snap30, Snap45, Snap90 }
+        public enum TurnStyle { Stufenlos, Schritte }
+
+        // Shooter (Steuerung/Bewegungsausrichtung, Raik, 2026-12-07): forward for the left stick is where the left
+        // controller points, or where the head looks.
+        public enum MoveAim { Controller, Kopf }
 
         // What the right stick turns left and right around: the head's up, or the body's (the playspace's).
         public enum TurnAxis { Kopf, Koerper }
@@ -239,7 +245,9 @@ namespace ShipbreakerVR
                     rollWay = roll > 0f ? 1 : roll < 0f ? -1 : 0;
                     stick.x = 0f;
                 }
-                if (!left.TryGetAimRotation(out var pointing)) return;
+                Quaternion pointing;
+                if (VrSettings.ShooterAim.Value == MoveAim.Kopf) pointing = VrCamera.Instance.HeadRotation;
+                else if (!left.TryGetAimRotation(out pointing)) return;
                 var local = ShooterThrust(stick, pointing);
                 stickThrust = local != Vector3.zero;
                 shooterThrust = local;
@@ -391,8 +399,9 @@ namespace ShipbreakerVR
         private static void TurnFromStick(Vector2 stick, Quaternion playspace)
         {
             var body = playspace * VrCamera.Instance.HeadRotation;
-            var snap = SnapAngle(VrSettings.TurnMode.Value);
-            var yaw = snap > 0f ? SnapTurn(stick.x, snap) : StickRate(stick.x, LynxControlsUserOptions.SensitivityXAxis);
+            TakeTurnSpeed();
+            var yaw = VrSettings.TurnStyle.Value == TurnStyle.Schritte ? SnapTurn(stick.x, VrSettings.TurnStepDegrees.Value)
+                : Ramp(Mathf.Abs(stick.x), StickDeadzone, 1f) * Mathf.Sign(stick.x) * VrSettings.TurnSpeedDegrees.Value * Time.deltaTime;
             var pitch = -StickRate(stick.y, LynxControlsUserOptions.SensitivityYAxis);
             var up = VrSettings.TurnAround.Value == TurnAxis.Koerper ? playspace * Vector3.up : body * Vector3.up;
             // Stabilized (VrFlightComfort): left and right around the world's up only; up and down about the body's level
@@ -409,6 +418,17 @@ namespace ShipbreakerVR
             if (pitch != 0f) turn = Quaternion.AngleAxis(pitch, body * Vector3.right) * turn;
         }
 
+        // Smooth turning had no setting of its own and went with the game's mouse sensitivity (TurnSpeed times it). Once,
+        // the first time in a shift, its own speed is taken from that, so nothing changes for those who had it set.
+        private static void TakeTurnSpeed()
+        {
+            if (VrSettings.TurnSpeedTaken.Value) return;
+            var taken = Mathf.Round(TurnSpeed * Mathf.Max(LynxControlsUserOptions.SensitivityXAxis, LeastSensitivity) / 5f) * 5f;
+            VrSettings.TurnSpeedDegrees.Value = Mathf.Clamp(taken, 10f, 240f);
+            VrSettings.TurnSpeedTaken.Value = true;
+            Plugin.Log.LogInfo($"Controls: smooth turning has its own speed now, {VrSettings.TurnSpeedDegrees.Value:0} degrees a second, taken from the game's mouse sensitivity {LynxControlsUserOptions.SensitivityXAxis:0.##}");
+        }
+
         private static float StickRate(float value, float sensitivity) =>
             Ramp(Mathf.Abs(value), StickDeadzone, 1f) * Mathf.Sign(value) * TurnSpeed * Mathf.Max(sensitivity, LeastSensitivity) * Time.deltaTime;
 
@@ -419,9 +439,6 @@ namespace ShipbreakerVR
             if (angle > 180f) angle -= 360f;
             return Ramp(Mathf.Abs(angle), TurnDeadzone, RollFull) * Mathf.Sign(angle) * RollSpeed * Time.deltaTime;
         }
-
-        private static float SnapAngle(Turning mode) =>
-            mode == Turning.Snap30 ? 30f : mode == Turning.Snap45 ? 45f : mode == Turning.Snap90 ? 90f : 0f;
 
         // Degrees for one fixed turn per stick flick; the stick has to come back before the next one.
         private static float SnapTurn(float x, float angle)

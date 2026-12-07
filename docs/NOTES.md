@@ -2612,3 +2612,29 @@ asked in `VrToolCollide.Free`) and pushes it on each frame it is in it (the boun
 to 2000 kg, the tool stops at it as before and it gets one blow as the tool comes to it. Held things, tools afloat,
 the player's body and parts just let go (`VrArmPush.Spares`) are left alone. A buzz per blow, the log names each
 ("Tool push: ..."). No push back on the body (the hands' blows have none either). Not yet seen in the headset.
+
+## Options with presets (0.34.1)
+
+Raik, 2026-12-06/07: the VR options were too long to find one's way. Comfort, Gameplay and Physics start with a preset
+row (`VrOptions.Preset`, `PresetRow`): three levels, each a value for a list of rows; the row shows the level all of
+them are at or Custom, and a step sets all of them (from Custom to the first or the last). Personal rows are left out
+(head height and sideways, world scale, hand tilt, visor and menu places, the turning value, thrust dead zones, forces,
+the experiments). Rows can hang on other settings: `Row.Dynamic` refreshes them on any change, `Row.LabelNow` renames
+(the turning row is *Turning speed (°/s)* or *Turn step (°)*, `SliderRow.Pick` choosing `Drehgeschwindigkeit` or
+`Drehschritt`), `Row.Enabled` greys a row out (selectable off, alpha 0.4) and makes it ignore input (*Movement
+direction* only with Shooter). `SomeOf` offers only some values of an enum (Thrust complexity without Simple).
+- Turning: `Steuerung/Drehart` (Stufenlos/Schritte), `Drehgeschwindigkeit` (°/s, 10-240) and `Drehschritt` (°, 10-90),
+  taken over from the old `Drehen` (Snap30/45/90 to the step); smooth speed once from the game's mouse sensitivity (47.5
+  times it, `DrehgeschwindigkeitUebernommen`). Pitch still follows the game's vertical sensitivity.
+- Brake assist (`Steuerung/Bremshilfe`, `BrakeAssistPatch`): instead of Schubmodus Einfach (which becomes Standard with
+  it). Brakes against the way at the jetpack's thrust that way (`FlightThrusters.Against`), fuel as thrusting
+  (`FlightThrusters.Drain`), also with the beam on. While the grapple reels in (`GrapplingHook.IsRetracting`) no
+  braking but at most 15 m/s; after the last hand lets go (`VrClimb.LetGoAt`) 2.25 s of drift unless thrust or the reel
+  came after (`BrakeAssist.Drifts`). Log "Brake assist:".
+- Motion vignette (`Anzeige/Bewegungsvignette`, `VrVignette`): measured on the rig (turn rate, speeding up, a little
+  speed), faded over ~0.25 s; a ring per eye around that eye's straight ahead, clear within 42/35/28 degrees, black 14
+  degrees beyond, drawn in our UI pass under the HUD. Not tried in the headset yet.
+- Movement direction (`Steuerung/Bewegungsausrichtung`): Shooter's forward from the head (`HeadRotation`) instead of the
+  left controller's aim.
+- Not built yet: handedness of the controls (thrust hand and turning hand swapped); the buttons on the right
+  controller need checking for conflicts first.
