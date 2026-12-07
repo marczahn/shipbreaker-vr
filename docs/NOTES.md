@@ -2558,6 +2558,11 @@ confidence 1.00):
   8 degrees, all of it from 25 (`LeanRoll.Rate`), through the tutorial's roll blocks. Not while a hand holds on, never
   with Stabilized. The lean is measured against the room, so the roll does not feed back. Row *Body tracking: lean to
   roll* (`Experimente/KoerpertrackingRollen`, off). Log: "Lean roll:" when it starts and stops. Not tried yet.
+- Bending to pitch (Raik, 2026-12-07, to try, for himself first): `VrBodyTracking.TryForwardLean`, the same arcsine
+  against the chest's forward; `VrControls.PitchFromLean` tips down for forward, up for back, as the right stick at full
+  (`TurnSpeed` by the game's vertical sensitivity), same dead zone and full angle; with Stabilized about the level right
+  within its limit. Row *Body tracking: bend to pitch* (`Experimente/KoerpertrackingNicken`, off). Log "Lean pitch:".
+  Raik expects neither this nor lean to roll to stay in the mod; decide before 0.34.1 ships.
 
 ## Tools afloat are taken as they lie (0.34.0)
 

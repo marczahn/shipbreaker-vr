@@ -46,6 +46,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> BodyTracking;
         public static ConfigEntry<bool> BodyTrackingArms;
         public static ConfigEntry<bool> BodyTrackingRoll;
+        public static ConfigEntry<bool> BodyTrackingPitch;
         public static ConfigEntry<bool> ShaftPull;
         public static ConfigEntry<bool> ShaftPullTools;
         public static ConfigEntry<VrGrappleSwing.Mode> GrappleMode;
@@ -340,6 +341,10 @@ namespace ShipbreakerVR
             BodyTrackingRoll = Bind("Experimente", "KoerpertrackingRollen", false,
                 ("Experimental, with body tracking on. Lean sideways more than 8 degrees and the suit rolls that way around its long axis, as tilting the hand with the trigger held does: the further you lean, the faster, full speed at 25 degrees. Not while a hand holds on, not with Keep level (Stabilization). Off: leaning only bends the suit's body.",
                     "Experimentell, mit Bodytracking an. Neigst du dich mehr als 8 Grad zur Seite, rollt der Anzug in diese Richtung um seine Längsachse, wie beim Kippen der Hand mit gehaltenem Trigger: je weiter du dich neigst, desto schneller, volle Geschwindigkeit ab 25 Grad. Nicht, solange eine Hand sich festhält, nicht mit Stabilisierung. Aus: Neigen beugt nur den Körper des Anzugs."));
+            // Experimental (Raik, 2026-12-07; VrControls.PitchFromLean).
+            BodyTrackingPitch = Bind("Experimente", "KoerpertrackingNicken", false,
+                ("Experimental, with body tracking on. Bend forward more than 8 degrees and your view tips down, bend back and it tips up, as with the right stick: the further, the faster, full speed at 25 degrees. Not while a hand holds on. Off: bending only bends the suit's body.",
+                    "Experimentell, mit Bodytracking an. Beugst du dich mehr als 8 Grad nach vorn, neigt sich dein Blick nach unten, beugst du dich zurück, nach oben, wie mit dem rechten Stick: je weiter, desto schneller, volle Geschwindigkeit ab 25 Grad. Nicht, solange eine Hand sich festhält. Aus: Beugen beugt nur den Körper des Anzugs."));
             // Experimental (VrBodyTracking.ArmsWanted, VrHands.Elbow).
             BodyTrackingArms = Bind("Experimente", "KoerpertrackingArme", false,
                 ("Experimental, with body tracking on. The suit's elbows bend the way your real elbows do, as the headset's body tracking sees them, instead of a guess from your hands. Your hands stay on the controllers; only the way the elbow points is taken. With the arm straight, and without the data, the guess as before. Off: the guess.",
