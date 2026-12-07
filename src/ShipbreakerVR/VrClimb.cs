@@ -1006,6 +1006,24 @@ namespace ShipbreakerVR
             return body != null && !body.isKinematic;
         }
 
+        // Whether a thing used by its trigger is one to collect (removed when used) that has a solid collider of its own,
+        // on its structure part or, without one, under its parent. Looked up once for each.
+        private static readonly System.Collections.Generic.Dictionary<int, bool> Solid = new System.Collections.Generic.Dictionary<int, bool>();
+
+        private static bool SolidThing(InteractableObject thing)
+        {
+            if (!thing.DestroyOnComplete) return false;
+            var id = thing.GetInstanceID();
+            if (Solid.TryGetValue(id, out var solid)) return solid;
+            var part = thing.GetComponentInParent<StructurePart>();
+            var under = part != null ? part.transform : thing.transform.parent != null ? thing.transform.parent : thing.transform;
+            foreach (var each in under.GetComponentsInChildren<Collider>())
+                if (!each.isTrigger && each.enabled) { solid = true; break; }
+            Solid[id] = solid;
+            if (logs++ < 80) Plugin.Log.LogInfo($"Climbing: '{under.name}' to collect {(solid ? "has a body of its own: held on it, not by its trigger" : "has only its trigger to hold")}");
+            return solid;
+        }
+
         // Holds on to the surface nearest to the hand, if one is within reach, right where the hand is.
         private static void TryHold(Hand hand, bool firstTry)
         {
@@ -1097,6 +1115,10 @@ namespace ShipbreakerVR
                     // Nor a device used by its button (an air conditioner, VrButtons): it has a body of its own to hold, and its
                     // trigger reaches past it (Raik, 2026-11-14: held in the open air near the air conditioner's left edge).
                     if (volume == null || VrLever.Turnable(volume) || VrNacelle.Is(volume) || VrButtons.PressedByButton(volume)) continue;
+                    // Nor a thing to collect with a body of its own (Raik, 2026-12-08: a spare part, a cable, was taken from
+                    // too far off, by its trigger, which reaches past it; and held so, it was the control the hand holds,
+                    // so the game's prompt to collect it with the button came up). It is held on its own surface or not.
+                    if (SolidThing(volume)) continue;
                     var distance = (VrUtil.ClosestPoint(collider, at) - at).sqrMagnitude;
                     if (distance >= bestDistance) continue;
                     best = collider;
