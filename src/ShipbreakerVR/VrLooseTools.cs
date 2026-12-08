@@ -72,6 +72,10 @@ namespace ShipbreakerVR
         // where its grip hangs on the body goes back there.
         // Raik's third test (2026-11-17): 10 cm was too tight, 20 cm it is, and wider still for laying the tool back.
         private const float GripBall = 0.20f;
+        // The detonator on the body is small and in sight, and is taken only within this of its grip (Raik, 2026-12-08:
+        // hung on the chest, it was taken from far in front of it). Its grip is where the hand held it last (HandOn,
+        // measured while held), so a hold fitted with Werkzeuggriff justieren counts.
+        private const float DetonatorGripBall = 0.11f;
         private const float StowBall = 0.25f;
         // The cutter hangs on the back, unseen: it goes back within this of where its grip hangs there.
         private const float CutterStowBall = 0.32f;
@@ -1371,8 +1375,10 @@ namespace ShipbreakerVR
                 }
                 else if ((tool != Grapple && !tool.Prop) || !TryGetGripOnBody(tool, out grip)) continue;
                 var off = (hand - grip).magnitude;
-                if (off < reach)
+                if (off < (!tool.Loose && tool.Prop ? DetonatorGripBall * scale : reach))
                 {
+                    if (!tool.Loose && tool.Prop && controller.Grip.Pressed && detonatorTakeLogs++ < 40)
+                        Plugin.Log.LogInfo($"Loose tools: {controller.Name} grip pressed {off / scale:0.00} m from the detonator's grip on the body, within its {DetonatorGripBall:0.00} m");
                     if (off >= nearest) continue;
                     nearest = off;
                     found = tool.Zone;
@@ -1385,9 +1391,11 @@ namespace ShipbreakerVR
             }
             if (found != VrToolBelt.Zone.None) return found;
             if (zone == VrToolBelt.Zone.None && missed != null && controller.Grip.Pressed && missedBy < MissWithin * scale && missLogs++ < 60)
-                Plugin.Log.LogInfo($"Loose tools: {controller.Name} grip pressed {missedBy / scale:0.00} m from the grip of the {missed.Name} {(missed.Loose ? "afloat" : "at the belt")}, outside its {GripBall:0.00} m");
+                Plugin.Log.LogInfo($"Loose tools: {controller.Name} grip pressed {missedBy / scale:0.00} m from the grip of the {missed.Name} {(missed.Loose ? "afloat" : "at the belt")}, outside its {(!missed.Loose && missed.Prop ? DetonatorGripBall : GripBall):0.00} m");
             return zone;
         }
+
+        private static int detonatorTakeLogs;
 
         private static int acrossLogs;
 
