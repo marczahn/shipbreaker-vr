@@ -125,7 +125,7 @@ interacting, the grapple and the "entity of interest".
   `VrAim.CameraFor`; transpiler "Grapple reticle", 3 loads), so distance, colors and the lock sound follow the hand.
   `UpdateCrosshair` is held in the middle of the HUD (prefix: the HUD camera's pixel center, snapped); the snap target
   shows the grapple's world marker, and `m_GrappleSnapImage` stays hidden. In `VrCrosshair.LateUpdate` the rectangle
-  the shown graphics cover is measured through the canvas's camera (viewport, plus 6 px); `VrUi.Draw` draws the visor
+  the shown graphics cover is measured through the canvas's camera (viewport, plus 6 px), only within a box of 0.09 of the HUD's height each way around the icon (some of the graphics' rectangles are far larger than what they draw: in the first test half the visor across and up followed the laser; the parts and their sizes are logged once, `Grapple target display: HUD ...`); `VrUi.Draw` draws the visor
   as four bands around it and that part of the HUD texture once more around the laser's point (`VrAim.TryGetGrappleBeam`),
   at the visor's angular size, cut at the visor's edges. Depth per eye: the head's direction to the point plus the eye's
   offset times the diopters, 1/d up to `ZielanzeigeTiefeNah` (5 m), SmoothStep to 0 at `ZielanzeigeTiefeFern` (10 m),

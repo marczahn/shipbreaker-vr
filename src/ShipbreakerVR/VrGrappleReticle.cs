@@ -36,6 +36,8 @@ namespace ShipbreakerVR
 
         // Pixels of the HUD texture around the graphics, so their glow is not cut.
         private const float Padding = 6f;
+        // The box around the crosshair's icon that is taken, half its height as a share of the HUD's height.
+        private const float Reach = 0.09f;
         // Time constant of the depth's glide; settled after about three of it.
         private const float DepthGlide = 0.05f;
         // The laser's point must lie at least this far in front of the visor (cosine of the angle to its forward).
@@ -66,6 +68,7 @@ namespace ShipbreakerVR
         private static Mesh holed;
         private static Mesh copy;
         private static bool loggedFirst;
+        private static bool loggedParts;
 
         private static readonly Vector3[] corners = new Vector3[4];
         private static readonly List<Vector3> vertices = new List<Vector3>();
@@ -97,24 +100,55 @@ namespace ShipbreakerVR
             var canvas = reticle.HUDCanvas;
             var camera = canvas != null && canvas.worldCamera != null ? canvas.worldCamera : reticle.HUDCamera;
             if (camera == null || camera.pixelWidth <= 0 || camera.pixelHeight <= 0) return;
+            // Only a box around the crosshair's icon is taken: some of its graphics have rectangles far larger than
+            // what they draw (Raik, 2026-12-08: three quarters of the HUD followed the laser; the first measure was half
+            // the visor across and up).
+            var middle = new Vector2(0.5f, 0.5f);
+            if (reticle.CrosshairIcon != null && reticle.CrosshairIcon.isActiveAndEnabled) middle = ViewportCenter(reticle.CrosshairIcon, camera);
+            var box = new Vector2(Reach * camera.pixelHeight / camera.pixelWidth, Reach);
             var low = new Vector2(float.MaxValue, float.MaxValue);
             var high = new Vector2(float.MinValue, float.MinValue);
+            var log = loggedParts ? null : new List<string>();
             foreach (var graphic in shown)
             {
                 if (graphic == null || !graphic.isActiveAndEnabled) continue;
-                graphic.rectTransform.GetWorldCorners(corners);
-                foreach (var corner in corners)
-                {
-                    var point = (Vector2)camera.WorldToViewportPoint(corner);
-                    low = Vector2.Min(low, point);
-                    high = Vector2.Max(high, point);
-                }
+                ViewportRect(graphic, camera, out var gLow, out var gHigh);
+                var center = (gLow + gHigh) * 0.5f;
+                var inside = Mathf.Abs(center.x - middle.x) <= box.x && Mathf.Abs(center.y - middle.y) <= box.y;
+                log?.Add($"{graphic.name} {(gHigh.x - gLow.x) * camera.pixelWidth:0}x{(gHigh.y - gLow.y) * camera.pixelHeight:0} px{(inside ? "" : " (off the crosshair, left out)")}");
+                if (!inside) continue;
+                low = Vector2.Min(low, Vector2.Max(gLow, middle - box));
+                high = Vector2.Max(high, Vector2.Min(gHigh, middle + box));
+            }
+            if (log != null && log.Count > 0)
+            {
+                loggedParts = true;
+                Plugin.Log.LogInfo($"Grapple target display: HUD {camera.pixelWidth}x{camera.pixelHeight}, crosshair parts: {string.Join(", ", log)}");
             }
             if (low.x > high.x) return;
             var pad = new Vector2(Padding / camera.pixelWidth, Padding / camera.pixelHeight);
             var rect = Rect.MinMaxRect(low.x - pad.x - 0.5f, low.y - pad.y - 0.5f, high.x + pad.x - 0.5f, high.y + pad.y - 0.5f);
             if (!Clip(rect, out source)) return;
             measured = true;
+        }
+
+        private static Vector2 ViewportCenter(Graphic graphic, Camera camera)
+        {
+            ViewportRect(graphic, camera, out var low, out var high);
+            return (low + high) * 0.5f;
+        }
+
+        private static void ViewportRect(Graphic graphic, Camera camera, out Vector2 low, out Vector2 high)
+        {
+            graphic.rectTransform.GetWorldCorners(corners);
+            low = new Vector2(float.MaxValue, float.MaxValue);
+            high = new Vector2(float.MinValue, float.MinValue);
+            foreach (var corner in corners)
+            {
+                var point = (Vector2)camera.WorldToViewportPoint(corner);
+                low = Vector2.Min(low, point);
+                high = Vector2.Max(high, point);
+            }
         }
 
         // From VrUi.Draw for each eye, before the visor: the visor's mesh with a hole where the crosshair is, null for
