@@ -103,8 +103,7 @@ namespace ShipbreakerVR
             // Only a box around the crosshair's icon is taken: some of its graphics have rectangles far larger than
             // what they draw (Raik, 2026-12-08: three quarters of the HUD followed the laser; the first measure was half
             // the visor across and up).
-            var middle = new Vector2(0.5f, 0.5f);
-            if (reticle.CrosshairIcon != null && reticle.CrosshairIcon.isActiveAndEnabled) middle = ViewportCenter(reticle.CrosshairIcon, camera);
+            var middle = reticle.HUDCanvasRect != null ? (Vector2)camera.WorldToViewportPoint(CanvasMiddle(reticle)) : new Vector2(0.5f, 0.5f);
             var box = new Vector2(Reach * camera.pixelHeight / camera.pixelWidth, Reach);
             var low = new Vector2(float.MaxValue, float.MaxValue);
             var high = new Vector2(float.MinValue, float.MinValue);
@@ -123,7 +122,7 @@ namespace ShipbreakerVR
             if (log != null && log.Count > 0)
             {
                 loggedParts = true;
-                Plugin.Log.LogInfo($"Grapple target display: HUD {camera.pixelWidth}x{camera.pixelHeight}, crosshair parts: {string.Join(", ", log)}");
+                Plugin.Log.LogInfo($"Grapple target display: HUD {camera.pixelWidth}x{camera.pixelHeight}, middle at {middle.x:0.000}/{middle.y:0.000} of it, crosshair parts: {string.Join(", ", log)}");
             }
             if (low.x > high.x) return;
             var pad = new Vector2(Padding / camera.pixelWidth, Padding / camera.pixelHeight);
@@ -132,10 +131,11 @@ namespace ShipbreakerVR
             measured = true;
         }
 
-        private static Vector2 ViewportCenter(Graphic graphic, Camera camera)
+        // The middle of the HUD canvas in the world.
+        internal static Vector3 CanvasMiddle(GrappleCrosshairController reticle)
         {
-            ViewportRect(graphic, camera, out var low, out var high);
-            return (low + high) * 0.5f;
+            var rect = reticle.HUDCanvasRect;
+            return rect.TransformPoint(rect.rect.center);
         }
 
         private static void ViewportRect(Graphic graphic, Camera camera, out Vector2 low, out Vector2 high)
@@ -366,17 +366,19 @@ namespace ShipbreakerVR
         }
     }
 
-    // While the crosshair is shown at the laser's point, the game keeps it in the middle of the HUD: the part around the
-    // middle is what is copied there. Where it snaps to shows the grapple's own marker in the world.
+    // While the crosshair is shown at the laser's point, it stays in the middle of the HUD canvas: the part around the
+    // middle is what is copied there. Where it snaps to shows the grapple's own marker in the world. Put there after the
+    // game's own move, on the canvas's plane: handing the game a screen point instead (the HUD camera's pixel center)
+    // put the icon far off the HUD in the first test, where it was drawn at no size at all.
     [HarmonyPatch(typeof(GrappleCrosshairController), "UpdateCrosshair")]
     internal static class GrappleReticleCenterPatch
     {
-        private static void Prefix(GrappleCrosshairController __instance, ref Vector2 crosshairEndingPosition, ref bool snapTo)
+        private static void Postfix(GrappleCrosshairController __instance)
         {
-            if (!VrGrappleReticle.Copying) return;
-            var camera = __instance.HUDCamera;
-            crosshairEndingPosition = camera != null ? camera.pixelRect.center : (Vector2)LynxCameraController.ScreenCenter;
-            snapTo = true;
+            if (!VrGrappleReticle.Copying || __instance.HUDCanvasRect == null) return;
+            var middle = VrGrappleReticle.CanvasMiddle(__instance);
+            if (__instance.CrosshairIcon != null) __instance.CrosshairIcon.rectTransform.position = middle;
+            if (__instance.ReticuleDeniedImage != null) __instance.ReticuleDeniedImage.rectTransform.position = middle;
         }
     }
 }
