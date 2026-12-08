@@ -114,7 +114,7 @@ instead, and flying pauses until you let go. With a demo charge or the detonator
 | I want to … | How |
 |---|---|
 | Fly in a direction | Hold the left trigger and move the controller that way. The farther you move it, the faster you go. |
-| Roll | Keep the left trigger held and tilt the controller sideways. |
+| Roll | Keep the left trigger held and tilt the controller sideways. With **Rolling (VTOL)** on *Left stick*: push the left stick left or right instead, no trigger needed. |
 | Turn left or right | Push the right stick left or right, smoothly or in steps (setting **Turning**). |
 | Look up or down | Push the right stick up or down. |
 | Slow down | With **Brake assist** you stop by yourself when you let go of the thrust. Otherwise it depends on **Thrust complexity**: in *Standard* the game's automatic brake slows you after a few seconds, in *Realistic* nothing slows you. With a free left hand you can also use the game's brake with a button on the left controller; the picture above and the explanation of **Thrust control type** in the VR options name it. |
@@ -261,6 +261,9 @@ The ones you are most likely to need:
 - **Thrust complexity:** *Standard* or *Realistic*, see [Playing](#playing).
 - **Movement direction** (with *Shooter (stick)*): forward for the left stick is where the controller points, or where
   you look.
+- **Rolling (VTOL)** (with *VTOL (trigger)*): roll by tilting the left controller (*Wrist*, the default) or with the
+  left stick's left and right (*Left stick*), without the trigger and also with a tool in the left hand. Not while a
+  hand holds on.
 - **Climbing** and **Climbing turn dead zone:** with both hands on the same big part, *Simple* keeps you level, *Realistic*
   turns you round the part when you twist your arms past the dead zone (3 cm by default). *Realistic* also gives your
   body inertia, see **Arm force** and **Catch force**.

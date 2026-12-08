@@ -76,6 +76,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<VrVignette.Strength> Vignette;
         public static ConfigEntry<bool> BrakeAssist;
         public static ConfigEntry<VrControls.MoveAim> ShooterAim;
+        public static ConfigEntry<VrControls.VtolRoll> VtolRollWay;
         public static ConfigEntry<VrControls.TurnAxis> TurnAround;
         public static ConfigEntry<float> ThrustDeadzone;
         public static ConfigEntry<float> ThrustFull;
@@ -179,8 +180,8 @@ namespace ShipbreakerVR
                 "Files in BepInEx\\plugins\\ShipbreakerVR\\Anzug.");
 
             ControlScheme = Bind("Steuerung", "Controllersteuerung", VrControls.Scheme.Vtol,
-                ("VTOL: hold the left trigger, moving the controller thrusts that way, tilting it sideways rolls. Shooter: the left stick thrusts forward, back, left and right, as strongly as you push it; forward is where the left controller points, so tilt it up or down to thrust up or down; with the left trigger held, left and right roll. Both: right stick turns and pitches, Y brakes. Off if you fly with mouse and keyboard or a gamepad.",
-                    "VTOL: Linken Trigger halten, Controller verschieben gibt Schub in diese Richtung, seitlich Kippen rollt. Shooter: Der linke Stick gibt Schub nach vorne, hinten, links und rechts, so stark du ihn drückst; vorne ist, wohin der linke Controller zeigt, also nach oben oder unten kippen für Schub nach oben oder unten; mit gehaltenem linken Trigger rollt links und rechts. Beide: Rechter Stick dreht und neigt, Y bremst. Aus, wenn du mit Maus und Tastatur oder Gamepad fliegst."),
+                ("VTOL: hold the left trigger, moving the controller thrusts that way, tilting it sideways rolls (or the left stick, see Rolling (VTOL)). Shooter: the left stick thrusts forward, back, left and right, as strongly as you push it; forward is where the left controller points, so tilt it up or down to thrust up or down; with the left trigger held, left and right roll. Both: right stick turns and pitches, Y brakes. Off if you fly with mouse and keyboard or a gamepad.",
+                    "VTOL: Linken Trigger halten, Controller verschieben gibt Schub in diese Richtung, seitlich Kippen rollt (oder der linke Stick, siehe Rollen (VTOL)). Shooter: Der linke Stick gibt Schub nach vorne, hinten, links und rechts, so stark du ihn drückst; vorne ist, wohin der linke Controller zeigt, also nach oben oder unten kippen für Schub nach oben oder unten; mit gehaltenem linken Trigger rollt links und rechts. Beide: Rechter Stick dreht und neigt, Y bremst. Aus, wenn du mit Maus und Tastatur oder Gamepad fliegst."),
                 (new[] { "Off", "VTOL (trigger)", "Shooter (stick)" }, new[] { "Aus", "VTOL (Trigger)", "Shooter (Stick)" }),
                 "While the left hand holds a tool or holds on, it works that instead.");
             // Replaced by Drehart, Drehgeschwindigkeit and Drehschritt (Raik, 2026-12-07); kept so an older choice is taken over.
@@ -327,6 +328,10 @@ namespace ShipbreakerVR
                 ("With Shooter (stick): which way is forward for the left stick. Controller: where the controller points, tilted up or down it thrusts up or down. Head: where you look, up and down too.",
                     "Mit Shooter (Stick): Wohin vorne für den linken Stick ist. Controller: wohin der Controller zeigt, nach oben oder unten gekippt gibt er Schub nach oben oder unten. Kopf: wohin du schaust, auch nach oben und unten."),
                 (new[] { "Controller", "Head" }, new[] { "Controller", "Kopf" }));
+            VtolRollWay = Bind("Steuerung", "RollenVtol", VrControls.VtolRoll.Handgelenk,
+                ("With VTOL (trigger): what rolls you. Wrist: hold the left trigger and tilt the controller sideways. Left stick: push it left or right, no trigger needed, also with a tool in the left hand; tilting the hand then rolls nothing. No effect with Shooter or Off.",
+                    "Mit VTOL (Trigger): Womit du rollst. Handgelenk: Linken Trigger halten und den Controller seitlich kippen. Linker Stick: Nach links oder rechts drücken, ohne Trigger, auch mit Werkzeug in der linken Hand; Kippen der Hand rollt dann nicht. Bei Shooter oder Aus ohne Wirkung."),
+                (new[] { "Wrist", "Left stick" }, new[] { "Handgelenk", "Linker Stick" }));
             // Test (Raik, 2026-11-14): whether twisting the arms at a large part turns the body, and from how far.
             ClimbTurning = Bind("Steuerung", "Hangeln", VrClimb.Turning.Einfach,
                 ("How the body moves when both hands hold the same large part that moves. Simple: you move along it but never turn or swing round; you stay level as you are. Realistic: twisting your arms against each other turns you round the part as far as its weight lets you, past a dead zone (Climbing turn dead zone); and your body has inertia: your arms move it only with their force (Arm force), and taking hold it glides on a little (Catch force). Hachimaki: as Realistic, and with one hand on a fixed hold your way past it is not stopped but swings you round the hand, your view with it; hold the trigger too and the hand stays as it is, turn it and your body slowly turns after it. With both hands on fixed holds, holding a trigger lets you tip your body by tipping the wrists as well. Not for sensitive stomachs.",

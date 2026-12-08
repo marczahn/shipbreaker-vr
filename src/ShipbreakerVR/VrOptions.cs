@@ -320,6 +320,7 @@ namespace ShipbreakerVR
                 SomeOf(L("Thrust complexity", "Schubkomplexität"), VrSettings.ThrustMode, VrFlightComfort.Thrust.Standard, VrFlightComfort.Thrust.Realistisch),
                 EnumRow(L("Thrust control type", "Art der Schubsteuerung"), VrSettings.ControlScheme),
                 With(EnumRow(L("Movement direction", "Bewegungsausrichtung"), VrSettings.ShooterAim), () => VrSettings.ControlScheme.Value == VrControls.Scheme.Shooter),
+                With(EnumRow(L("Rolling (VTOL)", "Rollen (VTOL)"), VrSettings.VtolRollWay), () => VrSettings.ControlScheme.Value == VrControls.Scheme.Vtol),
                 new SliderRow { Label = L("Thrust deadzone (cm)", "Schub-Totzone (cm)"), Entry = VrSettings.ThrustDeadzone, Format = "0", Step = 1f },
                 new SliderRow { Label = L("Full thrust at (cm)", "Voller Schub ab (cm)"), Entry = VrSettings.ThrustFull, Format = "0", Step = 1f },
                 Sub(L("Station", "Station")),

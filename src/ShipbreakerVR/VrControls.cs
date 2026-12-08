@@ -14,6 +14,8 @@ namespace ShipbreakerVR
     // the right stick turns (left/right; smoothly or in snap steps, see Turning) and pitches (up/down), faster the further
     // it is pushed, and Y brakes. The grips stay free for holding on (VrClimb). While the left hand holds a tool its controller works
     // the tool (VrToolInput), so there is no flying and no braking then; the right stick still turns.
+    // With rolling on the left stick (Steuerung/RollenVtol, StickRollsVtol) the stick's left and right roll instead of the
+    // hand's tilt, without the trigger and with a tool in the left hand too.
     // With the demo charges or their detonator in the left hand Y brakes as with an empty hand (Raik, 2026-11-18): the
     // two have places of their own on the body now, so the button no longer changes between them (VrToolInput), and a
     // charge held as a thing of its own has no use for it either.
@@ -36,6 +38,14 @@ namespace ShipbreakerVR
         // Shooter (Steuerung/Bewegungsausrichtung, Raik, 2026-12-07): forward for the left stick is where the left
         // controller points, or where the head looks.
         public enum MoveAim { Controller, Kopf }
+
+        // With VTOL, what rolls you (Steuerung/RollenVtol): tilting the left hand, or the left stick's left and right.
+        public enum VtolRoll { Handgelenk, Stick }
+
+        // VTOL with rolling on the left stick (Raik, 2026-12-08): the stick is free in a shift with VTOL (only pressing it
+        // in straightens up), so its left and right roll at once, without the trigger, also with a tool in the left hand;
+        // tilting the hand rolls no more, moving it still thrusts. Up and down stay free.
+        internal static bool StickRollsVtol => Active == Scheme.Vtol && VrSettings.VtolRollWay != null && VrSettings.VtolRollWay.Value == VtolRoll.Stick;
 
         // What the right stick turns left and right around: the head's up, or the body's (the playspace's).
         public enum TurnAxis { Kopf, Koerper }
@@ -222,6 +232,9 @@ namespace ShipbreakerVR
                     if (VrInput.Right.Valid) TurnFromStick(VrInput.Right.Stick, playspace);
                     turn = VrFlightComfort.AlignStep(playspace, Time.deltaTime) * turn;
                     RollFromLean(playspace);
+                    // Not while a hand holds on: it would wrench the hold, as leaning does (RollFromLean).
+                    if (StickRollsVtol && VrHand.Left.State != HandState.Holding && VrHand.Right.State != HandState.Holding)
+                        StickRoll(left.Stick.x, playspace);
                 }
             }
             if (tool) { held = false; triggerFromTool = true; return; }
@@ -235,13 +248,7 @@ namespace ShipbreakerVR
                 var stick = left.Stick;
                 if (rolling && !VrSuitPower.Off)
                 {
-                    // Shown in the globe as the hand tilt that rolls as fast with VTOL.
-                    var share = Ramp(Mathf.Abs(stick.x), StickDeadzone, 1f);
-                    // Stabilized there is no roll; the input still counts as one for the tutorial's goals (rollWay).
-                    if (share > 0f && !VrFlightComfort.Stabilized) shooterRoll = -Mathf.Sign(stick.x) * Mathf.Lerp(TurnDeadzone, RollFull, share);
-                    var roll = RollAllowed(ShooterRoll(stick.x) * Time.deltaTime);
-                    if (roll != 0f && !VrFlightComfort.Stabilized) turn = Quaternion.AngleAxis(roll, playspace * VrCamera.Instance.HeadRotation * Vector3.forward) * turn;
-                    rollWay = roll > 0f ? 1 : roll < 0f ? -1 : 0;
+                    StickRoll(stick.x, playspace);
                     stick.x = 0f;
                 }
                 Quaternion pointing;
@@ -283,7 +290,19 @@ namespace ShipbreakerVR
             var moved = ThrustOffset(offset.magnitude, Quaternion.Angle(referenceRotation, rotation));
             var strength = Ramp(moved, MoveDeadzone, FullOffset);
             if (strength > 0f) thrust = playspace * offset.normalized * strength;
-            if (!VrSuitPower.Off) RollFromReference(rotation, playspace);
+            if (!VrSuitPower.Off && !StickRollsVtol) RollFromReference(rotation, playspace);
+        }
+
+        // The left stick's left and right roll the body (Shooter with the trigger held, VTOL with rolling on the stick), as
+        // fast as VTOL's hand tilt at full; shown in the globe as the hand tilt that rolls as fast. Stabilized there is no
+        // roll; the input still counts as one for the tutorial's goals (rollWay).
+        private static void StickRoll(float x, Quaternion playspace)
+        {
+            var share = Ramp(Mathf.Abs(x), StickDeadzone, 1f);
+            if (share > 0f && !VrFlightComfort.Stabilized) shooterRoll = -Mathf.Sign(x) * Mathf.Lerp(TurnDeadzone, RollFull, share);
+            var roll = RollAllowed(ShooterRoll(x) * Time.deltaTime);
+            if (roll != 0f && !VrFlightComfort.Stabilized) turn = Quaternion.AngleAxis(roll, playspace * VrCamera.Instance.HeadRotation * Vector3.forward) * turn;
+            if (roll != 0f || share > 0f) rollWay = roll > 0f ? 1 : roll < 0f ? -1 : 0;
         }
 
         // Shooter: the thrust in tracking space for the left stick and the left controller's aim, length 0..1: none inside
@@ -482,7 +501,10 @@ namespace ShipbreakerVR
                 return true;
             }
             offset = held ? handPosition - reference : Vector3.zero;
-            rotation = held ? Quaternion.Inverse(referenceRotation) * handRotation : Quaternion.identity;
+            // VTOL rolling on the stick: the hand's tilt rolls nothing, the stick's roll is shown instead.
+            rotation = !held ? Quaternion.identity
+                : StickRollsVtol ? Quaternion.AngleAxis(shooterRoll, Vector3.forward)
+                : Quaternion.Inverse(referenceRotation) * handRotation;
             return held;
         }
 
