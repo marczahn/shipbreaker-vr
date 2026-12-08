@@ -298,6 +298,10 @@ The ones you are most likely to need:
   Off: as in the game, and whatever you let go is back at its place.
 - **Demo charge placing:** *Automatic*: the trigger places a charge where you point, with the game's preview, or throws
   it. *Manual*: you bring the charge to the surface by hand and let go (see [Demo charges](#demo-charges)).
+- **Target display (grapple):** on by default. The grapple's crosshair from the flat game, with the distance and its
+  colors for in range, out of range and not hookable, shows where the grapple's laser hits, as if projected onto the
+  visor. Near targets (up to 5 m) it lies at their depth, farther ones at infinity; at the edge of the HUD it is cut
+  off. Off: hidden while the hand aims, as before.
 - **Handedness (tools):** *Right* or *Left*. *Left* mirrors the places of the tools and the backpack on your body.
 - **New cutter model** (Graphics): the mod's own cutter instead of the game's.
 - **Keep level:** for those who lose their bearings quickly. You always stay level with the horizon, head up and

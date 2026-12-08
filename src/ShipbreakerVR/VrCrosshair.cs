@@ -19,6 +19,8 @@ namespace ShipbreakerVR
     // Raik, 2026-11-18: now and then, with the mines in the hand for one, a mark was still in the middle; all of them can
     // go for good. Before, they were hidden only with a tool that aims in the hand and came back with an empty hand, for
     // interacting at the middle of the view; and the demo charges' reticles were not among them.
+    // With the grapple's target display on, the grapple's crosshair stays in the HUD: VrGrappleReticle shows it at the
+    // laser's point instead of the middle (its snap image stays hidden).
     internal static class VrCrosshair
     {
         static VrCrosshair() => VrSession.OnUnload("crosshair", Release);
@@ -68,6 +70,9 @@ namespace ShipbreakerVR
         private static float nextScan;
         private static int scans;
         private static readonly List<Graphic> graphics = new List<Graphic>();
+        // The grapple's crosshair that VrGrappleReticle shows at the laser's point.
+        private static readonly List<Graphic> grappleShown = new List<Graphic>();
+        private static readonly HashSet<Graphic> grappleSet = new HashSet<Graphic>();
         private static readonly HashSet<Graphic> middle = new HashSet<Graphic>();
         private static readonly Vector3[] corners = new Vector3[4];
         private static readonly HashSet<Graphic> hidden = new HashSet<Graphic>();
@@ -78,6 +83,7 @@ namespace ShipbreakerVR
         {
             if (!VrAim.Active)
             {
+                VrGrappleReticle.Settle(null, grappleShown);
                 Show();
                 return;
             }
@@ -92,9 +98,17 @@ namespace ShipbreakerVR
             else if (changeScan > 0f && Time.unscaledTime >= changeScan) Scan(false);
             // Cut lines and edge points are created as the cutter needs them.
             if (Time.unscaledTime >= nextCollect) Collect();
+            VrGrappleReticle.Settle(grapple, grappleShown);
+            var copied = VrGrappleReticle.Copying;
             foreach (var graphic in graphics)
             {
-                if (graphic == null || graphic.canvasRenderer.GetAlpha() <= 0f) continue;
+                if (graphic == null) continue;
+                if (copied && grappleSet.Contains(graphic))
+                {
+                    if (hidden.Remove(graphic)) graphic.canvasRenderer.SetAlpha(1f);
+                    continue;
+                }
+                if (graphic.canvasRenderer.GetAlpha() <= 0f) continue;
                 graphic.canvasRenderer.SetAlpha(0f);
                 hidden.Add(graphic);
             }
@@ -132,16 +146,22 @@ namespace ShipbreakerVR
                 foreach (var reticle in ChargeReticles) graphics.Add(reticle(charges));
             middle.RemoveWhere(g => g == null);
             graphics.AddRange(middle);
+            grappleShown.Clear();
             if (grapple != null)
             {
-                graphics.AddRange(new Graphic[]
+                grappleShown.AddRange(new Graphic[]
                 {
                     grapple.CrosshairIcon, grapple.CrosshairGrips, grapple.ReticuleDeniedImage, grapple.ReticuleCenterDot,
-                    GrappleSnap(grapple), grapple.ReticuleRightThrustIndicator, grapple.ReticuleLeftThrustIndicator,
+                    grapple.ReticuleRightThrustIndicator, grapple.ReticuleLeftThrustIndicator,
                     grapple.ReticuleUpThrustIndicator, grapple.ReticuleDownThrustIndicator, grapple.ReticuleForwardThrustIndicator,
                     grapple.ReticuleBackwardThrustIndicator, grapple.DistanceText, grapple.MetersText,
                 });
+                grappleShown.RemoveAll(g => g == null);
+                graphics.AddRange(grappleShown);
+                graphics.Add(GrappleSnap(grapple));
             }
+            grappleSet.Clear();
+            grappleSet.UnionWith(grappleShown);
             if (cutting != null)
             {
                 graphics.AddRange(new Graphic[] { CutterReticle(cutting), CutterCooldown(cutting), ScalpelReticle(cutting) });
@@ -216,6 +236,8 @@ namespace ShipbreakerVR
         {
             Show();
             graphics.Clear();
+            grappleShown.Clear();
+            grappleSet.Clear();
             middle.Clear();
             scans = 0;
             nextScan = 0f;

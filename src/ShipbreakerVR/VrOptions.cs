@@ -312,6 +312,7 @@ namespace ShipbreakerVR
                 new BoolRow { Label = L("Adjust tool grip", "Werkzeuggriff justieren"), Entry = VrToolFit.Adjusting },
                 new BoolRow { Label = L("Place tools on the body", "Werkzeugposition anpassen"), Entry = VrToolPlace.Positioning },
                 EnumRow(L("Demo charge placing", "Sprengsatzplatzierung"), VrSettings.ChargePlacing),
+                new BoolRow { Label = L("Target display (grapple)", "Zielanzeige (Greifer)"), Entry = VrSettings.GrappleTargetDisplay },
                 Sub(L("Climbing and hands", "Hangeln und Hände")),
                 new BoolRow { Label = L("Hold on and climb", "Festhalten und Hangeln"), Entry = VrSettings.Climbing },
                 EnumRow(L("Climbing", "Hangeln"), VrSettings.ClimbTurning),

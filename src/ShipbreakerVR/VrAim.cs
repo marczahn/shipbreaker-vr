@@ -482,6 +482,16 @@ namespace ShipbreakerVR
             beamTarget = beamHit ? $"'{hit.collider.name}' (layer {LayerMask.LayerToName(hit.collider.gameObject.layer)}) at {hit.distance:0.00} m" : "nothing";
         }
 
+        // Where the grapple's laser in the tool hand ends this frame and whether it hits something, for its target display
+        // (VrGrappleReticle); false without the grapple aiming there.
+        public static bool TryGetGrappleBeam(out Vector3 end, out bool hit)
+        {
+            UpdateBeam();
+            end = beamEnd;
+            hit = beamHit;
+            return Aiming && beamVisible && VrToolModels.Equipped == EquipmentController.Equipment.GrappleHook;
+        }
+
         // The tools whose laser ends in a dot.
         private static bool Dotted(EquipmentController.Equipment tool) =>
             tool == EquipmentController.Equipment.GrappleHook || tool == EquipmentController.Equipment.CuttingTool;

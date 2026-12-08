@@ -477,8 +477,14 @@ namespace ShipbreakerVR
             cmd.SetViewProjectionMatrices(view, proj);
             var look = onMonitor && !largeScreen && VrSettings.MonitorLook.Value && shadeMaterial != null;
             if (look) cmd.DrawMesh(quad, glowMatrix, glowMaterial, 0, 0);
-            cmd.DrawMesh(quad, screenMatrix, material, 0, 0);
-            if (!menuMode) VrFlightGlobe.Draw(cmd, screenMatrix);
+            // The grapple's target display takes its part of the visor to the laser's point (VrGrappleReticle).
+            var visorMesh = menuMode ? null : VrGrappleReticle.Visor(screenMatrix, vr.transform.position, quadFlipped);
+            cmd.DrawMesh(visorMesh != null ? visorMesh : quad, screenMatrix, material, 0, 0);
+            if (!menuMode)
+            {
+                VrFlightGlobe.Draw(cmd, screenMatrix);
+                VrGrappleReticle.Draw(cmd, view.inverse.GetColumn(3), material);
+            }
             if (look)
             {
                 cmd.DrawMesh(quad, screenMatrix, shadeMaterial, 0, 0);

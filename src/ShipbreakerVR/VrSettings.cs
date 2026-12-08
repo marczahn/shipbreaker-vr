@@ -97,6 +97,9 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> Stabilized;
         public static ConfigEntry<VrToolBelt.Handed> Handedness;
         public static ConfigEntry<VrChargeByHand.Placing> ChargePlacing;
+        public static ConfigEntry<bool> GrappleTargetDisplay;
+        public static ConfigEntry<float> TargetDepthNear;
+        public static ConfigEntry<float> TargetDepthFar;
         public static ConfigEntry<bool> Diagnostics;
         public static ConfigEntry<bool> TestMode;
         public static ConfigEntry<bool> MockRuntime;
@@ -257,6 +260,16 @@ namespace ShipbreakerVR
                 ("How demo charges are put on. Either way you take a charge from behind your back into your hand as a thing of its own, and the detonator from your hip into the other hand; bring the charge to the wall and let go, and it goes on as you hold it, the line on it shows the cut. Automatic adds the game's preview: it shows where the charge goes on, at the wall you hold it to, or else where you point; the trigger puts it on there, and with the grip kept squeezed the next charge comes into your hand. A red preview means the place is taken. Manual: no preview, no trigger. Let go away from a wall, a charge floats with extended tool physics, and goes back behind your back without.",
                     "Wie Sprengsätze angebracht werden. In beiden Fällen nimmst du einen Sprengsatz hinter dem Rücken als eigenes Objekt in die Hand und den Zünder von der Hüfte in die andere; du führst den Sprengsatz an die Wand und lässt los, er wird so gesetzt, wie du ihn hältst, die Linie darauf zeigt den Schnitt. Automatisch zeigt dazu die Vorschau des Spiels, wo er hinkommt: an der Wand, an die du ihn hältst, sonst dort, wohin du zeigst; der Trigger setzt ihn dort an, und hältst du den Grip weiter gedrückt, kommt der nächste Sprengsatz in die Hand. Eine rote Vorschau heißt: Der Platz ist belegt. Manuell: keine Vorschau, kein Trigger. Fern einer Wand losgelassen schwebt er mit erweiterter Werkzeugphysik, ohne sie kommt er zurück hinter den Rücken."),
                 (new[] { "Automatic", "Manual" }, new[] { "Automatisch", "Manuell" }));
+            GrappleTargetDisplay = Bind("Steuerung", "ZielanzeigeGreifer", true,
+                ("The grapple's crosshair from the flat game, with its distance and its colors for in range, out of range and not hookable, shows where the grapple's laser hits instead of in the middle of the view, as if projected onto the visor. Near targets it lies at their depth, far ones at infinity; at the edge of the HUD it is cut off. Off: hidden while the hand aims, as before.",
+                    "Das Zielkreuz des Greifers aus der Flachansicht, mit Entfernung und seinen Farben für in Reichweite, zu weit und nicht greifbar, erscheint dort, wo der Laser des Greifers auftrifft, statt in der Mitte des Blicks, wie aufs Visier projiziert. Bei nahen Zielen liegt es in ihrer Tiefe, bei fernen im Unendlichen; am Rand des HUDs wird es abgeschnitten. Aus: ausgeblendet, solange die Hand zielt, wie bisher."),
+                "Needs ZielenMitHand. Depth: ZielanzeigeTiefeNah and ZielanzeigeTiefeFern.");
+            TargetDepthNear = Bind("Steuerung", "ZielanzeigeTiefeNah", 5f,
+                "Grapple target display (ZielanzeigeGreifer): up to this distance of the laser's point (m) the display lies at the point's depth; beyond it glides to infinity.",
+                new AcceptableValueRange<float>(0.5f, 50f));
+            TargetDepthFar = Bind("Steuerung", "ZielanzeigeTiefeFern", 10f,
+                "Grapple target display (ZielanzeigeGreifer): from this distance of the laser's point (m) on, and when the laser hits nothing, the display lies at infinity.",
+                new AcceptableValueRange<float>(1f, 100f));
             Handedness = Bind("Steuerung", "Haendigkeit", VrToolBelt.Handed.Rechts,
                 ("Where the tools and the backpack sit on your body. Right-handed: grapple at the right hip, cutter over the right shoulder, detonator at the left hip, backpack over the left shoulder, scanner at the right and flashlight at the left of the helmet. Left-handed: all of it mirrored. The demo charges are behind the lower back either way.",
                     "Wo Werkzeuge und Rucksack am Körper sitzen. Rechtshänder: Greifer an der rechten Hüfte, Cutter über der rechten Schulter, Zünder an der linken Hüfte, Rucksack über der linken Schulter, Scanner rechts und Lampe links am Helm. Linkshänder: alles gespiegelt. Die Sprengsätze sitzen in beiden Fällen hinter dem unteren Rücken."),
