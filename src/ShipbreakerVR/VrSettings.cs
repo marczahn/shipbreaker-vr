@@ -299,7 +299,7 @@ namespace ShipbreakerVR
             MonitorSharpness = Bind("Anzeige", "MonitorSchaerfe", 1.5f,
                 ("How much sharper the station's screens (while you use them), the loading screens and the HUD in a shift are drawn. 1 is off, higher costs more performance.",
                     "Wie viel schärfer die Bildschirme der Station (während du sie benutzt), die Ladebildschirme und das HUD in der Schicht gezeichnet werden. 1 ist aus, höher kostet mehr Leistung."),
-                "Times the window's size, at most 4096 wide.", Between(1f, 2f));
+                "Times the window's size (a window less than 1440 high counts as 1440 high), at most 4096 wide.", Between(1f, 2f));
             HudDistance = Bind("Anzeige", "HudAbstand", 1.5f,
                 ("How far in front of your eyes the visor display floats. Change it if reading the display or switching focus between it and the world is uncomfortable.",
                     "Wie weit die Visieranzeige vor den Augen schwebt. Anpassen, wenn das Lesen der Anzeige oder der Blickwechsel zwischen ihr und der Welt unangenehm ist."),

@@ -81,6 +81,8 @@ namespace ShipbreakerVR
         private const float ScreenCorner = 0.04f;
         private static readonly Color MonitorTint = new Color(0.9f, 0.93f, 0.96f, 1f);
         internal const int MaxMonitorWidth = 4096;
+        // The HUD, the loading screens and the station's screens are drawn as if the window were at least this high.
+        internal const int MinSharpHeight = 1440;
         // Mip levels alone left the writing soft: a finer level than the distance asks for keeps it sharp, without shimmer yet.
         internal const float MonitorMipBias = -0.8f;
         private static readonly Color GlowColor = new Color(0.55f, 0.85f, 1f, 0.14f);
@@ -229,10 +231,13 @@ namespace ShipbreakerVR
             // And the HUD in a shift (Raik, 2026-11-26: "the loading screens are much better; the same for the HUD in the
             // mission").
             var hud = !menuMode && GameSession.CurrentGameState == GameSession.GameState.Gameplay;
-            var sharp = (onMonitor || loading || hud) && VrSettings.MonitorSharpness.Value > 1f;
+            // Not below a window of MinSharpHeight (Raik, 2026-12-08: with a smaller window the HUD came out coarser, the
+            // headset is the same; a 1080p window now gets the HUD of a 1440p one).
+            var sharpness = VrSettings.MonitorSharpness.Value * Mathf.Max(1f, (float)MinSharpHeight / height);
+            var sharp = (onMonitor || loading || hud) && sharpness > 1f;
             if (sharp)
             {
-                var factor = Mathf.Max(1f, Mathf.Min(VrSettings.MonitorSharpness.Value, (float)MaxMonitorWidth / width));
+                var factor = Mathf.Max(1f, Mathf.Min(sharpness, (float)MaxMonitorWidth / width));
                 width = Mathf.RoundToInt(width * factor);
                 height = Mathf.RoundToInt(height * factor);
             }
