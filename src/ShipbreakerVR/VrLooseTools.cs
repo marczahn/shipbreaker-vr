@@ -105,6 +105,13 @@ namespace ShipbreakerVR
         // A tool drawn in with two hands knocks against the outer hand when its line's end is within this of where the
         // line can still reach.
         private const float KnockWithin = 0.05f;
+        // Arrived there, the tool settles against the hand instead of swinging about it (Raik, 2026-12-08: each pull of
+        // the line at its end sent it wobbling wildly on the hand). Within SettleWithin beyond its line's reach, its
+        // speed against the hand dies down with SettleTime and its turning with SettleTurnTime (seconds): it still sways
+        // a little and slowly, as it cannot be held fast by a line.
+        private const float SettleWithin = 0.10f;
+        private const float SettleTime = 0.12f;
+        private const float SettleTurnTime = 0.25f;
         // A tool back at its place has its line wound in within this long after the hand let the line go (seconds).
         private const float WindTime = 6f;
         private const string GripName = "RHandTarget";
@@ -257,7 +264,7 @@ namespace ShipbreakerVR
             public float Rest;
             public bool Pulled, Slipped;
             // Drawn in up to the outer hand, the tool has come to it and knocked against it.
-            public bool Knocked, KnockSeen;
+            public bool Knocked, KnockSeen, Settling;
             // Back at its place on the body with its line still out: in a hand, or being wound in after the hand let
             // go (until this time at the latest).
             public float WindUntil;
@@ -1278,7 +1285,11 @@ namespace ShipbreakerVR
                         + $" (body {(bodyShare > 0f ? $"{1f / bodyShare:0} kg" : "held")})");
                 tool.Taut = taut;
                 var outer = tool.Outer;
-                if (outer < 0 || !tool.Hauls[outer] || !tool.PullKnown[outer]) continue;
+                if (outer < 0 || !tool.Hauls[outer] || !tool.PullKnown[outer])
+                {
+                    tool.Settling = false;
+                    continue;
+                }
                 // The line in a hand: the same between the tool and the hand nearest to it, over the line between them.
                 var handAt = player.position + tool.PullFromBody[outer];
                 bent = VrToolLine.Bent(tool.Index, true, handAt, out first, out last, out used);
@@ -1288,7 +1299,28 @@ namespace ShipbreakerVR
                     Plugin.Log.LogInfo($"Loose tools: {tool.Name} pulled by its line, {far / scale:0.00} m from the {VrHand.Both[outer].Name} hand, hand at {tool.PullSpeed[outer].magnitude:0.00} m/s, moving apart at {apart:0.00} m/s, impulse {impulse:0.0} kg m/s");
                 tool.Pulled = pulled;
                 if (pulled && far - tool.Rest > Slip * scale) tool.Slipped = true;
+                Settle(tool, outer, player.velocity + tool.PullSpeed[outer], far, scale);
             }
+        }
+
+        // The tool drawn in up to the outer hand (VrToolLine.DrawnIn) and near it: its speed against that hand and its
+        // turning die down, so it lies against the hand and sways only slowly.
+        private static void Settle(Tool tool, int outer, Vector3 handSpeed, float far, float scale)
+        {
+            var settles = VrToolLine.DrawnIn(tool.Index, out var hand, out _, out _, out var rest) && hand == outer && far - rest < SettleWithin * scale;
+            if (settles != tool.Settling)
+            {
+                tool.Settling = settles;
+                if (logs++ < 200)
+                    Plugin.Log.LogInfo(settles
+                        ? $"Loose tools: {tool.Name} at the {VrHand.Both[outer].Name} hand, {(tool.Rigid.velocity - handSpeed).magnitude / scale:0.00} m/s against it, turning {tool.Rigid.angularVelocity.magnitude * Mathf.Rad2Deg:0} deg/s: settles there"
+                        : $"Loose tools: {tool.Name} no longer settles at the hand");
+            }
+            if (!settles) return;
+            var dt = Time.fixedDeltaTime;
+            var rigid = tool.Rigid;
+            rigid.velocity -= (rigid.velocity - handSpeed) * (1f - Mathf.Exp(-dt / SettleTime));
+            rigid.angularVelocity *= Mathf.Exp(-dt / SettleTurnTime);
         }
 
         // One end of a line at the tool, the other at a place that moves with the player's body (from, going at speed),
