@@ -770,7 +770,11 @@ forward: facing 90 degrees away from it, the cross moved 90 degrees off. A first
 tilt towards the eyes was tried and dropped. After the trigger is released the cross eases back to the center. Drawn per
 eye right after the visor quad, with `Hidden/Internal-Colored` (vertex colors, `_Cull` Back, `_ZTest` Always;
 `UI/Default` without culling as fallback) on meshes built at runtime. The first draw logs `Flight globe drawn (<shader>,
-radius ...)`.
+radius ...)`. Since 0.34.1 the lines are flat ribbons facing the eye, rebuilt once a frame and never thinner than 1.75
+pixels of the eye's picture (from the XR projection and `XRSettings.eyeTextureHeight`, not above the native resolution),
+with a 1 pixel fade on each side and at open ends (`_Cull` Off; only the cross's center box culls). The old square tubes
+were 0.5 to 0.9 pixels wide at the default size on a Quest 3, too thin to hit every pixel center, and broke up into
+dots in the headset; the log line now also gives the globe's radius in pixels.
 
 ## Menu control with the motion controllers
 The game's menus are fully usable with a gamepad. Each selected control has a `UIInControlBridge` that reads the
