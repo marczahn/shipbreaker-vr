@@ -2002,6 +2002,9 @@ Ignore Raycast layer, where the small debris is).
   else the hip), and the part from the hand to the tool is wound in to the way there plus the reel's slack
   (`VrToolLine.Update`'s `winds`). Once the hand lets go the reel winds all of it in at its 1.2 m/s, and the line is
   hidden when no more is out than the reel leaves (`VrToolLine.Wound`), after 6 s at the latest (`WindUntil`).
+  Since 0.34.1 the same when a tool is put back with no hand on its line but more of it out than the reel leaves
+  (Raik 2026-12-08: put away with the line far out, it was gone at once): the reel winds it in from the moment the
+  tool is at its place. Log `Tool line N: put away with X m out, wound in`.
 - The line that is seen is held by nothing any more (Raik 2026-11-28, with screenshots of knots and sharp folds at the
   tool and of the line through a thin antenna: "it should slide over edges sideways and move along its own length; it
   should not hang anywhere, only not get into a collision body"). The bends of `LineWrap` are no longer held points of

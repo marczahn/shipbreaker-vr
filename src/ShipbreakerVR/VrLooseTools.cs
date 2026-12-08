@@ -1072,10 +1072,17 @@ namespace ShipbreakerVR
                     End(tool, "too far off, back onto the body");
                 // Put back at its place while a hand still holds its line (Raik, 2026-11-28): the line stays, from the hip
                 // over the hand to the tool at its place, and is wound in for good once the hand lets go.
+                // Put back with much of its line still out and no hand on it, the line is wound in the same way, at the
+                // reel's speed (Raik, 2026-12-08: it was gone at once).
                 var atPlace = !tool.Loose && !inHand;
                 if (atPlace)
                 {
                     if (tool.Hauls[0] || tool.Hauls[1]) tool.WindUntil = Time.unscaledTime + WindTime;
+                    else if (tool.WindUntil <= 0f && VrToolLine.PaidOut(tool.Index) > 0f && !VrToolLine.Wound(tool.Index))
+                    {
+                        tool.WindUntil = Time.unscaledTime + WindTime;
+                        Plugin.Log.LogInfo($"Tool line {tool.Index}: put away with {VrToolLine.PaidOut(tool.Index) / scale:0.0} m out, wound in");
+                    }
                     else if (tool.WindUntil > 0f && (Time.unscaledTime > tool.WindUntil || VrToolLine.Wound(tool.Index))) tool.WindUntil = 0f;
                 }
                 else tool.WindUntil = 0f;
