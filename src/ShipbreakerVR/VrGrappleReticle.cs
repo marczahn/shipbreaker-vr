@@ -20,24 +20,22 @@ namespace ShipbreakerVR
     //   PlayerCamera, which AimPatch does not reach; a transpiler loads the grapple's aim camera there (ViewFrom), so the
     //   distance, the colors and the lock sound go by what the hand points at.
     // - The game keeps drawing it into the HUD texture, in the middle (UpdateCrosshair is held there; where it snaps to,
-    //   the grapple's own marker in the world shows). Each frame the rectangle its graphics cover on the HUD is measured
-    //   (Settle); the visor is drawn without that rectangle (a frame of four bands around it), and that part of the HUD
-    //   texture is drawn once more around the laser's point, at the same angular size as on the visor.
+    //   the grapple's own marker in the world shows). A fixed box around the middle of the HUD (Reach) is left out of the
+    //   visor (a frame of four bands around it), and that part of the HUD texture is drawn once more around the laser's
+    //   point, at the same angular size as on the visor.
     // - It lives on the visor: where it would reach past the edge of the HUD's area it is cut off there, first half, then
     //   gone; it does not follow the laser to the edge of the view.
     // - Depth: up to TargetDepthNear (5 m) it lies at the distance of the laser's point, so it is not seen double when
     //   the eyes look at the target; between that and TargetDepthFar (10 m) it glides to infinity (in diopters, 1/d,
-    //   smoothly), and beyond, or with nothing hit, it lies at infinity like a skybox. Changes in depth glide over about
+    //   smoothly), and beyond it lies at infinity like a skybox; with nothing hit (aimed into the sky) it is not shown. Changes in depth glide over about
     //   0.15 s. Per eye the direction to the point is that from the head, shifted by the eye's offset times the diopters.
     // The cyan dot of the laser stays (Raik).
     internal static class VrGrappleReticle
     {
         static VrGrappleReticle() => VrSession.OnUnload("grapple target display", Release);
 
-        // Pixels of the HUD texture around the graphics, so their glow is not cut.
-        private const float Padding = 6f;
-        // The box around the crosshair's icon that is taken, half its height as a share of the HUD's height.
-        private const float Reach = 0.09f;
+        // The box around the middle of the HUD that is taken, half its height as a share of the HUD's height.
+        private const float Reach = 0.1f;
         // Time constant of the depth's glide; settled after about three of it.
         private const float DepthGlide = 0.05f;
         // The laser's point must lie at least this far in front of the visor (cosine of the angle to its forward).
@@ -69,6 +67,7 @@ namespace ShipbreakerVR
         private static Mesh copy;
         private static bool loggedFirst;
         private static bool loggedParts;
+        private static int copyingFrames;
 
         private static readonly Vector3[] corners = new Vector3[4];
         private static readonly List<Vector3> vertices = new List<Vector3>();
@@ -95,40 +94,43 @@ namespace ShipbreakerVR
         {
             Copying = false;
             measured = false;
-            if (reticle == null || !Wanted || !VrAim.Aiming || VrToolModels.Equipped != EquipmentController.Equipment.GrappleHook) return;
+            if (reticle == null || !Wanted || !VrAim.Aiming || VrToolModels.Equipped != EquipmentController.Equipment.GrappleHook)
+            {
+                copyingFrames = 0;
+                return;
+            }
             Copying = true;
             var canvas = reticle.HUDCanvas;
             var camera = canvas != null && canvas.worldCamera != null ? canvas.worldCamera : reticle.HUDCamera;
             if (camera == null || camera.pixelWidth <= 0 || camera.pixelHeight <= 0) return;
-            // Only a box around the crosshair's icon is taken: some of its graphics have rectangles far larger than
-            // what they draw (Raik, 2026-12-08: three quarters of the HUD followed the laser; the first measure was half
-            // the visor across and up).
+            // A fixed box around the middle of the HUD is taken, not the graphics' own rectangles: those were no help
+            // (Raik, 2026-12-08: first three quarters of the HUD followed the laser, then the icon measured at no size
+            // at all), and the triangles the game shows around a part it can tear off sit in the middle too, put there
+            // through the hand's aim camera; with the graphics' rectangles they stayed behind in the middle.
             var middle = reticle.HUDCanvasRect != null ? (Vector2)camera.WorldToViewportPoint(CanvasMiddle(reticle)) : new Vector2(0.5f, 0.5f);
             var box = new Vector2(Reach * camera.pixelHeight / camera.pixelWidth, Reach);
-            var low = new Vector2(float.MaxValue, float.MaxValue);
-            var high = new Vector2(float.MinValue, float.MinValue);
-            var log = loggedParts ? null : new List<string>();
-            foreach (var graphic in shown)
-            {
-                if (graphic == null || !graphic.isActiveAndEnabled) continue;
-                ViewportRect(graphic, camera, out var gLow, out var gHigh);
-                var center = (gLow + gHigh) * 0.5f;
-                var inside = Mathf.Abs(center.x - middle.x) <= box.x && Mathf.Abs(center.y - middle.y) <= box.y;
-                log?.Add($"{graphic.name} {(gHigh.x - gLow.x) * camera.pixelWidth:0}x{(gHigh.y - gLow.y) * camera.pixelHeight:0} px{(inside ? "" : " (off the crosshair, left out)")}");
-                if (!inside) continue;
-                low = Vector2.Min(low, Vector2.Max(gLow, middle - box));
-                high = Vector2.Max(high, Vector2.Min(gHigh, middle + box));
-            }
-            if (log != null && log.Count > 0)
-            {
-                loggedParts = true;
-                Plugin.Log.LogInfo($"Grapple target display: HUD {camera.pixelWidth}x{camera.pixelHeight}, middle at {middle.x:0.000}/{middle.y:0.000} of it, crosshair parts: {string.Join(", ", log)}");
-            }
-            if (low.x > high.x) return;
-            var pad = new Vector2(Padding / camera.pixelWidth, Padding / camera.pixelHeight);
-            var rect = Rect.MinMaxRect(low.x - pad.x - 0.5f, low.y - pad.y - 0.5f, high.x + pad.x - 0.5f, high.y + pad.y - 0.5f);
-            if (!Clip(rect, out source)) return;
+            if (!Clip(Rect.MinMaxRect(middle.x - box.x - 0.5f, middle.y - box.y - 0.5f, middle.x + box.x - 0.5f, middle.y + box.y - 0.5f), out source)) return;
+            // Once, two seconds in: what is drawn in the box, to see what the copy carries.
+            copyingFrames++;
+            if (!loggedParts && copyingFrames > 2f / Mathf.Max(Time.unscaledDeltaTime, 1e-3f) && copyingFrames > 30) LogParts(camera, middle, box);
             measured = true;
+        }
+
+        private static void LogParts(Camera camera, Vector2 middle, Vector2 box)
+        {
+            loggedParts = true;
+            var parts = new List<string>();
+            foreach (var graphic in Object.FindObjectsOfType<Graphic>())
+            {
+                if (!graphic.isActiveAndEnabled || graphic.canvasRenderer.GetAlpha() <= 0f || graphic.color.a <= 0.01f) continue;
+                var canvas = graphic.canvas;
+                if (canvas == null || canvas.rootCanvas.renderMode == RenderMode.WorldSpace) continue;
+                ViewportRect(graphic, camera, out var low, out var high);
+                var center = (low + high) * 0.5f;
+                if (Mathf.Abs(center.x - middle.x) > box.x || Mathf.Abs(center.y - middle.y) > box.y) continue;
+                parts.Add($"'{VrUtil.Chain(graphic.transform, 4)}' {(high.x - low.x) * camera.pixelWidth:0}x{(high.y - low.y) * camera.pixelHeight:0} px");
+            }
+            Plugin.Log.LogInfo($"Grapple target display: HUD {camera.pixelWidth}x{camera.pixelHeight}, middle at {middle.x:0.000}/{middle.y:0.000}, box {2f * Reach:0.00} of its height; drawn in the box: {(parts.Count == 0 ? "nothing" : string.Join(", ", parts))}");
         }
 
         // The middle of the HUD canvas in the world.
@@ -191,7 +193,8 @@ namespace ShipbreakerVR
             Holed(source, flip);
             holedReady = true;
 
-            if (!VrAim.TryGetGrappleBeam(out var end, out var hit)) return;
+            // Aimed into nothing (into the sky), it is gone: at infinity it stood off the laser's end and looked odd (Raik).
+            if (!VrAim.TryGetGrappleBeam(out var end, out var hit) || !hit) return;
             head = at;
             Vector3 center = visor.GetColumn(3);
             var across = (Vector3)visor.GetColumn(0);
@@ -226,7 +229,7 @@ namespace ShipbreakerVR
             copyCenter = new Vector2((shown.center.x - point.x) * width, (shown.center.y - point.y) * height);
             copySize = new Vector2(shown.width * width, shown.height * height);
             // Its depth, in diopters of tracked meters; glides, but starts where it belongs.
-            var target = hit ? Diopters(distance / Mathf.Max(VrCamera.WorldScale, 1e-4f)) : 0f;
+            var target = Diopters(distance / Mathf.Max(VrCamera.WorldScale, 1e-4f));
             diopters = before ? Mathf.Lerp(diopters, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / DepthGlide)) : target;
             drawn = true;
             drawnBefore = true;
@@ -234,7 +237,7 @@ namespace ShipbreakerVR
             {
                 loggedFirst = true;
                 Plugin.Log.LogInfo($"Grapple target display drawn at the laser's point: {source.width:0.000} x {source.height:0.000} of the visor, " +
-                    $"{(hit ? $"{distance:0.0} m" : "nothing hit")}, depth limits {VrSettings.TargetDepthNear.Value:0.#} to {VrSettings.TargetDepthFar.Value:0.#} m");
+                    $"{distance:0.0} m, depth limits {VrSettings.TargetDepthNear.Value:0.#} to {VrSettings.TargetDepthFar.Value:0.#} m");
             }
         }
 

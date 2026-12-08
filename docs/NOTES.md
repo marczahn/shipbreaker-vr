@@ -124,12 +124,11 @@ interacting, the grapple and the "entity of interest".
   judges from the hand again (its `PlayerCamera` loads swapped for `VrGrappleReticle.ViewFrom`, the grapple's
   `VrAim.CameraFor`; transpiler "Grapple reticle", 3 loads), so distance, colors and the lock sound follow the hand.
   `UpdateCrosshair` is held in the middle of the HUD (postfix: icon and denied image put on the canvas rect's world center; a first try handed the game the HUD camera's pixel center as its screen point, which put the icon far off the HUD and drew nothing); the snap target
-  shows the grapple's world marker, and `m_GrappleSnapImage` stays hidden. In `VrCrosshair.LateUpdate` the rectangle
-  the shown graphics cover is measured through the canvas's camera (viewport, plus 6 px), only within a box of 0.09 of the HUD's height each way around the canvas's middle (some of the graphics' rectangles are far larger than what they draw: in the first test half the visor across and up followed the laser; the parts and their sizes are logged once, `Grapple target display: HUD ...`); `VrUi.Draw` draws the visor
+  shows the grapple's world marker, and `m_GrappleSnapImage` stays hidden. In `VrCrosshair.LateUpdate` a fixed box of 0.1 of the HUD's height each way around the canvas's middle is taken (the graphics' own rectangles were no help: the first measure was half the visor across and up, then the icon came out at no size at all; and the triangles the game shows around a part it can tear off sit in the middle too, put there through the hand's aim camera, and stayed behind); two seconds in, what is drawn in the box is logged once (`Grapple target display: HUD ...`); `VrUi.Draw` draws the visor
   as four bands around it and that part of the HUD texture once more around the laser's point (`VrAim.TryGetGrappleBeam`),
   at the visor's angular size, cut at the visor's edges. Depth per eye: the head's direction to the point plus the eye's
   offset times the diopters, 1/d up to `ZielanzeigeTiefeNah` (5 m), SmoothStep to 0 at `ZielanzeigeTiefeFern` (10 m),
-  0 without a hit, gliding with a 0.05 s time constant. The first draw logs `Grapple target display drawn at the
+  gliding with a 0.05 s time constant; with nothing hit (aimed into the sky) the copy is not drawn, it looked odd off the laser's end. The first draw logs `Grapple target display drawn at the
   laser's point`.
 - The game's crosshair (`VrCrosshair`): while a tool aims from the hand (`VrAim.Aiming`), the reticles in the middle of
   the view mark where the head looks, which that tool does not use. Hidden through `CanvasRenderer.SetAlpha(0)` (the
