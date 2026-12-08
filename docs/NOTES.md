@@ -135,7 +135,7 @@ interacting, the grapple and the "entity of interest".
   game never touches that alpha, so its own enabling and coloring go on): the center dot (`CentreDotUIController`, which the game only switches off for
   the tool menu), the grapple's icon, grips, denied image, center dot, snap image, thrust indicators and distance text
   (`GrappleCrosshairController`), the cutter's center reticle, cooldown ring, cut lines (`mCutLines`, created as needed,
-  so the list is collected every second) and edge points, and the Stinger's reticle (`CuttingUIController`). The cut
+  so the list is collected every second, and at once when it grows: Raik 2026-12-08 saw a new one for up to a second as dots between the Splitsaw's arms, jumping with the HUD) and edge points, and the Stinger's reticle (`CuttingUIController`). The cut
   warnings stay. Also the scanner's center dot (`ScannerUIController.m_CenterDot`, enabled while the scanner is
   active). Marc still saw a dot in the middle of the HUD, and the log said `center dot missing`: no
   `CentreDotUIController` was found. Since the log did not tell what draws it, `VrCrosshair.Scan` looks for it: 2, 5,

@@ -67,6 +67,9 @@ namespace ShipbreakerVR
         private static float changeScan;
         private static float nextSearch;
         private static float nextCollect;
+        // How many cut lines the cutter had when its graphics were last collected (-1: not yet).
+        private static int collectedCutLines = -1;
+        private static int cutLineLogs;
         private static float nextScan;
         private static int scans;
         private static readonly List<Graphic> graphics = new List<Graphic>();
@@ -97,6 +100,16 @@ namespace ShipbreakerVR
             if (nextScan > 0f && Time.unscaledTime >= nextScan) Scan(true);
             else if (changeScan > 0f && Time.unscaledTime >= changeScan) Scan(false);
             // Cut lines and edge points are created as the cutter needs them.
+            // The cutter makes a new cut line when more parts lie in the cut than ever before; collected at once, or it
+            // showed for up to a second in the middle of the HUD (Raik, 2026-12-08: Splitsaw dots between the cutter's
+            // arms that jumped with the HUD).
+            var cutLines = cutting != null ? CutLines(cutting) : null;
+            if (cutLines != null && cutLines.Count != collectedCutLines)
+            {
+                if (collectedCutLines >= 0 && cutLines.Count > collectedCutLines && cutLineLogs++ < 5)
+                    Plugin.Log.LogInfo($"Crosshair: the cutter made {cutLines.Count - collectedCutLines} new cut line(s), {cutLines.Count} now: hidden at once");
+                nextCollect = 0f;
+            }
             if (Time.unscaledTime >= nextCollect) Collect();
             VrGrappleReticle.Settle(grapple, grappleShown);
             var copied = VrGrappleReticle.Copying;
@@ -168,6 +181,7 @@ namespace ShipbreakerVR
                 var points = EdgePoints(cutting);
                 if (points != null) graphics.AddRange(points.GetComponentsInChildren<Graphic>(true));
                 var lines = CutLines(cutting);
+                collectedCutLines = lines != null ? lines.Count : -1;
                 if (lines != null)
                     foreach (var line in lines)
                         if (line != null) graphics.AddRange(line.GetComponentsInChildren<Graphic>(true));
@@ -247,6 +261,7 @@ namespace ShipbreakerVR
             scanner = null;
             charges = null;
             changeScan = 0f;
+            collectedCutLines = -1;
         }
     }
 }
