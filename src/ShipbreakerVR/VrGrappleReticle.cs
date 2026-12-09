@@ -257,6 +257,29 @@ namespace ShipbreakerVR
             return (1f - Mathf.SmoothStep(0f, 1f, (meters - near) / (far - near))) / near;
         }
 
+        // Whether a point of the world lies within the visor's frame seen from the head, the frame the target display is
+        // cut off at: the Splitsaw's line dots, put in by the HUD as well, end there too (Raik, 2026-12-09).
+        internal static bool OnVisor(Matrix4x4 visor, Vector3 head, Vector3 point)
+        {
+            Vector3 center = visor.GetColumn(3);
+            var across = (Vector3)visor.GetColumn(0);
+            var upward = (Vector3)visor.GetColumn(1);
+            var width = across.magnitude;
+            var height = upward.magnitude;
+            if (width <= 1e-6f || height <= 1e-6f) return false;
+            var ahead = ((Vector3)visor.GetColumn(2)).normalized;
+            var toPoint = point - head;
+            var distance = toPoint.magnitude;
+            if (distance <= 1e-4f) return false;
+            toPoint /= distance;
+            var facing = Vector3.Dot(toPoint, ahead);
+            var plane = Vector3.Dot(center - head, ahead);
+            if (facing < MinFacing || plane <= 1e-4f) return false;
+            var onVisor = head + toPoint * (plane / facing) - center;
+            return Mathf.Abs(Vector3.Dot(onVisor, across) / (width * width)) <= 0.5f
+                && Mathf.Abs(Vector3.Dot(onVisor, upward) / (height * height)) <= 0.5f;
+        }
+
         // The part of a rectangle on the visor (-0.5 to 0.5); false if none.
         internal static bool Clip(Rect rect, out Rect clipped)
         {

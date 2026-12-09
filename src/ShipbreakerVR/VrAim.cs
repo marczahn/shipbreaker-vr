@@ -381,7 +381,12 @@ namespace ShipbreakerVR
             if (secondBeamVisible && secondTool != EquipmentController.Equipment.DemoCharge && secondPointing)
                 DrawBeam(cmd, eye, scale, secondBeamStart, secondBeamEnd, secondBeamHit, secondBeamNormal, secondTethers, VrDualTools.SecondNode, secondBeamTether, secondTool);
             foreach (var point in cutPoints) DrawImpact(cmd, eye, scale, point, beamMaterial, coreMaterial);
-            foreach (var point in lineDots) DrawLineDot(cmd, eye, point);
+            // The line dots are the HUD's: they end at the visor's frame, as the grapple's target display does.
+            var visor = Matrix4x4.identity;
+            var visorHead = Vector3.zero;
+            var framed = VrUi.Instance != null && VrUi.Instance.Visor(out visor, out visorHead);
+            foreach (var point in lineDots)
+                if (!framed || VrGrappleReticle.OnVisor(visor, visorHead, point)) DrawLineDot(cmd, eye, point);
             if (beamDot && pointing) DrawImpact(cmd, eye, scale, beamEnd, Beam(tool), Core(tool));
             if (secondBeamDot && secondPointing) DrawImpact(cmd, eye, scale, secondBeamEnd, Beam(secondTool), Core(secondTool));
             if (beamDot && pointing) DrawGrappleMarks(cmd, eye, scale, tool, tethers, beamStart, beamEnd, beamNormal, beamCollider, beamUp);

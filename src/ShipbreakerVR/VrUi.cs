@@ -165,6 +165,14 @@ namespace ShipbreakerVR
             return HabStanding.Across(world.MultiplyPoint3x4(vr.RestingHead), world.MultiplyPoint3x4(spot), out place);
         }
 
+        // The visor in a shift, as drawn this frame, and the head it is seen from; false with menus or the UI off.
+        public bool Visor(out Matrix4x4 visor, out Vector3 head)
+        {
+            visor = screenMatrix;
+            head = vr != null ? vr.transform.position : Vector3.zero;
+            return Active && !menuMode && vr != null;
+        }
+
         public string Describe(Transform head)
         {
             if (!Active) return "UI canvas off";
