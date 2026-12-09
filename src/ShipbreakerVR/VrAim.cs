@@ -68,8 +68,15 @@ namespace ShipbreakerVR
         // the world they crowded together near a part and scattered far from it, though they lie at the same angles from
         // the muzzle): their glow's and core's radius as shares of the distance from the eye, as large as before at
         // about 1.3 m. They stay on the surface, so the eyes see them where the cut goes.
-        private const float LineDotSize = 0.006f;
-        private const float LineDotCore = 0.0023f;
+        // Raik (2026-12-09): 40% smaller, and as the suit's HUD would put them in: always the same angle apart as seen
+        // from the head (LineDotStep, in degrees), whatever the distance. The line is found from the muzzle at fixed
+        // angles, which seen from the head lie closer together the nearer the part (the hand is in front of the head);
+        // so the dots are laid out anew along each unbroken run of the line, from where it starts. A run breaks where a
+        // sample misses or jumps more than LineJump of its distance from the muzzle (onto another surface).
+        private const float LineDotSize = 0.0036f;
+        private const float LineDotCore = 0.0014f;
+        private const float LineDotStep = 0.75f;
+        private const float LineJump = 0.06f;
         private const int DotSegments = 16;
 
         // How far in front of the hand a thrown demo charge starts, clear of the player's collider.
@@ -109,6 +116,9 @@ namespace ShipbreakerVR
         private static readonly List<Vector3> cutPoints = new List<Vector3>();
         // The dots on the Splitsaw's line, which keep their size in the view (LineDotSize).
         private static readonly List<Vector3> lineDots = new List<Vector3>();
+        // Where the Splitsaw's line meets the parts it reaches, in order along it, and which of them begin a run.
+        private static readonly List<Vector3> lineHits = new List<Vector3>();
+        private static readonly List<bool> lineBreaks = new List<bool>();
         private static string beamTarget = "-";
         private static int pointerMask;
         private static Mesh beamMesh;
@@ -474,6 +484,8 @@ namespace ShipbreakerVR
             secondBeamDot = secondBeamVisible && secondBeamHit && Dotted(VrDualTools.Second);
             cutPoints.Clear();
             lineDots.Clear();
+            lineHits.Clear();
+            lineBreaks.Clear();
             if (secondBeamVisible && VrDualTools.Second == EquipmentController.Equipment.CuttingTool)
             {
                 CutLine(secondBeamStart, secondRotation);
@@ -536,21 +548,27 @@ namespace ShipbreakerVR
             var mask = cutter.RaycastLayerMask;
             var toLaser = rotation * Quaternion.Inverse(camera.transform.rotation);
             var valid = 0;
+            var broken = true;
             for (var k = 0; k < points.Length; k++)
             {
                 var isValid = Valid(points[k]);
                 if (isValid) valid++;
                 if (k == points.Length - 1)
                 {
-                    if (isValid) AddCutPoint(camera, toLaser, start, points[k].ScreenPosition, range, mask);
+                    if (isValid) AddCutPoint(camera, toLaser, start, points[k].ScreenPosition, range, mask, ref broken);
                     break;
                 }
-                if (!isValid && !Valid(points[k + 1])) continue;
+                if (!isValid && !Valid(points[k + 1]))
+                {
+                    broken = true;
+                    continue;
+                }
                 for (var i = 0; i <= LineDotsBetween; i++)
                     AddCutPoint(camera, toLaser, start,
-                        Vector3.Lerp(points[k].ScreenPosition, points[k + 1].ScreenPosition, i / (LineDotsBetween + 1f)), range, mask);
+                        Vector3.Lerp(points[k].ScreenPosition, points[k + 1].ScreenPosition, i / (LineDotsBetween + 1f)), range, mask, ref broken);
             }
-            cutLineInfo = $"{points.Length} edge points of the game, {valid} on the {cutTargets.Count} part(s) the cut reaches, {lineDots.Count} dots";
+            SpaceLineDots();
+            cutLineInfo = $"{points.Length} edge points of the game, {valid} on the {cutTargets.Count} part(s) the cut reaches, {lineHits.Count} hits, {lineDots.Count} dots";
             if (!loggedCutLine && lineDots.Count > 0)
             {
                 loggedCutLine = true;
@@ -563,12 +581,58 @@ namespace ShipbreakerVR
 
         // A dot where the ray through that screen point of the cutter's camera, turned onto the laser, meets a part the
         // cut reaches.
-        private static void AddCutPoint(Camera camera, Quaternion toLaser, Vector3 start, Vector3 screen, float range, int mask)
+        // broken: whether the line broke since the last hit; a hit after it begins a run.
+        private static void AddCutPoint(Camera camera, Quaternion toLaser, Vector3 start, Vector3 screen, float range, int mask, ref bool broken)
         {
             var direction = toLaser * camera.ScreenPointToRay(screen).direction;
-            if (!Physics.Raycast(start, direction, out var hit, range, mask)) return;
-            var part = hit.collider.GetComponentInParent<StructurePart>();
-            if (part != null && cutTargets.Contains(part)) lineDots.Add(hit.point);
+            StructurePart part = null;
+            if (Physics.Raycast(start, direction, out var hit, range, mask)) part = hit.collider.GetComponentInParent<StructurePart>();
+            if (part == null || !cutTargets.Contains(part))
+            {
+                broken = true;
+                return;
+            }
+            if (!broken && lineHits.Count > 0)
+            {
+                var last = lineHits[lineHits.Count - 1];
+                var far = Mathf.Max(Vector3.Distance(start, last), hit.distance);
+                if ((hit.point - last).magnitude > LineJump * far) broken = true;
+            }
+            lineHits.Add(hit.point);
+            lineBreaks.Add(broken);
+            broken = false;
+        }
+
+        // The dots along each run of the line, LineDotStep apart as seen from the head, the first where the run begins.
+        private static void SpaceLineDots()
+        {
+            lineDots.Clear();
+            var vr = VrCamera.Instance;
+            if (vr == null)
+            {
+                lineDots.AddRange(lineHits);
+                return;
+            }
+            var head = vr.transform.position;
+            var carry = 0f;
+            for (var i = 0; i < lineHits.Count; i++)
+            {
+                if (i == 0 || lineBreaks[i])
+                {
+                    lineDots.Add(lineHits[i]);
+                    carry = LineDotStep;
+                    continue;
+                }
+                var from = lineHits[i - 1];
+                var to = lineHits[i];
+                var angle = Vector3.Angle(from - head, to - head);
+                while (carry <= angle)
+                {
+                    lineDots.Add(Vector3.Lerp(from, to, angle > 1e-4f ? carry / angle : 1f));
+                    carry += LineDotStep;
+                }
+                carry -= angle;
+            }
         }
 
         private static bool Cast(Vector3 start, Quaternion rotation, out Vector3 end, out RaycastHit hit)
@@ -692,6 +756,8 @@ namespace ShipbreakerVR
             VrGrappleMarks.Release();
             cutPoints.Clear();
             lineDots.Clear();
+            lineHits.Clear();
+            lineBreaks.Clear();
         }
 
         // For the F8 dump.
