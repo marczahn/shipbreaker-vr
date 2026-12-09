@@ -306,8 +306,8 @@ namespace ShipbreakerVR
                     "Wie weit die Visieranzeige vor den Augen schwebt. Anpassen, wenn das Lesen der Anzeige oder der Blickwechsel zwischen ihr und der Welt unangenehm ist."),
                 "In meters.", Between(0.5f, 3f));
             HudBend = Bind("Anzeige", "VisierBiegung", 0.05f,
-                ("How much the visor display curves like the helmet glass: the middle stays, the edges and above all the corners round in. 0 is flat.",
-                    "Wie stark sich die Visieranzeige wie das Helmglas wölbt: Die Mitte bleibt, die Ränder und vor allem die Ecken runden sich nach innen. 0 ist flach."),
+                ("How much the visor display curves like the helmet glass: the middle stays, the corners reach out the furthest. 0 is flat.",
+                    "Wie stark sich die Visieranzeige wie das Helmglas wölbt: Die Mitte bleibt, die Ecken reichen am weitesten nach außen. 0 ist flach."),
                 "0.05 is light, 0.11 clearly bent.", Between(0f, 0.15f));
             HudScale = Bind("Anzeige", "VisierGroesse", 0.55f,
                 ("Size of the visor display. At 1 markers sit exactly on their objects, but the corners are outside your view. Smaller: everything in view, markers slightly offset.",

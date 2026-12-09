@@ -5,23 +5,19 @@ namespace ShipbreakerVR
 {
     // The visor's HUD hints at the helmet glass's curve (Raik, 2026-12-09: "at least at the corners a little of that
     // rounding"; of the pictures he chose the light one). The HUD's picture is laid onto a fine grid instead of one flat
-    // quad, each point of the picture moved towards the middle by its distance from it: a point of the quad (x, y from
-    // -0.5 to 0.5) at r from the middle, measured as a share of the half width and height, shows the picture's point
-    // r * (1 + bend * r^2) out. So the middle stays as it was and the edges round in, the corners the most. Bend 0: flat.
+    // quad, each point of the picture moved away from the middle by its distance from it: the picture's point at r from
+    // the middle, measured as a share of the half width and height, lies r * (1 + bend * r^2) out. So the middle stays
+    // as it was and the corners reach out the furthest, the edges bowing in between them (Raik, the same day: the first
+    // try bent the other way, the middles of the edges furthest out; "the furthest points must be the corners").
+    // Bend 0: flat.
     internal static class VisorBend
     {
         // The grid has cells about this large, as a share of the quad's width and height.
         private const float Cell = 1f / 32f;
 
         // Where on the quad the picture's point (x, y, -0.5 to 0.5) lies with that bend.
-        public static Vector2 Place(Vector2 picture, float bend)
-        {
-            if (bend <= 0f) return picture;
-            // Solved for the place p with p * (1 + bend * |2p|^2) = picture, a few steps from the picture's point.
-            var place = picture;
-            for (var i = 0; i < 8; i++) place = picture / (1f + bend * 4f * place.sqrMagnitude);
-            return place;
-        }
+        public static Vector2 Place(Vector2 picture, float bend) =>
+            bend <= 0f ? picture : picture * (1f + bend * 4f * picture.sqrMagnitude);
 
         // That part of the picture (in quad coordinates, -0.5 to 0.5) as a grid of quads, bent; uv maps a point of the
         // picture to the texture's coordinates.

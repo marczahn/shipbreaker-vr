@@ -684,7 +684,7 @@ namespace ShipbreakerVR
             bentVisor.SetColors(colors);
             bentVisor.SetTriangles(triangles, 0, false);
             bentVisor.bounds = new Bounds(Vector3.zero, new Vector3(1f, 1f, 0.01f));
-            Plugin.Log.LogInfo($"Visor bent by {bend:0.00}: {vertices.Count} points, the corners {(1f - VisorBend.Place(new Vector2(0.5f, 0.5f), bend).x / 0.5f) * 100f:0}% in");
+            Plugin.Log.LogInfo($"Visor bent by {bend:0.00}: {vertices.Count} points, the corners {(VisorBend.Place(new Vector2(0.5f, 0.5f), bend).x / 0.5f - 1f) * 100f:0}% out");
             return bentVisor;
         }
 

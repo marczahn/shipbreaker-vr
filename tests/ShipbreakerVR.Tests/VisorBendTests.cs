@@ -7,21 +7,19 @@ namespace ShipbreakerVR.Tests
     public class VisorBendTests
     {
         [Fact]
-        public void MiddleStaysCornersRoundIn()
+        public void MiddleStaysCornersReachOut()
         {
             Assert.Equal(0f, VisorBend.Place(Vector2.zero, 0.05f).magnitude, 5);
             // Flat without a bend.
             Assert.Equal(0.5f, VisorBend.Place(new Vector2(0.5f, 0.5f), 0f).x, 5);
             var corner = VisorBend.Place(new Vector2(0.5f, 0.5f), 0.05f);
             var edge = VisorBend.Place(new Vector2(0.5f, 0f), 0.05f);
-            // The corner comes in more than the middle of an edge, and both stay on their side.
-            Assert.True(corner.x < edge.x);
-            Assert.True(edge.x < 0.5f && edge.x > 0.45f);
+            // The corner goes out further than the middle of an edge, and both a little past the flat quad.
+            Assert.True(corner.x > edge.x);
+            Assert.True(edge.x > 0.5f && edge.x < 0.55f);
             Assert.Equal(0f, edge.y, 5);
-            // The place shows that point of the picture: p * (1 + bend * |2p|^2) gives it back.
-            var back = corner * (1f + 0.05f * 4f * corner.sqrMagnitude);
-            Assert.Equal(0.5f, back.x, 3);
-            Assert.Equal(0.5f, back.y, 3);
+            Assert.Equal(0.55f, corner.x, 4);
+            Assert.Equal(0.55f, corner.y, 4);
         }
 
         [Fact]
