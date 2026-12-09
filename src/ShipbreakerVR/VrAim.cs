@@ -64,6 +64,12 @@ namespace ShipbreakerVR
         // together than the game's points (Marc wanted them finer and closer).
         private const int LineDotsBetween = 2;
         private const float DotLift = 0.03f;
+        // The dots on the Splitsaw's line keep one size in the view, as the HUD's marks do (Raik, 2026-12-08: sized in
+        // the world they crowded together near a part and scattered far from it, though they lie at the same angles from
+        // the muzzle): their glow's and core's radius as shares of the distance from the eye, as large as before at
+        // about 1.3 m. They stay on the surface, so the eyes see them where the cut goes.
+        private const float LineDotSize = 0.006f;
+        private const float LineDotCore = 0.0023f;
         private const int DotSegments = 16;
 
         // How far in front of the hand a thrown demo charge starts, clear of the player's collider.
@@ -101,6 +107,8 @@ namespace ShipbreakerVR
         private static bool secondBeamDot;
         // The Splitsaw's line where it will cut.
         private static readonly List<Vector3> cutPoints = new List<Vector3>();
+        // The dots on the Splitsaw's line, which keep their size in the view (LineDotSize).
+        private static readonly List<Vector3> lineDots = new List<Vector3>();
         private static string beamTarget = "-";
         private static int pointerMask;
         private static Mesh beamMesh;
@@ -355,6 +363,7 @@ namespace ShipbreakerVR
             if (secondBeamVisible && secondTool != EquipmentController.Equipment.DemoCharge && secondPointing)
                 DrawBeam(cmd, eye, scale, secondBeamStart, secondBeamEnd, secondBeamHit, secondBeamNormal, secondTethers, VrDualTools.SecondNode, secondBeamTether, secondTool);
             foreach (var point in cutPoints) DrawImpact(cmd, eye, scale, point, beamMaterial, coreMaterial);
+            foreach (var point in lineDots) DrawLineDot(cmd, eye, point);
             if (beamDot && pointing) DrawImpact(cmd, eye, scale, beamEnd, Beam(tool), Core(tool));
             if (secondBeamDot && secondPointing) DrawImpact(cmd, eye, scale, secondBeamEnd, Beam(secondTool), Core(secondTool));
             if (beamDot && pointing) DrawGrappleMarks(cmd, eye, scale, tool, tethers, beamStart, beamEnd, beamNormal, beamCollider, beamUp);
@@ -406,6 +415,14 @@ namespace ShipbreakerVR
         private static Material Core(EquipmentController.Equipment tool) =>
             tool == EquipmentController.Equipment.GrappleHook ? grappleCoreMaterial : coreMaterial;
 
+        // A dot on the Splitsaw's line, in the cutter's red, of one size in the view.
+        private static void DrawLineDot(CommandBuffer cmd, Vector3 eye, Vector3 point)
+        {
+            var distance = Vector3.Distance(eye, point);
+            DrawDisc(cmd, eye, point, LineDotSize * distance, beamMaterial);
+            DrawDisc(cmd, eye, point, LineDotCore * distance, coreMaterial);
+        }
+
         private static void DrawImpact(CommandBuffer cmd, Vector3 eye, float scale, Vector3 point, Material glow, Material core)
         {
             var distance = Vector3.Distance(eye, point);
@@ -456,6 +473,7 @@ namespace ShipbreakerVR
                 ? VrTetherMode.Targeted(secondBeamStart, secondRotation * Vector3.forward) : null;
             secondBeamDot = secondBeamVisible && secondBeamHit && Dotted(VrDualTools.Second);
             cutPoints.Clear();
+            lineDots.Clear();
             if (secondBeamVisible && VrDualTools.Second == EquipmentController.Equipment.CuttingTool)
             {
                 CutLine(secondBeamStart, secondRotation);
@@ -532,8 +550,8 @@ namespace ShipbreakerVR
                     AddCutPoint(camera, toLaser, start,
                         Vector3.Lerp(points[k].ScreenPosition, points[k + 1].ScreenPosition, i / (LineDotsBetween + 1f)), range, mask);
             }
-            cutLineInfo = $"{points.Length} edge points of the game, {valid} on the {cutTargets.Count} part(s) the cut reaches, {cutPoints.Count} dots";
-            if (!loggedCutLine && cutPoints.Count > 0)
+            cutLineInfo = $"{points.Length} edge points of the game, {valid} on the {cutTargets.Count} part(s) the cut reaches, {lineDots.Count} dots";
+            if (!loggedCutLine && lineDots.Count > 0)
             {
                 loggedCutLine = true;
                 Plugin.Log.LogInfo($"Splitsaw line: {cutLineInfo}");
@@ -550,7 +568,7 @@ namespace ShipbreakerVR
             var direction = toLaser * camera.ScreenPointToRay(screen).direction;
             if (!Physics.Raycast(start, direction, out var hit, range, mask)) return;
             var part = hit.collider.GetComponentInParent<StructurePart>();
-            if (part != null && cutTargets.Contains(part)) cutPoints.Add(hit.point);
+            if (part != null && cutTargets.Contains(part)) lineDots.Add(hit.point);
         }
 
         private static bool Cast(Vector3 start, Quaternion rotation, out Vector3 end, out RaycastHit hit)
@@ -673,6 +691,7 @@ namespace ShipbreakerVR
             beamCollider = secondBeamCollider = null;
             VrGrappleMarks.Release();
             cutPoints.Clear();
+            lineDots.Clear();
         }
 
         // For the F8 dump.
