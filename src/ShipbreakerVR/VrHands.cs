@@ -1559,6 +1559,11 @@ namespace ShipbreakerVR
         // 55 to 60 degrees at most and at its last joint about 80 to 90 (measured ranges of motion); over an edge it takes
         // some two thirds of that, the last joint the most. As far as it stays out of what it lies on (ClawPress).
         private static readonly float[] ThumbEdgeBend = { 10f, 40f, 55f };
+        // Raik (2026-12-09, a picture of the thumb bent sideways over a console's edge): a thumb bends only towards the
+        // fingers. Each bone bent straight towards the palm's side turned off sideways where the thumb lay turned in the
+        // hand. Now it bends between the palm's side and the index finger's knuckle (as far towards the knuckle as
+        // ThumbToFingers against the palm's one), as the thumb's own joints do with its pad turned towards the fingers.
+        private const float ThumbToFingers = 1f;
         private static int thumbEdgeLogs;
 
         private static void ThumbOverEdge(Arm arm, Vector3 palm, float share)
@@ -1607,6 +1612,17 @@ namespace ShipbreakerVR
             return k + 1 < arm.Thumb.Length && arm.Thumb[k + 1] != null ? arm.Thumb[k + 1] : joint != null && joint.childCount > 0 ? joint.GetChild(0) : null;
         }
 
+        // Which way a thumb bone at that joint bends: towards the palm's side and the index finger's knuckle, across the bone.
+        private static Vector3 ThumbBendWay(Arm arm, Vector3 at, Vector3 bone, Vector3 palm)
+        {
+            var towardsPalm = Vector3.ProjectOnPlane(palm, bone);
+            var knuckle = arm.Joints.Length > 0 ? arm.Joints[0] : null;
+            if (knuckle == null || towardsPalm.sqrMagnitude <= 1e-12f) return palm;
+            var towardsFingers = Vector3.ProjectOnPlane(knuckle.position - at, bone);
+            if (towardsFingers.sqrMagnitude <= 1e-12f) return palm;
+            return towardsPalm.normalized + towardsFingers.normalized * ThumbToFingers;
+        }
+
         // The thumb curled towards the palm by that share of its ThumbEdge, from saved; true when a bone is then in something.
         private static bool ThumbCurl(Arm arm, Quaternion[] saved, Vector3 palm, float share, float reach, float allowed)
         {
@@ -1618,7 +1634,7 @@ namespace ShipbreakerVR
                 var joint = arm.Thumb[k];
                 var next = ThumbNext(arm, k);
                 var bone = next.position - joint.position;
-                var axis = Vector3.Cross(bone, palm);
+                var axis = Vector3.Cross(bone, ThumbBendWay(arm, joint.position, bone, palm));
                 if (axis.sqrMagnitude <= 1e-12f) continue;
                 joint.rotation = Quaternion.AngleAxis(ThumbEdgeBend[k] * arm.ThumbEdge[k] * share * reach, axis.normalized) * joint.rotation;
             }
