@@ -25,6 +25,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> PerformanceOverlay;
         public static ConfigEntry<bool> UiInVr;
         public static ConfigEntry<float> HudDistance;
+        public static ConfigEntry<float> HudBend;
         public static ConfigEntry<float> MonitorSharpness;
         public static ConfigEntry<float> HudHeight;
         public static ConfigEntry<float> HudScale;
@@ -304,6 +305,10 @@ namespace ShipbreakerVR
                 ("How far in front of your eyes the visor display floats. Change it if reading the display or switching focus between it and the world is uncomfortable.",
                     "Wie weit die Visieranzeige vor den Augen schwebt. Anpassen, wenn das Lesen der Anzeige oder der Blickwechsel zwischen ihr und der Welt unangenehm ist."),
                 "In meters.", Between(0.5f, 3f));
+            HudBend = Bind("Anzeige", "VisierBiegung", 0.05f,
+                ("How much the visor display curves like the helmet glass: the middle stays, the edges and above all the corners round in. 0 is flat.",
+                    "Wie stark sich die Visieranzeige wie das Helmglas wölbt: Die Mitte bleibt, die Ränder und vor allem die Ecken runden sich nach innen. 0 ist flach."),
+                "0.05 is light, 0.11 clearly bent.", Between(0f, 0.15f));
             HudScale = Bind("Anzeige", "VisierGroesse", 0.55f,
                 ("Size of the visor display. At 1 markers sit exactly on their objects, but the corners are outside your view. Smaller: everything in view, markers slightly offset.",
                     "Größe der Visieranzeige. Bei 1 sitzen Markierungen genau auf den Objekten, die Ecken liegen aber außerhalb des Blickfelds. Kleiner: alles im Blick, Markierungen leicht versetzt."),

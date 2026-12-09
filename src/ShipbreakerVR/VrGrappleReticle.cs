@@ -156,12 +156,13 @@ namespace ShipbreakerVR
         // From VrUi.Draw for each eye, before the visor: the visor's mesh with a hole where the crosshair is, null for
         // the whole visor. Once a frame it also works out where the copy goes. visor: the visor quad's matrix; at: the
         // head; flip: the quad's UVs flipped (UiSpiegeln).
-        public static Mesh Visor(Matrix4x4 visor, Vector3 at, bool flip)
+        // bend: how much the visor is bent (VisorBend); the hole's edges bend with it.
+        public static Mesh Visor(Matrix4x4 visor, Vector3 at, bool flip, float bend = 0f)
         {
             if (builtFrame != Time.frameCount)
             {
                 builtFrame = Time.frameCount;
-                Prepare(visor, at, flip);
+                Prepare(visor, at, flip, bend);
             }
             return holedReady ? holed : null;
         }
@@ -181,7 +182,7 @@ namespace ShipbreakerVR
             cmd.DrawMesh(copy, matrix, material, 0, 0);
         }
 
-        private static void Prepare(Matrix4x4 visor, Vector3 at, bool flip)
+        private static void Prepare(Matrix4x4 visor, Vector3 at, bool flip, float bend)
         {
             holedReady = false;
             var before = drawnBefore;
@@ -190,7 +191,7 @@ namespace ShipbreakerVR
             if (!Copying || !measured) return;
 
             if (holed == null) holed = Dynamic("ShipbreakerVR Visor with target display hole");
-            Holed(source, flip);
+            Holed(source, flip, bend);
             holedReady = true;
 
             // Aimed into nothing (into the sky), it is gone: at infinity it stood off the laser's end and looked odd (Raik).
@@ -264,20 +265,20 @@ namespace ShipbreakerVR
         }
 
         // The visor as four bands around the hole, with the visor quad's UVs (VrUi.CreateQuad).
-        private static void Holed(Rect hole, bool flip)
+        private static void Holed(Rect hole, bool flip, float bend)
         {
             Begin();
-            Band(-0.5f, -0.5f, 0.5f, hole.yMin, flip);
-            Band(-0.5f, hole.yMax, 0.5f, 0.5f, flip);
-            Band(-0.5f, hole.yMin, hole.xMin, hole.yMax, flip);
-            Band(hole.xMax, hole.yMin, 0.5f, hole.yMax, flip);
+            Band(-0.5f, -0.5f, 0.5f, hole.yMin, flip, bend);
+            Band(-0.5f, hole.yMax, 0.5f, 0.5f, flip, bend);
+            Band(-0.5f, hole.yMin, hole.xMin, hole.yMax, flip, bend);
+            Band(hole.xMax, hole.yMin, 0.5f, hole.yMax, flip, bend);
             End(holed);
         }
 
-        private static void Band(float x0, float y0, float x1, float y1, bool flip)
+        private static void Band(float x0, float y0, float x1, float y1, bool flip, float bend)
         {
             if (x1 - x0 <= 1e-6f || y1 - y0 <= 1e-6f) return;
-            Quad(new Rect(x0, y0, x1 - x0, y1 - y0), new Rect(x0, y0, x1 - x0, y1 - y0), flip);
+            VisorBend.AddGrid(new Rect(x0, y0, x1 - x0, y1 - y0), bend, (x, y) => Uv(x, y, flip), vertices, uvs, colors, triangles);
         }
 
         // One quad of unit size around its center, showing that part of the visor.

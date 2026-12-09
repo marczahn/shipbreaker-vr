@@ -284,6 +284,7 @@ The ones you are most likely to need:
 - **Glass dust and glare:** how strong the dust and the sun's reflection are (0 is off; cracks still show).
 - **Glass damage:** damage to your suit shows as cracks and holes of the VR mod, as the game's own cracks, or both.
 - **Visor size**, **Visor distance** and **Visor height:** where and how large the display in your visor appears.
+- **Visor curve:** how much the display curves like the helmet glass, its corners rounding in (0 is flat).
 - **Thrust control type:** set it to *Off* if you fly with mouse and keyboard or a gamepad.
 - **Thrust deadzone** and **Full thrust at:** how far you move the left controller before thrust starts and for full
   thrust. Raise the deadzone if you drift without meaning to.

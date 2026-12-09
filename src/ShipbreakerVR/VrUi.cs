@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
 using BBI.Unity.Game;
@@ -43,6 +44,10 @@ namespace ShipbreakerVR
         private bool loggedGameFade;
         private Mesh quad;
         private bool quadFlipped;
+        // The visor in a shift, bent as VrSettings.HudBend says (VisorBend); built again when that or the flip changes.
+        private Mesh bentVisor;
+        private float bentFor = -1f;
+        private bool bentFlipped;
         private int renderedFrame = -1;
         private float nextUiCameraSearch;
         private int loggedEyes;
@@ -136,6 +141,7 @@ namespace ShipbreakerVR
                 Destroy(m);
             }
             if (quad != null) Destroy(quad);
+            if (bentVisor != null) Destroy(bentVisor);
         }
 
         public bool Active => VrXr.IsRunning && VrSettings.UiInVr.Value && vr != null;
@@ -483,8 +489,9 @@ namespace ShipbreakerVR
             var look = onMonitor && !largeScreen && VrSettings.MonitorLook.Value && shadeMaterial != null;
             if (look) cmd.DrawMesh(quad, glowMatrix, glowMaterial, 0, 0);
             // The grapple's target display takes its part of the visor to the laser's point (VrGrappleReticle).
-            var visorMesh = menuMode ? null : VrGrappleReticle.Visor(screenMatrix, vr.transform.position, quadFlipped);
-            cmd.DrawMesh(visorMesh != null ? visorMesh : quad, screenMatrix, material, 0, 0);
+            var bend = menuMode ? 0f : HudBend;
+            var visorMesh = menuMode ? null : VrGrappleReticle.Visor(screenMatrix, vr.transform.position, quadFlipped, bend);
+            cmd.DrawMesh(visorMesh != null ? visorMesh : bend > 0f ? BentVisor(bend) : quad, screenMatrix, material, 0, 0);
             if (!menuMode)
             {
                 VrFlightGlobe.Draw(cmd, screenMatrix);
@@ -654,6 +661,31 @@ namespace ShipbreakerVR
             var qy = Mathf.Abs(y) - halfHeight + radius;
             var outside = new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude;
             return outside + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
+        }
+
+        // How much the visor's HUD is bent (VisorBend), 0 for flat.
+        internal static float HudBend => VrSettings.HudBend != null ? Mathf.Max(0f, VrSettings.HudBend.Value) : 0f;
+
+        private Mesh BentVisor(float bend)
+        {
+            if (bentVisor != null && Mathf.Approximately(bentFor, bend) && bentFlipped == quadFlipped) return bentVisor;
+            if (bentVisor == null) bentVisor = new Mesh { name = "ShipbreakerVR UI bent", hideFlags = HideFlags.HideAndDontSave };
+            bentFor = bend;
+            bentFlipped = quadFlipped;
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var colors = new List<Color>();
+            var triangles = new List<int>();
+            var flip = quadFlipped;
+            VisorBend.AddGrid(new Rect(-0.5f, -0.5f, 1f, 1f), bend, (x, y) => VrGrappleReticle.Uv(x, y, flip), vertices, uvs, colors, triangles);
+            bentVisor.Clear();
+            bentVisor.SetVertices(vertices);
+            bentVisor.SetUVs(0, uvs);
+            bentVisor.SetColors(colors);
+            bentVisor.SetTriangles(triangles, 0, false);
+            bentVisor.bounds = new Bounds(Vector3.zero, new Vector3(1f, 1f, 0.01f));
+            Plugin.Log.LogInfo($"Visor bent by {bend:0.00}: {vertices.Count} points, the corners {(1f - VisorBend.Place(new Vector2(0.5f, 0.5f), bend).x / 0.5f) * 100f:0}% in");
+            return bentVisor;
         }
 
         private static Mesh CreateQuad(bool flip)
