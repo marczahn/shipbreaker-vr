@@ -19,6 +19,9 @@ namespace ShipbreakerVR
         // The switch: VR options, Physics, Experimental (VrSettings.BodyTracking). Off takes effect at once; on needs
         // the extension, which is asked for at the game's start (VrXr).
         public static bool Wanted => VrSettings.BodyTracking != null && VrSettings.BodyTracking.Value;
+        // The arms too (VrSettings.BodyTrackingArms, its own switch under it, off by default): the suit's elbows bend
+        // the way the real ones do (VrHands.Elbow). Takes effect at once.
+        public static bool ArmsWanted => Wanted && VrSettings.BodyTrackingArms != null && VrSettings.BodyTrackingArms.Value;
 
         private const int Chest = 5;
         private const int Head = 7;
@@ -26,8 +29,13 @@ namespace ShipbreakerVR
         private const int Neck = 6;
         private const int LeftArm = 10;
         private const int RightArm = 15;
-        // What is asked of the runtime: up to the right upper arm.
-        private const int Asked = 16;
+        // The forearm joints: their place is the elbow; the wrist's twist joint is at the wrist (XR_FB_body_tracking).
+        private const int LeftLower = 11;
+        private const int LeftTwist = 12;
+        private const int RightLower = 16;
+        private const int RightTwist = 17;
+        // What is asked of the runtime: up to the right wrist's twist joint.
+        private const int Asked = 18;
         // The chest's own heading is followed over this time, in seconds (it jitters a little, and the chest turns
         // slowly); how the joints' space lies against the headset's is followed far more slowly.
         private const float Smooth = 0.15f;
@@ -47,6 +55,21 @@ namespace ShipbreakerVR
         private const float LeanMost = 75f;
         private static bool known;
         private static int frame = -10;
+        // Arms (Raik, 2026-12-06: "the Quest really sees the elbows"): which way each elbow stands off the line from
+        // its shoulder to its wrist, in the headset's tracking space (a unit direction), and how clearly (0 with the arm
+        // straight, where that way is no way at all, 1 bent ElbowClear or more); [0] left, [1] right. Only the way is
+        // taken, not the place: the suit's arms have their own lengths and the hands stay on the controllers.
+        private static readonly Vector3[] elbow = { Vector3.down, Vector3.down };
+        private static readonly float[] elbowClear = new float[2];
+        private static readonly bool[] elbowKnown = new bool[2];
+        private static readonly float[] upperLength = new float[2];
+        private static readonly float[] lowerLength = new float[2];
+        // The elbow stands this far off the line before its way counts at all, and this far for all of it, in meters.
+        private const float ElbowLoose = 0.02f;
+        private const float ElbowClear = 0.06f;
+        // Followed over this time, in seconds: quick enough for a swung arm, slow enough for the estimate's jitter
+        // (0.08 s first; Raik, 2026-12-06: "works really well, only the arms are a little too slow").
+        private const float ElbowSmooth = 0.05f;
         private static float logAt;
         private static int logs;
 
@@ -83,6 +106,8 @@ namespace ShipbreakerVR
                 spineKnown = true;
             }
             else spineKnown = false;
+            Arm(0, LeftArm, LeftLower, LeftTwist, dt);
+            Arm(1, RightArm, RightLower, RightTwist, dt);
             known = true;
             frame = Time.frameCount;
             if (logs < 80 && Time.unscaledTime >= logAt)
@@ -92,8 +117,54 @@ namespace ShipbreakerVR
                 var joint = Valid[Chest] && Heading(Forward[Chest], out var byJoint) ? $"{Mathf.DeltaAngle(shoulders, byJoint):0}°" : "-";
                 Plugin.Log.LogInfo($"Body tracking: chest {Mathf.DeltaAngle(headset, body):0}° from the headset's heading by the shoulders (the chest joint's own forward {joint} beside that), "
                     + $"the joints' space {space:0.0}° against the headset's (now {lies:0.0}°), confidence {confidence:0.00}, shoulders {(Place[RightArm] - Place[LeftArm]).magnitude * 100f:0} cm apart, "
-                    + $"head {Place[Head].y:0.00} m, hips {(Valid[Hips] ? Place[Hips].y.ToString("0.00") : "-")} m, the spine {(spineKnown ? $"{Vector3.Angle(Vector3.up, spine):0}° off plumb" : "unknown")}");
+                    + $"head {Place[Head].y:0.00} m, hips {(Valid[Hips] ? Place[Hips].y.ToString("0.00") : "-")} m, the spine {(spineKnown ? $"{Vector3.Angle(Vector3.up, spine):0}° off plumb" : "unknown")}, "
+                    + $"elbows {Elbows(0)} / {Elbows(1)}{(ArmsWanted ? "" : " (not used)")}");
             }
+        }
+
+        // One arm's elbow, from its upper arm's joint (the shoulder), its forearm's (the elbow) and its wrist's twist.
+        private static void Arm(int side, int upper, int lower, int twist, float dt)
+        {
+            if (!Valid[upper] || !Valid[lower] || !Valid[twist])
+            {
+                elbowKnown[side] = false;
+                return;
+            }
+            var turn = Quaternion.AngleAxis(space, Vector3.up);
+            var shoulder = Place[upper];
+            var along = Place[twist] - shoulder;
+            upperLength[side] = (Place[lower] - shoulder).magnitude;
+            lowerLength[side] = (Place[twist] - Place[lower]).magnitude;
+            if (along.sqrMagnitude < 0.01f)
+            {
+                elbowKnown[side] = false;
+                return;
+            }
+            var off = Vector3.ProjectOnPlane(Place[lower] - shoulder, along.normalized);
+            var clear = Mathf.InverseLerp(ElbowLoose, ElbowClear, off.magnitude);
+            var ease = 1f - Mathf.Exp(-dt / ElbowSmooth);
+            if (off.sqrMagnitude > 1e-6f)
+            {
+                var way = turn * off.normalized;
+                elbow[side] = elbowKnown[side] ? Vector3.Slerp(elbow[side], way, ease).normalized : way;
+            }
+            elbowClear[side] = elbowKnown[side] ? Mathf.Lerp(elbowClear[side], clear, ease) : clear;
+            elbowKnown[side] = true;
+        }
+
+        private static string Elbows(int side) => elbowKnown[side]
+            ? $"{(side == 0 ? "left" : "right")} arm {upperLength[side] * 100f:0}+{lowerLength[side] * 100f:0} cm, bent {elbowClear[side]:0.00}"
+            : $"{(side == 0 ? "left" : "right")} unknown";
+
+        // Which way the real elbow stands off the line from shoulder to wrist, in the headset's tracking space, and how
+        // much that way counts (0 to 1: the arm straight, its way is a guess). False without fresh data or with the
+        // arms' switch off.
+        public static bool TryElbow(bool left, out Vector3 way, out float clear)
+        {
+            var side = left ? 0 : 1;
+            way = elbow[side];
+            clear = elbowClear[side];
+            return ArmsWanted && known && elbowKnown[side] && Time.frameCount - frame <= 30;
         }
 
         // The body's heading by the real chest (degrees around the tracking space's up, as VrTorso counts them). False
@@ -102,6 +173,16 @@ namespace ShipbreakerVR
         {
             heading = body;
             return known && Wanted && Time.frameCount - frame <= 30;
+        }
+
+        // How far the real body leans to the chest's right, in degrees (negative: to its left), for leaning to roll
+        // (LeanRoll, VrControls). False without fresh data.
+        public static bool TrySideLean(out float degrees)
+        {
+            degrees = 0f;
+            if (!spineKnown || !known || !Wanted || Time.frameCount - frame > 30) return false;
+            degrees = LeanRoll.Side(spine, Quaternion.AngleAxis(body, Vector3.up) * Vector3.right);
+            return true;
         }
 
         // How the body is bent, in the headset's tracking space: the turn from plumb to where the spine points, less
@@ -247,7 +328,7 @@ namespace ShipbreakerVR
             destroy = null;
         }
 
-        // The first eight joints (root, hips, spine, chest, neck, head) at the last frame's time, in the tracking
+        // The first joints (root, hips, spine, chest, neck, head, shoulders, arms, the wrists' twist) at the last frame's time, in the tracking
         // space, in Unity's axes: each joint's forward (its +Y) and its place. False without data.
         public static bool Locate(Vector3[] forward, Vector3[] place, bool[] valid, out float confidence)
         {

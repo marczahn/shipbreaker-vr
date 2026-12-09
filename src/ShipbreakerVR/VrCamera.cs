@@ -389,7 +389,7 @@ namespace ShipbreakerVR
         }
 
         // Heading of a rotation (turn around the world's up axis), from where it looks or, looking straight down or up, where its top points.
-        private static Quaternion Yaw(Quaternion rotation)
+        internal static Quaternion Yaw(Quaternion rotation)
         {
             var forward = rotation * Vector3.forward;
             forward.y = 0f;

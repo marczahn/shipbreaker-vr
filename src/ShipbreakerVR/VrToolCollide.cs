@@ -104,6 +104,11 @@ namespace ShipbreakerVR
             public Quaternion ArmTurn = Quaternion.identity;
             // The grip last frame, in tracking space.
             public Vector3 Pivot;
+            // The turn the controller wanted this frame (before the world held it off), in tracking space, and the tool's
+            // shape and length then: for VrToolPush.
+            public Quaternion Wanted;
+            public Box[] Boxes;
+            public float Length;
         }
 
         private static readonly State Left = new State();
@@ -317,6 +322,9 @@ namespace ShipbreakerVR
             // on it held back with it. ByArm is left out for now.
             HoldBack(state, rig, pivot, result, boxes, length, hand, tool);
             state.Pivot = rig.InverseTransformPoint(pivot);
+            state.Wanted = Quaternion.Inverse(rig.rotation) * desired;
+            state.Boxes = boxes;
+            state.Length = length;
             if (blocked != state.Blocked && logs++ < 30)
                 Plugin.Log.LogInfo($"Tool collision: {hand.Name} {tool} {(blocked ? $"held off, {Quaternion.Angle(result, desired):0}° from the controller" : "with the controller again")}");
             state.Blocked = blocked;
@@ -695,6 +703,23 @@ namespace ShipbreakerVR
             state.ArmTurned = turned;
         }
 
+        // The tool in that hand this frame, in tracking space (VrToolPush): where its grip would be without being held
+        // back (pivot) and how far it is held back (back), its turn as it is (actual) and as the controller wanted it, its
+        // shape (boxes, null for the ball along it) and length. False when the tool was not placed with extended tool
+        // physics this frame.
+        internal static bool TryGetPose(VrInput.Hand hand, out Vector3 pivot, out Vector3 back, out Quaternion actual, out Quaternion wanted,
+            out Box[] boxes, out float length)
+        {
+            var state = hand.IsLeft ? Left : Right;
+            pivot = state.Pivot;
+            back = state.Back;
+            actual = state.Rotation;
+            wanted = state.Wanted;
+            boxes = state.Boxes;
+            length = state.Length;
+            return state.Running && state.Frame == Time.frameCount;
+        }
+
         // How far the tool and the hand go back with the tool's own turn this frame, in tracking space; zero when free or
         // without extended tool physics. Once a frame, after Apply (VrToolWeight.Grip runs it first).
         public static Vector3 Back(VrInput.Hand hand)
@@ -981,8 +1006,9 @@ namespace ShipbreakerVR
                     var count = Physics.OverlapBoxNonAlloc(center, box.Part != null ? box.Full : box.Half, Overlaps, rotation * box.Turn, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                     for (var i = 0; i < count; i++)
                     {
-                        // A tool afloat (VrLooseTools) is no obstacle to the one in the hand: it is taken, not pushed.
-                        if (Own(Overlaps[i], player) || VrLooseTools.Owns(Overlaps[i])) continue;
+                        // A tool afloat (VrLooseTools) is no obstacle to the one in the hand: it is taken, not pushed. Nor
+                        // is a light loose thing: the tool knocks it aside (VrToolPush).
+                        if (Own(Overlaps[i], player) || VrLooseTools.Owns(Overlaps[i]) || VrToolPush.Passes(Overlaps[i])) continue;
                         if (box.Part != null)
                         {
                             // Near it: in it only if one of the part's pieces is.
@@ -1019,7 +1045,7 @@ namespace ShipbreakerVR
             {
                 var hit = Hits[i];
                 // What the ball starts in counts too (distance 0): the tool lies in it.
-                if (Own(hit.collider, player) || VrLooseTools.Owns(hit.collider) || hit.distance >= nearest) continue;
+                if (Own(hit.collider, player) || VrLooseTools.Owns(hit.collider) || VrToolPush.Passes(hit.collider) || hit.distance >= nearest) continue;
                 nearest = hit.distance;
                 contact = new Contact { Thing = hit.collider, At = start + forward * Mathf.Max(hit.distance, distance * 0.5f) };
             }

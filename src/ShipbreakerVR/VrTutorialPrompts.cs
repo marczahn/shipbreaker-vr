@@ -14,7 +14,7 @@ namespace ShipbreakerVR
     // controllers flying (Steuerung/Controllersteuerung VTOL or Shooter), each tip's picture for an action of the flight
     // shows how it is done with the controllers; the words beside it stay the game's:
     // - rolling: Shooter the left controller's trigger + the left stick; VTOL the trigger + an arc bowing down with its
-    //   heads up left and up right (tilt the hand);
+    //   heads up left and up right (tilt the hand); VTOL rolling on the left stick (Steuerung/RollenVtol) the left stick alone;
     // - thrust (forward, back, left, right, up, down): Shooter the left stick; VTOL the trigger + an arrow that way,
     //   drawn in space (Raik: "really flat forward, back, up, down", so the six lines are not the same picture): lying
     //   flat and seen from a little above for forward, back, left and right, standing for up and down;
@@ -50,6 +50,8 @@ namespace ShipbreakerVR
             public Kind Kind;
             public GameplayActions.GameplayActionSet Action;
             public VrControls.Scheme Applied = VrControls.Scheme.Aus;
+            // With VTOL: whether the roll tip shows the left stick (Steuerung/RollenVtol) as it was applied.
+            public bool AppliedStickRoll;
             public object ControlSet;
             public bool HasControlSet;
             public readonly List<GameObject> Added = new List<GameObject>();
@@ -78,6 +80,9 @@ namespace ShipbreakerVR
         private static readonly Dictionary<string, Sprite> Own = new Dictionary<string, Sprite>();
         private static int logs;
 
+        // VTOL rolling on the left stick: the roll tip shows the stick, without the trigger (Raik, 2026-12-08).
+        private static bool StickRoll => VrSettings.VtolRollWay != null && VrSettings.VtolRollWay.Value == VrControls.VtolRoll.Stick;
+
         private static VrControls.Scheme Wanted =>
             VrXr.IsRunning && VrSettings.ControlScheme != null ? VrSettings.ControlScheme.Value : VrControls.Scheme.Aus;
 
@@ -97,7 +102,7 @@ namespace ShipbreakerVR
             var state = Find(prompt);
             if (state == null) return;
             var wanted = Wanted;
-            if (wanted == state.Applied) return;
+            if (wanted == state.Applied && StickRoll == state.AppliedStickRoll) return;
             Undo(prompt, state);
             if (wanted != VrControls.Scheme.Aus) Apply(prompt, state, wanted);
         }
@@ -256,6 +261,7 @@ namespace ShipbreakerVR
         private static void Apply(MonoBehaviour prompt, State state, VrControls.Scheme scheme)
         {
             state.Applied = scheme;
+            state.AppliedStickRoll = StickRoll;
             var picture = PictureOf(prompt);
             if (picture == null) return;
             // The line for straightening up first: making it switches the roll tip's line off and on, which runs the
@@ -289,7 +295,8 @@ namespace ShipbreakerVR
                 if (state.Ignored == null) state.Ignored = picture.gameObject.AddComponent<LayoutElement>();
                 state.Ignored.ignoreLayout = true;
             }
-            var withTrigger = state.Kind == Kind.Roll || state.Kind == Kind.Thrust && scheme == VrControls.Scheme.Vtol
+            var withTrigger = state.Kind == Kind.Roll && !(scheme == VrControls.Scheme.Vtol && state.AppliedStickRoll)
+                || state.Kind == Kind.Thrust && scheme == VrControls.Scheme.Vtol
                 || (state.Action == GameplayActions.GameplayActionSet.Throw || state.Action == GameplayActions.GameplayActionSet.RetractionModifier)
                     && !LineHasOtherPrompt(prompt);
             if (withTrigger)
@@ -319,7 +326,7 @@ namespace ShipbreakerVR
             Sprite sprite = null;
             switch (state.Kind)
             {
-                case Kind.Roll: sprite = vtol ? OwnSprite("roll") : Glyph(LynxConfigurableControlOptions.ConfigKey.LeftStickUp); break;
+                case Kind.Roll: sprite = vtol && !state.AppliedStickRoll ? OwnSprite("roll") : Glyph(LynxConfigurableControlOptions.ConfigKey.LeftStickUp); break;
                 case Kind.Thrust: sprite = vtol ? OwnSprite("thrust_" + Direction(state.Action)) : Glyph(LynxConfigurableControlOptions.ConfigKey.LeftStickUp); break;
                 case Kind.Brake: sprite = Glyph(LynxConfigurableControlOptions.ConfigKey.Action4); break;
                 case Kind.Look: sprite = Glyph(LynxConfigurableControlOptions.ConfigKey.RightStickUp); break;

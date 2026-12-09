@@ -7,7 +7,8 @@ namespace ShipbreakerVR
     // Help for those who get lost or sick in free flight: straightening up, and a brake that needs no thought.
     internal static class VrFlightComfort
     {
-        // What happens without thrust: braking by oneself (SimpleThrustPatch), the game's auto brake, or nothing (NoAutoBrakePatch).
+        // What happens without thrust: the game's auto brake, or nothing (NoAutoBrakePatch). Einfach is only read to take
+        // an older choice over: braking by oneself is the brake assist now (BrakeAssistPatch, Steuerung/Bremshilfe).
         public enum Thrust { Einfach, Standard, Realistisch }
 
         // Degrees per second of the turn back to upright. Slow enough to follow, fast enough to be over soon.
@@ -57,8 +58,22 @@ namespace ShipbreakerVR
         private const float LevelSpeed = 180f;
         private static bool leveled;
 
+        // The body's frame for keeping level: the playspace turned to where the body faces within it (only its heading
+        // there). Raik (2026-12-07): turned away from the room's front in real life, the stick's up and down tipped the
+        // view about the room's right axis and so rolled it; up and down, and level, go with the body. Not with the
+        // head (tried first, the same evening): then turning or tipping the head made the view itself be leveled, and
+        // the head must move freely. The body's heading is the upright model's (VrTorso: towards the hands, within
+        // its dead zone of the head, or the real chest with body tracking); without it, the head's.
+        public static Quaternion Facing(Quaternion playspace) => playspace * BodyYaw();
+
+        private static Quaternion BodyYaw() => VrTorso.Upright
+            ? Quaternion.AngleAxis(VrTorso.Heading, Vector3.up)
+            : VrCamera.Yaw(VrCamera.Instance.HeadRotation);
+
         // From VrBody, each step: the playspace with its up brought back to the world's, keeping its heading. Not with
-        // the suit shut down by the campaign, where nothing turns the body (VrSuitPower).
+        // the suit shut down by the campaign, where nothing turns the body (VrSuitPower). Leveled is the body's frame
+        // (Facing), so turning round in the room while tipped up or down does not roll the body either: the tip
+        // follows the body round. The head moves freely within it.
         public static Quaternion Level(Quaternion playspace, float dt)
         {
             if (!Stabilized || VrSuitPower.Off)
@@ -66,12 +81,14 @@ namespace ShipbreakerVR
                 leveled = false;
                 return playspace;
             }
+            var yaw = BodyYaw();
+            var facing = playspace * yaw;
             // Upside down (the head's up below the horizon): first back over the shortest way, heading kept.
-            var up = playspace * Vector3.up;
+            var up = facing * Vector3.up;
             var target = up.y > 0f
-                ? Quaternion.LookRotation(LevelForward(playspace), Vector3.up)
-                : Quaternion.FromToRotation(up, Vector3.up) * playspace;
-            var angle = Quaternion.Angle(playspace, target);
+                ? Quaternion.LookRotation(LevelForward(facing), Vector3.up)
+                : Quaternion.FromToRotation(up, Vector3.up) * facing;
+            var angle = Quaternion.Angle(facing, target);
             if (!leveled)
             {
                 leveled = true;
@@ -79,7 +96,7 @@ namespace ShipbreakerVR
                 Plugin.Log.LogInfo($"Flight: stabilized, never rolled from now on, tipped up or down within {MaxPitch:0} degrees ({angle:0.0} degrees off)");
             }
             if (angle < 0.01f) return playspace;
-            return Quaternion.RotateTowards(playspace, target, LevelSpeed * dt);
+            return Quaternion.RotateTowards(playspace, target * Quaternion.Inverse(yaw), LevelSpeed * dt);
         }
 
         // Holding the left stick in: upright to the world's up, keeping the heading.
@@ -163,28 +180,93 @@ namespace ShipbreakerVR
         public static float Slowed(float speed, float braking, float dt) => Mathf.Max(speed - braking * dt, 0f);
     }
 
-    // Steuerung/Schubmodus Einfach: without the trigger the body brakes to a stop by itself, on the suit's fuel.
+    // The brake assist's rules, without the engine (tested).
+    internal static class BrakeAssist
+    {
+        // After the hands let go (a push off, or the speed hand over hand gave), seconds of drifting before it brakes
+        // (Raik, 2026-12-07: "2 to 2.5 seconds").
+        public const float HandsFree = 2.25f;
+        // Reeling in with the grapple, the fastest it lets you go, in m/s.
+        public const float ReelMost = 15f;
+
+        // Drifting freely: the hands let go after thrust or the reel last drove the body, and not long ago.
+        public static bool Drifts(float letGoAt, float drivenAt, float now) => letGoAt > drivenAt && now - letGoAt < HandsFree;
+
+        public static Vector3 Capped(Vector3 velocity, float most) =>
+            velocity.sqrMagnitude > most * most ? velocity.normalized * most : velocity;
+    }
+
+    // Komfort/Bremshilfe (Raik, 2026-12-07; before, Schubmodus Einfach): without thrust the body brakes evenly to a stop
+    // by itself, as hard as the jetpack thrusts against the way it goes (Y, the game's brake, stays the stronger one),
+    // for the fuel thrusting that way takes. With the grapple's beam on too (what it holds comes along). While the
+    // grapple reels in it does not brake, but lets the body go no faster than BrakeAssist.ReelMost; once the reel is let
+    // go it brakes again, the beam still on or not. After the hands let go the body drifts for BrakeAssist.HandsFree
+    // first, unless thrust or the reel drove it since. Never while a hand holds on, while braking (Y) or thrusting.
     [HarmonyPatch(typeof(ThrustController), "FixedUpdate")]
-    internal static class SimpleThrustPatch
+    internal static class BrakeAssistPatch
     {
         private const float Stopped = 0.01f;
+        // When thrust or the grapple's reel last drove the body (Time.time).
+        private static float drivenAt = -100f;
+        // What it did last, for the log: 0 nothing, 1 braking, 2 drifting after the hands, 3 reeling.
+        private static int doing;
+        private static int logs;
+
+        private static bool On => VrSettings.BrakeAssist != null && VrSettings.BrakeAssist.Value && VrControls.Flying;
+
+        private static bool Reeling(GrapplingHook grapple) => grapple != null && grapple.IsRetracting;
 
         public static bool Brakes(Rigidbody body, GrabController grab, GrapplingHook grapple, float charge)
         {
-            if (VrSettings.ThrustMode.Value != VrFlightComfort.Thrust.Einfach || !VrControls.Flying || VrControls.Holding || VrControls.IsBraking()) return false;
-            if (body.isKinematic || charge <= 0f || body.velocity.magnitude < Stopped) return false;
-            if (grapple.IsSwinging || grapple.GrappledRigidbody != null || grab.IsGrabPreventingThrust) return false;
-            return VrHand.Left.State != HandState.Holding && VrHand.Right.State != HandState.Holding;
+            if (!On || body == null) return false;
+            if (VrControls.Holding || Reeling(grapple))
+            {
+                drivenAt = Time.time;
+                return false;
+            }
+            if (VrControls.IsBraking() || body.isKinematic || charge <= 0f || body.velocity.magnitude < Stopped) return false;
+            if (grab != null && grab.IsGrabPreventingThrust) return false;
+            if (VrHand.Left.State == HandState.Holding || VrHand.Right.State == HandState.Holding) return false;
+            return !BrakeAssist.Drifts(VrClimb.LetGoAt, drivenAt, Time.time);
         }
 
         private static void Postfix(Rigidbody ___m_Rigidbody, GrabController ___m_GrabController, GrapplingHook ___m_GrapplingHook, IThrusterData ___mData, ref float ___mCharge)
         {
-            if (!Brakes(___m_Rigidbody, ___m_GrabController, ___m_GrapplingHook, ___mCharge)) return;
-            var velocity = ___m_Rigidbody.velocity;
+            var body = ___m_Rigidbody;
+            if (!On || body == null || ___mData == null) return;
+            if (Reeling(___m_GrapplingHook) && !body.isKinematic)
+            {
+                drivenAt = Time.time;
+                var before = body.velocity.magnitude;
+                body.velocity = BrakeAssist.Capped(body.velocity, BrakeAssist.ReelMost);
+                Tell(3, before > BrakeAssist.ReelMost ? $"reeling in, held to {BrakeAssist.ReelMost:0} m/s from {before:0.0}" : "reeling in, not braking");
+                return;
+            }
+            if (!Brakes(body, ___m_GrabController, ___m_GrapplingHook, ___mCharge))
+            {
+                Tell(BrakeAssist.Drifts(VrClimb.LetGoAt, drivenAt, Time.time) ? 2 : 0, $"drifting after the hands let go, braking from {BrakeAssist.HandsFree:0.##} s on");
+                return;
+            }
+            var velocity = body.velocity;
             var speed = velocity.magnitude;
             var dt = Time.fixedDeltaTime;
-            ___m_Rigidbody.velocity = velocity * (SimpleThrust.Slowed(speed, ___mData.BrakingForce * SimpleThrust.Share, dt) / speed);
-            ___mCharge = Mathf.Max(___mCharge - ___mData.BrakingDrainPerSecond * SimpleThrust.Share * dt, 0f);
+            var against = body.transform.InverseTransformDirection(-velocity / speed);
+            var force = ___mData.ThrustForceFree;
+            var most = FlightThrusters.Against(against, force.PositiveX, force.NegativeX, force.PositiveY, force.NegativeY, force.PositiveZ, force.NegativeZ);
+            if (most <= 0f) most = ___mData.BrakingForce * SimpleThrust.Share;
+            body.velocity = velocity * (SimpleThrust.Slowed(speed, most, dt) / speed);
+            var drain = ___mData.DrainPerSecond;
+            ___mCharge = Mathf.Max(___mCharge - FlightThrusters.Drain(against, drain.PositiveX, drain.NegativeX, drain.PositiveY, drain.NegativeY, drain.PositiveZ, drain.NegativeZ) * dt, 0f);
+            Tell(1, $"braking at {most:0.##} m/s² from {speed:0.0} m/s");
+        }
+
+        private static void Tell(int now, string what)
+        {
+            if (now == doing) return;
+            doing = now;
+            if (now == 0 || logs >= 60) return;
+            logs++;
+            Plugin.Log.LogInfo($"Brake assist: {what}");
         }
     }
 
@@ -249,13 +331,13 @@ namespace ShipbreakerVR
 
     // The game sees no thrust and no brake there and would fill the tank meanwhile, which would make braking pay.
     [HarmonyPatch(typeof(ThrustController), "Update")]
-    internal static class SimpleThrustChargePatch
+    internal static class BrakeAssistChargePatch
     {
         private static void Prefix(float ___mCharge, out float __state) => __state = ___mCharge;
 
         private static void Postfix(Rigidbody ___m_Rigidbody, GrabController ___m_GrabController, GrapplingHook ___m_GrapplingHook, ref float ___mCharge, float __state)
         {
-            if (___mCharge > __state && SimpleThrustPatch.Brakes(___m_Rigidbody, ___m_GrabController, ___m_GrapplingHook, __state)) ___mCharge = __state;
+            if (___mCharge > __state && BrakeAssistPatch.Brakes(___m_Rigidbody, ___m_GrabController, ___m_GrapplingHook, __state)) ___mCharge = __state;
         }
     }
 

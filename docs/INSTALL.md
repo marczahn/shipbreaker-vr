@@ -41,6 +41,9 @@ Switch it in the options row "Thrust control type" in the VR options. Hold the l
 - move the controller away from where it was when you pressed it to fly that way,
 - tilt it sideways to roll; the further, the faster.
 
+With the row "Rolling (VTOL)" on *Left stick* you roll with the left stick's left and right instead, without the
+trigger, also with a tool in the left hand (not while a hand holds on); tilting the controller then rolls nothing.
+
 Thrust starts 2 cm away from that point and is full at 10 cm. While the controller is tilted, the hand has to move further: 2.5 cm more per 10 degrees of tilt, so rolling alone gives no thrust. The rows "Thrust deadzone" and "Full thrust at" change
 both; full thrust always stays at least 5 cm beyond the deadzone.
 

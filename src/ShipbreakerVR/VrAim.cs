@@ -64,6 +64,25 @@ namespace ShipbreakerVR
         // together than the game's points (Marc wanted them finer and closer).
         private const int LineDotsBetween = 2;
         private const float DotLift = 0.03f;
+        // The dots on the Splitsaw's line keep one size in the view, as the HUD's marks do (Raik, 2026-12-08: sized in
+        // the world they crowded together near a part and scattered far from it, though they lie at the same angles from
+        // the muzzle): their glow's and core's radius as shares of the distance from the eye, as large as before at
+        // about 1.3 m. They stay on the surface, so the eyes see them where the cut goes.
+        // Raik (2026-12-09): 40% smaller, and as the suit's HUD would put them in: always the same angle apart as seen
+        // from the head (LineDotStep, in degrees), whatever the distance. The line is found from the muzzle at fixed
+        // angles, which seen from the head lie closer together the nearer the part (the hand is in front of the head);
+        // so the dots are laid out anew along each unbroken run of the line, from where it starts. A run breaks where a
+        // sample misses or jumps more than LineJump of its distance from the muzzle (onto another surface).
+        // Raik, the same evening: 30% smaller again, and more even across the dot: less bright in the middle, a little
+        // brighter towards the edge (LineDotProfile), instead of the hot core fading out to nothing.
+        private const float LineDotSize = 0.0025f;
+        private const float LineDotCore = 0.0009f;
+        // How opaque a line dot is from its middle out: (radius as a share of the dot, opacity).
+        private static readonly Vector2[] LineDotProfile = { new Vector2(0f, 0.85f), new Vector2(0.6f, 0.85f), new Vector2(0.85f, 0.6f), new Vector2(1f, 0f) };
+        // The line dots' middle, only a little lighter than the cutter's red.
+        private static readonly Color LineDotCoreColor = new Color(2.5f, 0.55f, 0.4f);
+        private const float LineDotStep = 0.75f;
+        private const float LineJump = 0.06f;
         private const int DotSegments = 16;
 
         // How far in front of the hand a thrown demo charge starts, clear of the player's collider.
@@ -101,6 +120,11 @@ namespace ShipbreakerVR
         private static bool secondBeamDot;
         // The Splitsaw's line where it will cut.
         private static readonly List<Vector3> cutPoints = new List<Vector3>();
+        // The dots on the Splitsaw's line, which keep their size in the view (LineDotSize).
+        private static readonly List<Vector3> lineDots = new List<Vector3>();
+        // Where the Splitsaw's line meets the parts it reaches, in order along it, and which of them begin a run.
+        private static readonly List<Vector3> lineHits = new List<Vector3>();
+        private static readonly List<bool> lineBreaks = new List<bool>();
         private static string beamTarget = "-";
         private static int pointerMask;
         private static Mesh beamMesh;
@@ -113,6 +137,8 @@ namespace ShipbreakerVR
         private static Material tetherMaterial;
         private static Mesh dotMesh;
         private static Material coreMaterial;
+        private static Mesh lineDotMesh;
+        private static Material lineCoreMaterial;
 
         private static readonly AccessTools.FieldRef<CuttingToolController, CuttingController> CuttingControllerOf =
             AccessTools.FieldRefAccess<CuttingToolController, CuttingController>("m_CuttingController");
@@ -355,6 +381,12 @@ namespace ShipbreakerVR
             if (secondBeamVisible && secondTool != EquipmentController.Equipment.DemoCharge && secondPointing)
                 DrawBeam(cmd, eye, scale, secondBeamStart, secondBeamEnd, secondBeamHit, secondBeamNormal, secondTethers, VrDualTools.SecondNode, secondBeamTether, secondTool);
             foreach (var point in cutPoints) DrawImpact(cmd, eye, scale, point, beamMaterial, coreMaterial);
+            // The line dots are the HUD's: they end at the visor's frame, as the grapple's target display does.
+            var visor = Matrix4x4.identity;
+            var visorHead = Vector3.zero;
+            var framed = VrUi.Instance != null && VrUi.Instance.Visor(out visor, out visorHead);
+            foreach (var point in lineDots)
+                if (!framed || VrGrappleReticle.OnVisor(visor, visorHead, point)) DrawLineDot(cmd, eye, point);
             if (beamDot && pointing) DrawImpact(cmd, eye, scale, beamEnd, Beam(tool), Core(tool));
             if (secondBeamDot && secondPointing) DrawImpact(cmd, eye, scale, secondBeamEnd, Beam(secondTool), Core(secondTool));
             if (beamDot && pointing) DrawGrappleMarks(cmd, eye, scale, tool, tethers, beamStart, beamEnd, beamNormal, beamCollider, beamUp);
@@ -406,6 +438,14 @@ namespace ShipbreakerVR
         private static Material Core(EquipmentController.Equipment tool) =>
             tool == EquipmentController.Equipment.GrappleHook ? grappleCoreMaterial : coreMaterial;
 
+        // A dot on the Splitsaw's line, in the cutter's red, of one size in the view.
+        private static void DrawLineDot(CommandBuffer cmd, Vector3 eye, Vector3 point)
+        {
+            var distance = Vector3.Distance(eye, point);
+            DrawDisc(cmd, eye, point, LineDotSize * distance, beamMaterial, lineDotMesh);
+            DrawDisc(cmd, eye, point, LineDotCore * distance, lineCoreMaterial, lineDotMesh);
+        }
+
         private static void DrawImpact(CommandBuffer cmd, Vector3 eye, float scale, Vector3 point, Material glow, Material core)
         {
             var distance = Vector3.Distance(eye, point);
@@ -414,12 +454,44 @@ namespace ShipbreakerVR
         }
 
         // A disc of that radius facing the eye.
-        private static void DrawDisc(CommandBuffer cmd, Vector3 eye, Vector3 point, float radius, Material material)
+        private static void DrawDisc(CommandBuffer cmd, Vector3 eye, Vector3 point, float radius, Material material, Mesh mesh = null)
         {
             var toEye = eye - point;
             if (toEye.sqrMagnitude <= 1e-4f) return;
             var matrix = Matrix4x4.TRS(point + toEye * DotLift, Quaternion.LookRotation(-toEye), Vector3.one * radius);
-            cmd.DrawMesh(dotMesh, matrix, material, 0, 0);
+            cmd.DrawMesh(mesh != null ? mesh : dotMesh, matrix, material, 0, 0);
+        }
+
+        // A flat disc of radius 1 facing along z, in rings whose opacity follows the profile (radius, opacity) from the middle.
+        private static Mesh ProfiledDisc(string name, Vector2[] profile)
+        {
+            var vertices = new List<Vector3> { Vector3.zero };
+            var colors = new List<Color> { new Color(1f, 1f, 1f, profile[0].y) };
+            var triangles = new List<int>();
+            for (var ring = 1; ring < profile.Length; ring++)
+            {
+                var start = vertices.Count;
+                for (var i = 0; i < DotSegments; i++)
+                {
+                    var angle = i * 2f * Mathf.PI / DotSegments;
+                    vertices.Add(new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * profile[ring].x);
+                    colors.Add(new Color(1f, 1f, 1f, profile[ring].y));
+                }
+                for (var i = 0; i < DotSegments; i++)
+                {
+                    var a = start + i;
+                    var b = start + (i + 1) % DotSegments;
+                    if (ring == 1)
+                    {
+                        triangles.AddRange(new[] { 0, a, b });
+                        continue;
+                    }
+                    var c = a - DotSegments;
+                    var d = b - DotSegments;
+                    triangles.AddRange(new[] { c, a, b, c, b, d });
+                }
+            }
+            return new Mesh { name = name, vertices = vertices.ToArray(), colors = colors.ToArray(), triangles = triangles.ToArray() };
         }
 
         // A line is a strip along its direction, turned to face the eye.
@@ -456,6 +528,9 @@ namespace ShipbreakerVR
                 ? VrTetherMode.Targeted(secondBeamStart, secondRotation * Vector3.forward) : null;
             secondBeamDot = secondBeamVisible && secondBeamHit && Dotted(VrDualTools.Second);
             cutPoints.Clear();
+            lineDots.Clear();
+            lineHits.Clear();
+            lineBreaks.Clear();
             if (secondBeamVisible && VrDualTools.Second == EquipmentController.Equipment.CuttingTool)
             {
                 CutLine(secondBeamStart, secondRotation);
@@ -480,6 +555,16 @@ namespace ShipbreakerVR
                 CutLine(beamStart, rotation);
             beamTether = VrTetherMode.Applies(VrToolModels.Equipped) ? VrTetherMode.Targeted(beamStart, rotation * Vector3.forward) : null;
             beamTarget = beamHit ? $"'{hit.collider.name}' (layer {LayerMask.LayerToName(hit.collider.gameObject.layer)}) at {hit.distance:0.00} m" : "nothing";
+        }
+
+        // Where the grapple's laser in the tool hand ends this frame and whether it hits something, for its target display
+        // (VrGrappleReticle); false without the grapple aiming there.
+        public static bool TryGetGrappleBeam(out Vector3 end, out bool hit)
+        {
+            UpdateBeam();
+            end = beamEnd;
+            hit = beamHit;
+            return Aiming && beamVisible && VrToolModels.Equipped == EquipmentController.Equipment.GrappleHook;
         }
 
         // The tools whose laser ends in a dot.
@@ -508,22 +593,28 @@ namespace ShipbreakerVR
             var mask = cutter.RaycastLayerMask;
             var toLaser = rotation * Quaternion.Inverse(camera.transform.rotation);
             var valid = 0;
+            var broken = true;
             for (var k = 0; k < points.Length; k++)
             {
                 var isValid = Valid(points[k]);
                 if (isValid) valid++;
                 if (k == points.Length - 1)
                 {
-                    if (isValid) AddCutPoint(camera, toLaser, start, points[k].ScreenPosition, range, mask);
+                    if (isValid) AddCutPoint(camera, toLaser, start, points[k].ScreenPosition, range, mask, ref broken);
                     break;
                 }
-                if (!isValid && !Valid(points[k + 1])) continue;
+                if (!isValid && !Valid(points[k + 1]))
+                {
+                    broken = true;
+                    continue;
+                }
                 for (var i = 0; i <= LineDotsBetween; i++)
                     AddCutPoint(camera, toLaser, start,
-                        Vector3.Lerp(points[k].ScreenPosition, points[k + 1].ScreenPosition, i / (LineDotsBetween + 1f)), range, mask);
+                        Vector3.Lerp(points[k].ScreenPosition, points[k + 1].ScreenPosition, i / (LineDotsBetween + 1f)), range, mask, ref broken);
             }
-            cutLineInfo = $"{points.Length} edge points of the game, {valid} on the {cutTargets.Count} part(s) the cut reaches, {cutPoints.Count} dots";
-            if (!loggedCutLine && cutPoints.Count > 0)
+            SpaceLineDots();
+            cutLineInfo = $"{points.Length} edge points of the game, {valid} on the {cutTargets.Count} part(s) the cut reaches, {lineHits.Count} hits, {lineDots.Count} dots";
+            if (!loggedCutLine && lineDots.Count > 0)
             {
                 loggedCutLine = true;
                 Plugin.Log.LogInfo($"Splitsaw line: {cutLineInfo}");
@@ -535,12 +626,58 @@ namespace ShipbreakerVR
 
         // A dot where the ray through that screen point of the cutter's camera, turned onto the laser, meets a part the
         // cut reaches.
-        private static void AddCutPoint(Camera camera, Quaternion toLaser, Vector3 start, Vector3 screen, float range, int mask)
+        // broken: whether the line broke since the last hit; a hit after it begins a run.
+        private static void AddCutPoint(Camera camera, Quaternion toLaser, Vector3 start, Vector3 screen, float range, int mask, ref bool broken)
         {
             var direction = toLaser * camera.ScreenPointToRay(screen).direction;
-            if (!Physics.Raycast(start, direction, out var hit, range, mask)) return;
-            var part = hit.collider.GetComponentInParent<StructurePart>();
-            if (part != null && cutTargets.Contains(part)) cutPoints.Add(hit.point);
+            StructurePart part = null;
+            if (Physics.Raycast(start, direction, out var hit, range, mask)) part = hit.collider.GetComponentInParent<StructurePart>();
+            if (part == null || !cutTargets.Contains(part))
+            {
+                broken = true;
+                return;
+            }
+            if (!broken && lineHits.Count > 0)
+            {
+                var last = lineHits[lineHits.Count - 1];
+                var far = Mathf.Max(Vector3.Distance(start, last), hit.distance);
+                if ((hit.point - last).magnitude > LineJump * far) broken = true;
+            }
+            lineHits.Add(hit.point);
+            lineBreaks.Add(broken);
+            broken = false;
+        }
+
+        // The dots along each run of the line, LineDotStep apart as seen from the head, the first where the run begins.
+        private static void SpaceLineDots()
+        {
+            lineDots.Clear();
+            var vr = VrCamera.Instance;
+            if (vr == null)
+            {
+                lineDots.AddRange(lineHits);
+                return;
+            }
+            var head = vr.transform.position;
+            var carry = 0f;
+            for (var i = 0; i < lineHits.Count; i++)
+            {
+                if (i == 0 || lineBreaks[i])
+                {
+                    lineDots.Add(lineHits[i]);
+                    carry = LineDotStep;
+                    continue;
+                }
+                var from = lineHits[i - 1];
+                var to = lineHits[i];
+                var angle = Vector3.Angle(from - head, to - head);
+                while (carry <= angle)
+                {
+                    lineDots.Add(Vector3.Lerp(from, to, angle > 1e-4f ? carry / angle : 1f));
+                    carry += LineDotStep;
+                }
+                carry -= angle;
+            }
         }
 
         private static bool Cast(Vector3 start, Quaternion rotation, out Vector3 end, out RaycastHit hit)
@@ -619,6 +756,8 @@ namespace ShipbreakerVR
                 dotTriangles[i * 3 + 2] = (i + 1) % DotSegments + 1;
             }
             dotMesh = new Mesh { name = "ShipbreakerVR Aim Dot", vertices = dotVertices, colors = dotColors, triangles = dotTriangles };
+            lineDotMesh = ProfiledDisc("ShipbreakerVR Line Dot", LineDotProfile);
+            lineCoreMaterial = VrUtil.DepthTestedMaterial(LineDotCoreColor);
 
             // A flat ring of radius 1 facing along z.
             var vertices = new Vector3[RingSegments * 2];
@@ -647,7 +786,7 @@ namespace ShipbreakerVR
         public static void Release()
         {
             if (aim != null) Object.Destroy(aim.gameObject);
-            foreach (var o in new Object[] { beamMesh, beamMaterial, grappleMaterial, grappleCoreMaterial, ringMesh, tetherMaterial, dotMesh, coreMaterial })
+            foreach (var o in new Object[] { beamMesh, beamMaterial, grappleMaterial, grappleCoreMaterial, ringMesh, tetherMaterial, dotMesh, coreMaterial, lineDotMesh, lineCoreMaterial })
                 if (o != null) Object.Destroy(o);
             aim = null;
             throwOrigin = null;
@@ -660,9 +799,14 @@ namespace ShipbreakerVR
             tetherMaterial = null;
             dotMesh = null;
             coreMaterial = null;
+            lineDotMesh = null;
+            lineCoreMaterial = null;
             beamCollider = secondBeamCollider = null;
             VrGrappleMarks.Release();
             cutPoints.Clear();
+            lineDots.Clear();
+            lineHits.Clear();
+            lineBreaks.Clear();
         }
 
         // For the F8 dump.

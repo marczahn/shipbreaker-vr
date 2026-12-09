@@ -96,6 +96,7 @@ namespace ShipbreakerVR
             ("nacelle switches", VrNacelle.LateUpdate),
             ("hands", VrHands.LateUpdate),
             ("arm push", VrArmPush.LateUpdate),
+            ("tool push", VrToolPush.LateUpdate),
             ("crosshair", VrCrosshair.LateUpdate),
             ("local suit joints", VrSuitLocal.LateUpdate),
         };
@@ -112,6 +113,7 @@ namespace ShipbreakerVR
             ("loose tools", VrLooseTools.Place),
             ("belt grapple", VrBeltGrapple.Update),
             ("detonator lights", VrDetonatorLights.Update),
+            ("motion vignette", VrVignette.Measure),
         };
 
         // From the VR camera's Update, FixedUpdate and LateUpdate, and from FollowGameCamera once the rig is placed.

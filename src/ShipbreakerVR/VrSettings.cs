@@ -25,6 +25,7 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> PerformanceOverlay;
         public static ConfigEntry<bool> UiInVr;
         public static ConfigEntry<float> HudDistance;
+        public static ConfigEntry<float> HudBend;
         public static ConfigEntry<float> MonitorSharpness;
         public static ConfigEntry<float> HudHeight;
         public static ConfigEntry<float> HudScale;
@@ -44,6 +45,8 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> ToolPhysics;
         public static ConfigEntry<bool> BodyPhysics;
         public static ConfigEntry<bool> BodyTracking;
+        public static ConfigEntry<bool> BodyTrackingArms;
+        public static ConfigEntry<bool> BodyTrackingRoll;
         public static ConfigEntry<bool> ShaftPull;
         public static ConfigEntry<bool> ShaftPullTools;
         public static ConfigEntry<VrGrappleSwing.Mode> GrappleMode;
@@ -67,6 +70,14 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> NearLampShadows;
         public static ConfigEntry<VrControls.Scheme> ControlScheme;
         public static ConfigEntry<VrControls.Turning> TurnMode;
+        public static ConfigEntry<VrControls.TurnStyle> TurnStyle;
+        public static ConfigEntry<float> TurnSpeedDegrees;
+        public static ConfigEntry<float> TurnStepDegrees;
+        public static ConfigEntry<bool> TurnSpeedTaken;
+        public static ConfigEntry<VrVignette.Strength> Vignette;
+        public static ConfigEntry<bool> BrakeAssist;
+        public static ConfigEntry<VrControls.MoveAim> ShooterAim;
+        public static ConfigEntry<VrControls.VtolRoll> VtolRollWay;
         public static ConfigEntry<VrControls.TurnAxis> TurnAround;
         public static ConfigEntry<float> ThrustDeadzone;
         public static ConfigEntry<float> ThrustFull;
@@ -84,10 +95,12 @@ namespace ShipbreakerVR
         public static ConfigEntry<bool> Climbing;
         public static ConfigEntry<bool> HandGestures;
         public static ConfigEntry<bool> ShoulderStow;
-        public static ConfigEntry<bool> UprightBody;
         public static ConfigEntry<bool> Stabilized;
         public static ConfigEntry<VrToolBelt.Handed> Handedness;
         public static ConfigEntry<VrChargeByHand.Placing> ChargePlacing;
+        public static ConfigEntry<bool> GrappleTargetDisplay;
+        public static ConfigEntry<float> TargetDepthNear;
+        public static ConfigEntry<float> TargetDepthFar;
         public static ConfigEntry<bool> Diagnostics;
         public static ConfigEntry<bool> TestMode;
         public static ConfigEntry<bool> MockRuntime;
@@ -165,27 +178,44 @@ namespace ShipbreakerVR
                 (new[] { "Low", "Off", "Game default" }, new[] { "Niedrig", "Aus", "Spielstandard" }),
                 "Low is half resolution and few steps, as the game uses it in the bay; the station asks for full resolution and 16 steps, which costs a lot of GPU time at VR resolution.");
             SuitQuality = Bind("Bild", "Anzugqualitaet", VrSuitLocal.Quality.Originalarme,
-                ("The player's new body (prototype): the new suit with the game's own arms, or off for the game's own body.",
-                    "Der neue Körper des Spielers (Prototyp): der neue Anzug mit den Armen des Spiels, oder aus für den Körper des Spiels."),
-                (new[] { "Off", "New body (prototype)" }, new[] { "Aus", "Neuer Körper (Prototyp)" }),
+                ("Which body you have: none (only arms and hands), the game's own, or the new body (prototype): the new suit with the game's own arms.",
+                    "Welchen Körper du hast: keinen (nur Arme und Hände), den des Spiels oder den neuen Körper (Prototyp): den neuen Anzug mit den Armen des Spiels."),
+                (new[] { "None", "Game's body", "New body (prototype)" }, new[] { "Kein Körper", "Körper des Spiels", "Neuer Körper (Prototyp)" }),
                 "Files in BepInEx\\plugins\\ShipbreakerVR\\Anzug.");
 
             ControlScheme = Bind("Steuerung", "Controllersteuerung", VrControls.Scheme.Vtol,
-                ("VTOL: hold the left trigger, moving the controller thrusts that way, tilting it sideways rolls. Shooter: the left stick thrusts forward, back, left and right, as strongly as you push it; forward is where the left controller points, so tilt it up or down to thrust up or down; with the left trigger held, left and right roll. Both: right stick turns and pitches, Y brakes. Off if you fly with mouse and keyboard or a gamepad.",
-                    "VTOL: Linken Trigger halten, Controller verschieben gibt Schub in diese Richtung, seitlich Kippen rollt. Shooter: Der linke Stick gibt Schub nach vorne, hinten, links und rechts, so stark du ihn drückst; vorne ist, wohin der linke Controller zeigt, also nach oben oder unten kippen für Schub nach oben oder unten; mit gehaltenem linken Trigger rollt links und rechts. Beide: Rechter Stick dreht und neigt, Y bremst. Aus, wenn du mit Maus und Tastatur oder Gamepad fliegst."),
+                ("VTOL: hold the left trigger, moving the controller thrusts that way, tilting it sideways rolls (or the left stick, see Rolling (VTOL)). Shooter: the left stick thrusts forward, back, left and right, as strongly as you push it; forward is where the left controller points, so tilt it up or down to thrust up or down; with the left trigger held, left and right roll. Both: right stick turns and pitches, Y brakes. Off if you fly with mouse and keyboard or a gamepad.",
+                    "VTOL: Linken Trigger halten, Controller verschieben gibt Schub in diese Richtung, seitlich Kippen rollt (oder der linke Stick, siehe Rollen (VTOL)). Shooter: Der linke Stick gibt Schub nach vorne, hinten, links und rechts, so stark du ihn drückst; vorne ist, wohin der linke Controller zeigt, also nach oben oder unten kippen für Schub nach oben oder unten; mit gehaltenem linken Trigger rollt links und rechts. Beide: Rechter Stick dreht und neigt, Y bremst. Aus, wenn du mit Maus und Tastatur oder Gamepad fliegst."),
                 (new[] { "Off", "VTOL (trigger)", "Shooter (stick)" }, new[] { "Aus", "VTOL (Trigger)", "Shooter (Stick)" }),
                 "While the left hand holds a tool or holds on, it works that instead.");
+            // Replaced by Drehart, Drehgeschwindigkeit and Drehschritt (Raik, 2026-12-07); kept so an older choice is taken over.
             TurnMode = Bind("Steuerung", "Drehen", VrControls.Turning.Fliessend,
-                ("How the right stick turns you when flying with the controllers: smoothly, or in steps of 30, 45 or 90 degrees per flick. Steps are easier on the stomach.",
-                    "Wie der rechte Stick dich beim Fliegen mit den Controllern dreht: fließend oder in Schritten von 30, 45 oder 90 Grad pro Antippen. Schritte sind magenfreundlicher."),
-                (new[] { "Smooth", "30°", "45°", "90°" }, new[] { "Fließend", "30°", "45°", "90°" }));
+                "Replaced by Steuerung/Drehart and Steuerung/Drehschritt and no longer used; kept so that an older choice is taken over. Values: Fliessend, Snap30, Snap45, Snap90.");
+            TurnStyle = Bind("Steuerung", "Drehart", TurnMode.Value == VrControls.Turning.Fliessend ? VrControls.TurnStyle.Stufenlos : VrControls.TurnStyle.Schritte,
+                ("How the right stick turns you when flying with the controllers: smoothly, as fast as the row below says, or in steps, each flick as far as the row below says. Steps are easier on the stomach.",
+                    "Wie der rechte Stick dich beim Fliegen mit den Controllern dreht: stufenlos, so schnell wie die Zeile darunter sagt, oder in Schritten, jedes Antippen so weit wie die Zeile darunter sagt. Schritte sind magenfreundlicher."),
+                (new[] { "Smooth", "Snap" }, new[] { "Stufenlos", "In Schritten" }));
+            TurnSpeedDegrees = Bind("Steuerung", "Drehgeschwindigkeit", 60f,
+                ("How fast the right stick turns you with smooth turning, pushed all the way, in degrees per second.",
+                    "Wie schnell dich der rechte Stick beim stufenlosen Drehen dreht, ganz durchgedrückt, in Grad pro Sekunde."),
+                "In degrees per second. Taken once from the game's mouse sensitivity (47.5 times it), as before.", Between(10f, 240f));
+            TurnSpeedTaken = Bind("Steuerung", "DrehgeschwindigkeitUebernommen", false,
+                "Whether Drehgeschwindigkeit was taken once from the game's mouse sensitivity, as turning was before it had its own setting.");
+            TurnStepDegrees = Bind("Steuerung", "Drehschritt", TurnMode.Value == VrControls.Turning.Snap30 ? 30f : TurnMode.Value == VrControls.Turning.Snap90 ? 90f : 45f,
+                ("How far one flick of the right stick turns you with snap turning, in degrees.",
+                    "Wie weit dich ein Antippen des rechten Sticks beim Drehen in Schritten dreht, in Grad."),
+                "In degrees.", Between(10f, 90f));
+            Vignette = Bind("Anzeige", "Bewegungsvignette", VrVignette.Strength.Aus,
+                ("Darkens the edge of your view while you turn or are moved, so you see only the middle clearly; it fades in and out over about a quarter of a second, the more the faster you turn or speed up. Light leaves about 85 % of the view free, Medium about 70 %, Strong about 55 %. Helps many people who get queasy.",
+                    "Dunkelt den Rand deines Sichtfelds ab, während du dich drehst oder bewegt wirst, sodass du nur die Mitte scharf siehst; sie blendet in etwa einer Viertelsekunde ein und aus, stärker, je schneller du dich drehst oder beschleunigst. Leicht lässt etwa 85 % des Sichtfelds frei, Mittel etwa 70 %, Stark etwa 55 %. Hilft vielen, denen schnell übel wird."),
+                (new[] { "Off", "Light", "Medium", "Strong" }, new[] { "Aus", "Leicht", "Mittel", "Stark" }));
             TurnAround = Bind("Steuerung", "DrehenUm", VrControls.TurnAxis.Kopf,
                 ("What the right stick turns you left and right around when flying: your head's up, so you turn where you look, or your body's, so looking up or down does not tip the turn.",
                     "Worum der rechte Stick dich beim Fliegen nach links und rechts dreht: um die Hochachse des Kopfes, also dorthin, wohin du schaust, oder um die des Körpers, sodass Hoch- oder Runterschauen die Drehung nicht kippt."),
                 (new[] { "Head", "Body" }, new[] { "Kopf", "Körper" }));
             Stabilized = Bind("Steuerung", "Stabilisierung", false,
-                ("For those who lose their bearings quickly: you never roll or tip over sideways, head up and feet down, neither by yourself nor by what happens in the game. The right stick turns you left and right around the horizon's up, wherever you look, and tips your view up and down as a mouse does in a shooter (at most 85 degrees). Thrust in every direction stays. Off: you turn freely.",
-                    "Für alle, die schnell die Orientierung verlieren: Du rollst und kippst nie zur Seite, Kopf oben, Beine unten, weder selbst noch durch das Spielgeschehen. Der rechte Stick dreht dich nach links und rechts immer um die Senkrechte des Horizonts, egal wohin du schaust, und neigt deinen Blick nach oben und unten wie die Maus in einem Shooter (höchstens 85 Grad). Schub in alle Richtungen bleibt. Aus: Du drehst dich frei."));
+                ("Keep level. For those who lose their bearings quickly: you never roll or tip over sideways, head up and feet down, neither by yourself nor by what happens in the game. The right stick turns you left and right around the horizon's up, wherever you look, and tips your view up and down as a mouse does in a shooter (at most 85 degrees). Thrust in every direction stays. Off: you turn freely.",
+                    "Horizont halten. Für alle, die schnell die Orientierung verlieren: Du rollst und kippst nie zur Seite, Kopf oben, Beine unten, weder selbst noch durch das Spielgeschehen. Der rechte Stick dreht dich nach links und rechts immer um die Senkrechte des Horizonts, egal wohin du schaust, und neigt deinen Blick nach oben und unten wie die Maus in einem Shooter (höchstens 85 Grad). Schub in alle Richtungen bleibt. Aus: Du drehst dich frei."));
             ThrustDeadzone = Bind("Steuerung", "SchubTotzone", 2f,
                 ("How far you move the left controller from where you pressed the trigger before thrust starts. Raise it if you drift without meaning to.",
                     "Wie weit du den linken Controller von dort, wo du den Trigger gedrückt hast, bewegen musst, bevor Schub einsetzt. Erhöhen, wenn du ungewollt driftest."),
@@ -231,13 +261,20 @@ namespace ShipbreakerVR
                 ("How demo charges are put on. Either way you take a charge from behind your back into your hand as a thing of its own, and the detonator from your hip into the other hand; bring the charge to the wall and let go, and it goes on as you hold it, the line on it shows the cut. Automatic adds the game's preview: it shows where the charge goes on, at the wall you hold it to, or else where you point; the trigger puts it on there, and with the grip kept squeezed the next charge comes into your hand. A red preview means the place is taken. Manual: no preview, no trigger. Let go away from a wall, a charge floats with extended tool physics, and goes back behind your back without.",
                     "Wie Sprengsätze angebracht werden. In beiden Fällen nimmst du einen Sprengsatz hinter dem Rücken als eigenes Objekt in die Hand und den Zünder von der Hüfte in die andere; du führst den Sprengsatz an die Wand und lässt los, er wird so gesetzt, wie du ihn hältst, die Linie darauf zeigt den Schnitt. Automatisch zeigt dazu die Vorschau des Spiels, wo er hinkommt: an der Wand, an die du ihn hältst, sonst dort, wohin du zeigst; der Trigger setzt ihn dort an, und hältst du den Grip weiter gedrückt, kommt der nächste Sprengsatz in die Hand. Eine rote Vorschau heißt: Der Platz ist belegt. Manuell: keine Vorschau, kein Trigger. Fern einer Wand losgelassen schwebt er mit erweiterter Werkzeugphysik, ohne sie kommt er zurück hinter den Rücken."),
                 (new[] { "Automatic", "Manual" }, new[] { "Automatisch", "Manuell" }));
+            GrappleTargetDisplay = Bind("Steuerung", "ZielanzeigeGreifer", true,
+                ("The grapple's crosshair from the flat game, with its distance and its colors for in range, out of range and not hookable, shows where the grapple's laser hits instead of in the middle of the view, as if projected onto the visor. Near targets it lies at their depth, far ones at infinity; at the edge of the HUD it is cut off. Off: hidden while the hand aims, as before.",
+                    "Das Zielkreuz des Greifers aus der Flachansicht, mit Entfernung und seinen Farben für in Reichweite, zu weit und nicht greifbar, erscheint dort, wo der Laser des Greifers auftrifft, statt in der Mitte des Blicks, wie aufs Visier projiziert. Bei nahen Zielen liegt es in ihrer Tiefe, bei fernen im Unendlichen; am Rand des HUDs wird es abgeschnitten. Aus: ausgeblendet, solange die Hand zielt, wie bisher."),
+                "Needs ZielenMitHand. Depth: ZielanzeigeTiefeNah and ZielanzeigeTiefeFern.");
+            TargetDepthNear = Bind("Steuerung", "ZielanzeigeTiefeNah", 5f,
+                "Grapple target display (ZielanzeigeGreifer): up to this distance of the laser's point (m) the display lies at the point's depth; beyond it glides to infinity.",
+                new AcceptableValueRange<float>(0.5f, 50f));
+            TargetDepthFar = Bind("Steuerung", "ZielanzeigeTiefeFern", 10f,
+                "Grapple target display (ZielanzeigeGreifer): from this distance of the laser's point (m) on, and when the laser hits nothing, the display lies at infinity.",
+                new AcceptableValueRange<float>(1f, 100f));
             Handedness = Bind("Steuerung", "Haendigkeit", VrToolBelt.Handed.Rechts,
                 ("Where the tools and the backpack sit on your body. Right-handed: grapple at the right hip, cutter over the right shoulder, detonator at the left hip, backpack over the left shoulder, scanner at the right and flashlight at the left of the helmet. Left-handed: all of it mirrored. The demo charges are behind the lower back either way.",
                     "Wo Werkzeuge und Rucksack am Körper sitzen. Rechtshänder: Greifer an der rechten Hüfte, Cutter über der rechten Schulter, Zünder an der linken Hüfte, Rucksack über der linken Schulter, Scanner rechts und Lampe links am Helm. Linkshänder: alles gespiegelt. Die Sprengsätze sitzen in beiden Fällen hinter dem unteren Rücken."),
                 (new[] { "Right-handed", "Left-handed" }, new[] { "Rechtshänder", "Linkshänder" }));
-            UprightBody = Bind("Steuerung", "OberkoerperAufrecht", true,
-                ("Your body stays upright and faces your hands while you look around, and follows your head when you lean, so the hands reach the controllers the same way wherever you look. Off: the body turns with every look and stays put when you lean, as before.",
-                    "Dein Körper bleibt aufrecht und zu deinen Händen gewandt, während du dich umschaust, und geht mit, wenn du dich vorbeugst: Die Hände reichen gleich weit, egal wohin du schaust. Aus: Der Körper dreht sich wie bisher mit jedem Blick mit und bleibt stehen, wenn du dich vorbeugst."));
 
             Diagnostics = Bind("Debug", "Diagnose", false,
                 "For finding problems: Tasten/Diagnose (F8, or B and Y together) writes what is drawn around the player into the log and saves screenshots next to it (also on its own 6 s after entering the Hab), load screens are logged frame by frame, and frame times are logged every 30 s.");
@@ -263,11 +300,15 @@ namespace ShipbreakerVR
             MonitorSharpness = Bind("Anzeige", "MonitorSchaerfe", 1.5f,
                 ("How much sharper the station's screens (while you use them), the loading screens and the HUD in a shift are drawn. 1 is off, higher costs more performance.",
                     "Wie viel schärfer die Bildschirme der Station (während du sie benutzt), die Ladebildschirme und das HUD in der Schicht gezeichnet werden. 1 ist aus, höher kostet mehr Leistung."),
-                "Times the window's size, at most 4096 wide.", Between(1f, 2f));
+                "Times the window's size (a window less than 1440 high counts as 1440 high), at most 4096 wide.", Between(1f, 2f));
             HudDistance = Bind("Anzeige", "HudAbstand", 1.5f,
                 ("How far in front of your eyes the visor display floats. Change it if reading the display or switching focus between it and the world is uncomfortable.",
                     "Wie weit die Visieranzeige vor den Augen schwebt. Anpassen, wenn das Lesen der Anzeige oder der Blickwechsel zwischen ihr und der Welt unangenehm ist."),
                 "In meters.", Between(0.5f, 3f));
+            HudBend = Bind("Anzeige", "VisierBiegung", 0.05f,
+                ("How much the visor display curves like the helmet glass: the middle stays, the corners reach out the furthest. 0 is flat.",
+                    "Wie stark sich die Visieranzeige wie das Helmglas wölbt: Die Mitte bleibt, die Ecken reichen am weitesten nach außen. 0 ist flach."),
+                "0.05 is light, 0.11 clearly bent.", Between(0f, 0.15f));
             HudScale = Bind("Anzeige", "VisierGroesse", 0.55f,
                 ("Size of the visor display. At 1 markers sit exactly on their objects, but the corners are outside your view. Smaller: everything in view, markers slightly offset.",
                     "Größe der Visieranzeige. Bei 1 sitzen Markierungen genau auf den Objekten, die Ecken liegen aber außerhalb des Blickfelds. Kleiner: alles im Blick, Markierungen leicht versetzt."),
@@ -291,9 +332,24 @@ namespace ShipbreakerVR
                 "While it is on, frame times are also logged every 30 s, as with Debug/Diagnose.");
             FlipUi = Bind("Anzeige", "UiSpiegeln", false, "Flip the UI vertically in case it is upside down.");
             ThrustMode = Bind("Steuerung", "Schubmodus", VrFlightComfort.Thrust.Standard,
-                ("What happens when you stop thrusting. Simple: thrust only lasts while you hold it, you brake to a stop by yourself at a third of the brake's strength and fuel, not while holding on or with the grapple. Standard: as in the game, its auto brake slows you to 1 m/s after 3 seconds. Realistic: no auto brake, you keep your speed, and straightening up (left stick pressed in) costs fuel as the maneuvering thrusters do and goes no faster than they could turn you; the brake (Y) is the thrusters' too: no harder than thrusting against your way, for the fuel that takes, so braking takes clearly longer.",
-                    "Was passiert, wenn du keinen Schub gibst. Einfach: Schub wirkt nur, solange du ihn hältst, du bremst von selbst bis zum Stillstand, mit einem Drittel der Bremskraft und des Treibstoffs, nicht beim Festhalten oder mit dem Grappler. Standard: wie im Spiel, seine automatische Bremse verlangsamt dich nach 3 Sekunden auf 1 m/s. Realistisch: keine automatische Bremse, du behältst dein Tempo, und das Aufrichten (linken Stick drücken) kostet Treibstoff wie die Manöverdüsen und geht nicht schneller, als sie dich drehen könnten; auch die Bremse (Y) sind die Düsen: nicht stärker als voller Schub gegen deine Flugrichtung, für den Treibstoff, den das kostet, Bremsen dauert also deutlich länger."),
-                (new[] { "Simple", "Standard", "Realistic" }, new[] { "Einfach", "Standard", "Realistisch" }));
+                ("What happens when you stop thrusting. Standard: as in the game, its auto brake slows you to 1 m/s after 3 seconds. Realistic: no auto brake, you keep your speed, and straightening up (left stick pressed in) costs fuel as the maneuvering thrusters do and goes no faster than they could turn you; the brake (Y) is the thrusters' too: no harder than thrusting against your way, for the fuel that takes, so braking takes clearly longer.",
+                    "Was passiert, wenn du keinen Schub gibst. Standard: wie im Spiel, seine automatische Bremse verlangsamt dich nach 3 Sekunden auf 1 m/s. Realistisch: keine automatische Bremse, du behältst dein Tempo, und das Aufrichten (linken Stick drücken) kostet Treibstoff wie die Manöverdüsen und geht nicht schneller, als sie dich drehen könnten; auch die Bremse (Y) sind die Düsen: nicht stärker als voller Schub gegen deine Flugrichtung, für den Treibstoff, den das kostet, Bremsen dauert also deutlich länger."),
+                (new[] { "Simple", "Standard", "Realistic" }, new[] { "Einfach", "Standard", "Realistisch" }),
+                "Einfach is no longer offered: it became Komfort's brake assist (Steuerung/Bremshilfe) with Standard.");
+            // Raik, 2026-12-07: the old Simple thrust is brake assist now, a comfort switch of its own.
+            BrakeAssist = Bind("Steuerung", "Bremshilfe", ThrustMode.Value == VrFlightComfort.Thrust.Einfach,
+                ("As soon as you stop thrusting, the suit brakes you evenly to a stop by itself. Off: what Thrust complexity says.",
+                    "Sobald du keinen Schub mehr gibst, bremst dich der Anzug automatisch gleichmäßig bis zum Stillstand ab. Aus: Es gilt die Einstellung der Schubkomplexität."),
+                "Brakes as hard as the jetpack thrusts (Y stays the stronger brake), for the fuel thrusting would take; also with the grapple's beam on. Reeling in with the grapple it lets you go up to 15 m/s and brakes again once you let go of the reel. After pushing off with a hand you drift freely for 2 seconds first. Never while a hand holds on.");
+            if (ThrustMode.Value == VrFlightComfort.Thrust.Einfach) ThrustMode.Value = VrFlightComfort.Thrust.Standard;
+            ShooterAim = Bind("Steuerung", "Bewegungsausrichtung", VrControls.MoveAim.Controller,
+                ("With Shooter (stick): which way is forward for the left stick. Controller: where the controller points, tilted up or down it thrusts up or down. Head: where you look, up and down too.",
+                    "Mit Shooter (Stick): Wohin vorne für den linken Stick ist. Controller: wohin der Controller zeigt, nach oben oder unten gekippt gibt er Schub nach oben oder unten. Kopf: wohin du schaust, auch nach oben und unten."),
+                (new[] { "Controller", "Head" }, new[] { "Controller", "Kopf" }));
+            VtolRollWay = Bind("Steuerung", "RollenVtol", VrControls.VtolRoll.Handgelenk,
+                ("With VTOL (trigger): what rolls you. Wrist: hold the left trigger and tilt the controller sideways. Left stick: push it left or right, no trigger needed, also with a tool in the left hand; tilting the hand then rolls nothing. No effect with Shooter or Off.",
+                    "Mit VTOL (Trigger): Womit du rollst. Handgelenk: Linken Trigger halten und den Controller seitlich kippen. Linker Stick: Nach links oder rechts drücken, ohne Trigger, auch mit Werkzeug in der linken Hand; Kippen der Hand rollt dann nicht. Bei Shooter oder Aus ohne Wirkung."),
+                (new[] { "Wrist", "Left stick" }, new[] { "Handgelenk", "Linker Stick" }));
             // Test (Raik, 2026-11-14): whether twisting the arms at a large part turns the body, and from how far.
             ClimbTurning = Bind("Steuerung", "Hangeln", VrClimb.Turning.Einfach,
                 ("How the body moves when both hands hold the same large part that moves. Simple: you move along it but never turn or swing round; you stay level as you are. Realistic: twisting your arms against each other turns you round the part as far as its weight lets you, past a dead zone (Climbing turn dead zone); and your body has inertia: your arms move it only with their force (Arm force), and taking hold it glides on a little (Catch force). Hachimaki: as Realistic, and with one hand on a fixed hold your way past it is not stopped but swings you round the hand, your view with it; hold the trigger too and the hand stays as it is, turn it and your body slowly turns after it. With both hands on fixed holds, holding a trigger lets you tip your body by tipping the wrists as well. Not for sensitive stomachs.",
@@ -334,9 +390,17 @@ namespace ShipbreakerVR
             BodyTracking = Bind("Experimente", "Koerpertracking", false,
                 ("Experimental. The suit's body stands as your real body does: it faces where your chest faces while your head turns freely, and it bends forward with you, the hips staying back. Needs the headset's body tracking, handed on to the PC (OpenXR XR_FB_body_tracking). Tested only with a Quest 3 over Virtual Desktop: allow body tracking on the headset and switch on \"Forward tracking data to PC\" in Virtual Desktop (its two sub-switches are not needed). Restart the game after switching this on. Without the data nothing changes.",
                     "Experimentell. Der Körper im Anzug steht wie dein echter Körper: Er zeigt dorthin, wohin deine Brust zeigt, während sich der Kopf frei dreht, und beugt sich mit dir nach vorn, die Hüfte bleibt hinten. Braucht das Körper-Tracking des Headsets, an den PC weitergegeben (OpenXR XR_FB_body_tracking). Nur mit Quest 3 über Virtual Desktop getestet: Körper-Tracking am Headset erlauben und in Virtual Desktop \"Forward tracking data to PC\" einschalten (die beiden Unterschalter braucht es nicht). Nach dem Einschalten das Spiel neu starten. Ohne die Daten ändert sich nichts."));
+            // Experimental (Raik, 2026-12-07; LeanRoll, VrControls.RollFromLean).
+            BodyTrackingRoll = Bind("Experimente", "KoerpertrackingRollen", false,
+                ("Experimental, with body tracking on. Lean sideways more than 8 degrees and the suit rolls that way around its long axis, as tilting the hand with the trigger held does: the further you lean, the faster, full speed at 25 degrees. Not while a hand holds on, not with Keep level. Off: leaning only bends the suit's body.",
+                    "Experimentell, mit Bodytracking an. Neigst du dich mehr als 8 Grad zur Seite, rollt der Anzug in diese Richtung um seine Längsachse, wie beim Kippen der Hand mit gehaltenem Trigger: je weiter du dich neigst, desto schneller, volle Geschwindigkeit ab 25 Grad. Nicht, solange eine Hand sich festhält, nicht mit Horizont halten. Aus: Neigen beugt nur den Körper des Anzugs."));
+            // Experimental (VrBodyTracking.ArmsWanted, VrHands.Elbow).
+            BodyTrackingArms = Bind("Experimente", "KoerpertrackingArme", false,
+                ("Experimental, with body tracking on. The suit's elbows bend the way your real elbows do, as the headset's body tracking sees them, instead of a guess from your hands. Your hands stay on the controllers; only the way the elbow points is taken. With the arm straight, and without the data, the guess as before. Off: the guess.",
+                    "Experimentell, mit Bodytracking an. Die Ellenbogen des Anzugs zeigen dorthin, wohin deine echten Ellenbogen zeigen, so wie das Körper-Tracking des Headsets sie sieht, statt geschätzt aus deinen Händen. Deine Hände bleiben an den Controllern; übernommen wird nur, wohin der Ellenbogen zeigt. Bei gestrecktem Arm und ohne die Daten wie bisher geschätzt. Aus: geschätzt."));
             ToolPhysics = Bind("Steuerung", "ErweiterteWerkzeugphysik", false,
-                ("Extended tool physics. On: the cutter and the grapple bump into things instead of going through them and have weight (Tool weight); let go away from their place on the body they float on a line to the hip, and a demo charge let go floats where it is, until you put them back by hand. Off: as in the game, and a tool or a demo charge let go is back at its place on the body.",
-                    "Erweiterte Werkzeugphysik. An: Cutter und Grappler stoßen an, statt durch Dinge hindurchzugehen, und haben Gewicht (Werkzeuggewicht); abseits ihres Platzes am Körper losgelassen schweben sie an einer Leine zur Hüfte, und ein losgelassener Sprengsatz schwebt, wo er ist, bis du sie von Hand zurücksteckst. Aus: wie im Spiel, und ein losgelassenes Werkzeug oder ein losgelassener Sprengsatz ist wieder an seinem Platz am Körper."));
+                ("Extended tool physics. On: the cutter and the grapple bump into things instead of going through them and have weight (Tool weight); let go away from their place on the body they float on a line to the hip, and a demo charge let go floats where it is, until you put them back by hand. Swung or thrust against loose things they knock them aside, harder than a hand: light things fly off, heavier ones get a blow. Off: as in the game, and a tool or a demo charge let go is back at its place on the body.",
+                    "Erweiterte Werkzeugphysik. An: Cutter und Grappler stoßen an, statt durch Dinge hindurchzugehen, und haben Gewicht (Werkzeuggewicht); abseits ihres Platzes am Körper losgelassen schweben sie an einer Leine zur Hüfte, und ein losgelassener Sprengsatz schwebt, wo er ist, bis du sie von Hand zurücksteckst. Geschwungen oder gestoßen schlagen sie lose Dinge weg, kräftiger als eine Hand: Leichtes fliegt davon, Schwereres bekommt einen Stoß. Aus: wie im Spiel, und ein losgelassenes Werkzeug oder ein losgelassener Sprengsatz ist wieder an seinem Platz am Körper."));
             BodyPhysics = Bind("Steuerung", "ErweiterteKoerperphysik", false,
                 ("Extended body physics. On: your arms push small loose things, your chest has a slim shape of its own down to the hip, so you no longer fit through every hole your head passes, and what you throw pushes your body back as much as it takes along (your body weighs 100 kg, with suit, in everything that pushes or pulls it: throwing, the tool's line, climbing, pushing parts): a tool thrown forward pushes you gently back, and its line catching it pulls you forward again. While a hand holds on to something, the hold takes the push. Off: throwing does not move you, and your body weighs the game's 50 kg.",
                     "Erweiterte Körperphysik. An: Deine Arme stoßen kleine lose Dinge an, dein Oberkörper hat bis zur Hüfte eine eigene schmale Form, sodass du nicht mehr durch jedes Loch passt, durch das dein Kopf passt, und was du wirfst, stößt deinen Körper so weit zurück, wie es Schwung mitnimmt (dein Körper wiegt mit Anzug 100 kg, überall, wo etwas ihn stößt oder zieht: beim Werfen, an der Werkzeugleine, beim Hangeln, beim Teileschieben): Ein nach vorn geworfenes Werkzeug schiebt dich leicht zurück, fängt die Leine es auf, zieht sie dich wieder nach vorn. Hält sich eine Hand irgendwo fest, nimmt der Halt den Stoß auf. Aus: Werfen bewegt dich nicht, und dein Körper wiegt die 50 kg des Spiels."));

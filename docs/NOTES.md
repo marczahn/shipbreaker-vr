@@ -119,12 +119,23 @@ interacting, the grapple and the "entity of interest".
   `PlayerCamera`, which `AimPatch` does not reach, swapped by a transpiler); that went with the color. The grapple's
   own in-world reticle (`GrapplingHook.m_ReticleObject`, placed by `HandleAimingReticle` on the closest grapple point
   and scaled with distance) stays: it is in the world, and its point comes from the hand.
+- The grapple's target display (`VrGrappleReticle`, 0.34.1, `Steuerung/ZielanzeigeGreifer`, on by default): the
+  grapple's crosshair of the flat game is shown at the laser's point instead of hidden. `GrappleCrosshairController.Update`
+  judges from the hand again (its `PlayerCamera` loads swapped for `VrGrappleReticle.ViewFrom`, the grapple's
+  `VrAim.CameraFor`; transpiler "Grapple reticle", 3 loads), so distance, colors and the lock sound follow the hand.
+  `UpdateCrosshair` is held in the middle of the HUD (postfix: icon and denied image put on the canvas rect's world center; a first try handed the game the HUD camera's pixel center as its screen point, which put the icon far off the HUD and drew nothing); the snap target
+  shows the grapple's world marker, and `m_GrappleSnapImage` stays hidden. In `VrCrosshair.LateUpdate` a fixed box of 0.1 of the HUD's height each way around the canvas's middle is taken (the graphics' own rectangles were no help: the first measure was half the visor across and up, then the icon came out at no size at all; and the triangles the game shows around a part it can tear off sit in the middle too, put there through the hand's aim camera, and stayed behind); two seconds in, what is drawn in the box is logged once (`Grapple target display: HUD ...`); `VrUi.Draw` draws the visor
+  as four bands around it and that part of the HUD texture once more around the laser's point (`VrAim.TryGetGrappleBeam`),
+  at the visor's angular size, cut at the visor's edges. Depth per eye: the head's direction to the point plus the eye's
+  offset times the diopters, 1/d up to `ZielanzeigeTiefeNah` (5 m), SmoothStep to 0 at `ZielanzeigeTiefeFern` (10 m),
+  gliding with a 0.05 s time constant; with nothing hit (aimed into the sky) the copy is not drawn, it looked odd off the laser's end. The first draw logs `Grapple target display drawn at the
+  laser's point`.
 - The game's crosshair (`VrCrosshair`): while a tool aims from the hand (`VrAim.Aiming`), the reticles in the middle of
   the view mark where the head looks, which that tool does not use. Hidden through `CanvasRenderer.SetAlpha(0)` (the
   game never touches that alpha, so its own enabling and coloring go on): the center dot (`CentreDotUIController`, which the game only switches off for
   the tool menu), the grapple's icon, grips, denied image, center dot, snap image, thrust indicators and distance text
   (`GrappleCrosshairController`), the cutter's center reticle, cooldown ring, cut lines (`mCutLines`, created as needed,
-  so the list is collected every second) and edge points, and the Stinger's reticle (`CuttingUIController`). The cut
+  so the list is collected every second, and at once when it grows: Raik 2026-12-08 saw a new one for up to a second as dots between the Splitsaw's arms, jumping with the HUD) and edge points, and the Stinger's reticle (`CuttingUIController`). The cut
   warnings stay. Also the scanner's center dot (`ScannerUIController.m_CenterDot`, enabled while the scanner is
   active). Marc still saw a dot in the middle of the HUD, and the log said `center dot missing`: no
   `CentreDotUIController` was found. Since the log did not tell what draws it, `VrCrosshair.Scan` looks for it: 2, 5,
@@ -445,7 +456,8 @@ interacting, the grapple and the "entity of interest".
   eyes moving forward when looking down left the shoulders behind: the hips also move so that the neck sits below the
   tracked head as it sits below the game camera (at most 60 cm). Bone poses relative to the eye (the charge arm's
   wrist, the mirrored charge hand) use `VrTorso.Frame` instead of the camera's rotation. Body, camera and aiming are
-  untouched. Setting `Steuerung/OberkoerperAufrecht`. Logs: `Torso: upright, turned around the neck, the neck below
+  untouched. Setting `Steuerung/OberkoerperAufrecht` until 0.34.1; since then always on (Raik, 2026-12-07: the body
+  turning with every look no longer fit all that hangs on it). Logs: `Torso: upright, turned around the neck, the neck below
   the tracked head | back to the game`, once `Torso: from the eye, neck ... shoulders ...`.
 - Measured in test mode with the mock runtime, the head moving as on a neck (pivot 12 cm below and 8 cm behind the
   eyes), both controllers 70 cm in front at chest height: the hands fall short of the controllers by up to 11 cm
@@ -630,7 +642,11 @@ Shooter, in gameplay only: the left stick thrusts along the left controller's ai
 stick deadzone 0.15 to full at the edge (`VrControls.ShooterThrust`); tilting the controller up or down thrusts up or down.
 With the left trigger held, the stick's left and right roll at up to 100°/s (`ShooterRoll`) and only forward and back thrust; the right stick, Y and the left stick's click work as with VTOL, and the stick counts as holding the thrust
 (`Holding`, for the simple thrust mode). The flight globe shows the stick's thrust and roll as the hand offset and tilt
-that would give the same with VTOL (`TryGetHand`). The left stick is free in gameplay (the menus read it only outside it). VTOL:
+that would give the same with VTOL (`TryGetHand`). The left stick is free in gameplay (the menus read it only outside it).
+VTOL rolling on the stick (`Steuerung/RollenVtol` = Stick, Raik 2026-12-08, `StickRollsVtol`): the same roll as
+Shooter's (`StickRoll`), without the trigger and also with a tool in the left hand, not while a hand holds on (as the
+lean roll); the hand's tilt then rolls nothing (`RollFromReference` left out) and the globe shows the stick's roll as
+the tilt. The tutorial's roll tip shows the left stick without the trigger then. VTOL:
 - Hold the left trigger; moving the controller away from where it was when pressed thrusts that way (deadzone
   `Steuerung/SchubTotzone`, 2 cm, full at `Steuerung/SchubVoll`, 10 cm; full stays at least 5 cm beyond the deadzone,
   changing one pushes the other along; until 0.14.0 fixed at 2 and 15 cm), measured at the point the hand turns about when it tilts (`VrControls.ThrustAnchor`, 1 cm right, 4 cm below and 3 cm behind the grip pose, from the controller's velocity and angular velocity while Raik rolled; the angular velocity comes in the controller's own axes; 8 cm straight behind it before, some 6 cm off the axis): measured at the controller, tilting
@@ -765,7 +781,11 @@ forward: facing 90 degrees away from it, the cross moved 90 degrees off. A first
 tilt towards the eyes was tried and dropped. After the trigger is released the cross eases back to the center. Drawn per
 eye right after the visor quad, with `Hidden/Internal-Colored` (vertex colors, `_Cull` Back, `_ZTest` Always;
 `UI/Default` without culling as fallback) on meshes built at runtime. The first draw logs `Flight globe drawn (<shader>,
-radius ...)`.
+radius ...)`. Since 0.34.1 the lines are flat ribbons facing the eye, rebuilt once a frame and never thinner than 1.75
+pixels of the eye's picture (from the XR projection and `XRSettings.eyeTextureHeight`, not above the native resolution),
+with a 1 pixel fade on each side and at open ends (`_Cull` Off; only the cross's center box culls). The old square tubes
+were 0.5 to 0.9 pixels wide at the default size on a Quest 3, too thin to hit every pixel center, and broke up into
+dots in the headset; the log line now also gives the globe's radius in pixels.
 
 ## Menu control with the motion controllers
 The game's menus are fully usable with a gamepad. Each selected control has a `UIInControlBridge` that reads the
@@ -1456,8 +1476,19 @@ the mesh space of the game's `geo_suit`, with skin weights for its bones; knees,
 own in the file), `Anzug-Farbe.png`, `Anzug-Normal.png` (4096, the ripstop fabric baked in) and `Anzug-Maske.png`
 (metal, occlusion, smoothness). A release ships them in `BepInEx\plugins\ShipbreakerVR\Anzug` (`SUIT_DIR` of
 `tools/build-release.sh`); `BepInEx\ShipbreakerVR-suit-local\Originalarme` goes first where it is there, for trying
-other files. Without the files, or with *Body* set to *Aus* in the VR options (`Bild/Anzugqualitaet`), the
-game's own body shows.
+other files. Without the files, or with *Body* set to *Game's body* in the VR options (`Bild/Anzugqualitaet = Aus`),
+the game's own body shows; *None* (`Keiner`) hides `geo_suit` as well, only the arms and hands draw. Raik
+(2026-12-06) took the switch for doing nothing: it had only *Off* (the game's body) and the new body, and from the
+head both are an orange suit below the chest; the log showed it switching each time. Hence the third value and the
+plain names; the names in the .cfg stay.
+With three values Raik saw *New body* spring on to *None* (log 17:44: the suit dressed and at once hidden, three
+times): one press went two values on, which with two values had looked like doing nothing. The game's
+`OptionEntryList.Update` steps at most once a frame and repeats a held stick only after 0.8 s, so the second step
+comes from elsewhere; `VrOptions.TryStep` now holds back a second step of the same row within 0.2 s and logs every
+step with its callers ('Options list ...'), to find the source. Raik's test (18:04) found it: both steps come from
+`OptionEntryList.Update`, the second two frames after the first but 1.1 s later, since building the new suit stops
+the game that long; the stick still pushed then counts as held past the first repeat (0.8 s). Time alone did not hold
+it back, so a second step within 5 frames is held back too.
 
 `geo_suit` stays and only stops drawing, so the game keeps switching it as before and the suit follows. The helmet
 hangs on the head bone and, for the player wearing it, only casts its shadow, since the camera sits inside it. The
@@ -1596,7 +1627,7 @@ aiming and climbing for everyone. Ask Raik before the release.
 - **Placing the tools on the body** (Raik 2026-11-26): `VrToolPlace`, switch Justierung/WerkzeugPositionAnpassen in the VR options right under "Werkzeuge justieren". On, the grip at the grapple (right hip) or the detonator (left hip), in their zones, takes the hanging tool itself instead of drawing it; it moves rigidly with the controller and stays where the grip lets go, stored as GreifhakenPlatz / ZuenderPlatz ("x y z / pitch yaw roll", body-local as `VrBeltGrapple.BodyAt` / `DetonatorAt`, turn against the heading; mirrored for the left-handed). The grapple's grip ball (`VrToolBelt.GripAt`) moves and turns with it, the detonator's box moves by as much (`DetonatorShift`). The dragging hand is blocked from climbing and handing over (`VrToolFit.Blocks`). Log "Tool place: ...".
 - **The wall before the tools** (Raik 2026-11-26): a hand in a body zone (grapple, detonator, charges, cutter) with something fixed within `VrClimb.Reach` (`VrClimb.WallNear`: no rigidbody or a kinematic one, not the player's, not a tool afloat) is in no zone, so the grip holds the wall; to draw a tool, turn a little away. Log "Tool belt: ... the wall comes first".
 
-- **Loading screens as sharp as the Hab's screens** (Raik 2026-11-26: their edges look restless): while `SceneLoader.LoadScreenVisible`, the UI texture is drawn as at a Hab screen (`VrUi`: Anzeige/MonitorSchaerfe times the window, at most 4096 wide, mip levels, trilinear, anisotropic, `MonitorMipBias`). To be brought to other screens step by step where needed. Log: "UI texture ... created" as it changes.
+- **Loading screens as sharp as the Hab's screens** (Raik 2026-11-26: their edges look restless): while `SceneLoader.LoadScreenVisible`, the UI texture is drawn as at a Hab screen (`VrUi`: Anzeige/MonitorSchaerfe times the window, at most 4096 wide, mip levels, trilinear, anisotropic, `MonitorMipBias`). Since 0.34.1 a window less than 1440 high counts as 1440 high (`MinSharpHeight`): with a 1080p window the HUD came out coarser in the same headset. To be brought to other screens step by step where needed. Log: "UI texture ... created" as it changes.
 
 - **No detonator before the charges are unlocked** (Raik 2026-11-26): the game keeps the charges in the loadout but blocks `SelectDemoCharge` (`DemoChargeController.Start`, until `UnlockAbilityEvent` DemoCharge or unlimited charges). While that is blocked, `VrBeltGrapple.HangDetonator` hangs nothing at the hip. Log: "the demo charges are locked / unlocked".
 - Skipping (Raik 2026-11-26: "all video sequences with one press of A", station dialogues with Y "one line or one
@@ -1971,6 +2002,9 @@ Ignore Raycast layer, where the small debris is).
   else the hip), and the part from the hand to the tool is wound in to the way there plus the reel's slack
   (`VrToolLine.Update`'s `winds`). Once the hand lets go the reel winds all of it in at its 1.2 m/s, and the line is
   hidden when no more is out than the reel leaves (`VrToolLine.Wound`), after 6 s at the latest (`WindUntil`).
+  Since 0.34.1 the same when a tool is put back with no hand on its line but more of it out than the reel leaves
+  (Raik 2026-12-08: put away with the line far out, it was gone at once): the reel winds it in from the moment the
+  tool is at its place. Log `Tool line N: put away with X m out, wound in`.
 - The line that is seen is held by nothing any more (Raik 2026-11-28, with screenshots of knots and sharp folds at the
   tool and of the line through a thin antenna: "it should slide over edges sideways and move along its own length; it
   should not hang anywhere, only not get into a collision body"). The bends of `LineWrap` are no longer held points of
@@ -2533,6 +2567,22 @@ confidence 1.00):
   the Quest's body tracking, a user request for it from January 2024 is unanswered. Virtual Desktop also offers the
   body as emulated Vive trackers for SteamVR, which this does not use. Not tested: Quest Link (Meta's own runtime may
   offer the extension), anything else.
+- The arms (Raik, 2026-12-06, experiment after 0.34.0: "the Quest really sees chest, shoulders, elbows and trunk"):
+  the joints are read up to the right wrist's twist joint (17). Of each arm only the way the elbow stands off the line
+  from its upper arm's joint (the shoulder) to its wrist's twist joint is taken (`VrBodyTracking.TryElbow`, smoothed
+  over 0.05 s; 0.08 s first was a little slow for Raik), never the place: the suit's arms have their own lengths and the hands stay on the controllers.
+  `VrHands.Elbow` turns its pole (the guess from the body and the hand's turn) towards that way, eased in and out over
+  0.2 s (first 0.3 s), and by how clearly the arm is bent (nothing below 2 cm off the line, all of it from 6 cm), so a straight arm
+  keeps the guess. Its own row *Body tracking: arms* (`Experimente/KoerpertrackingArme`, off by default, at once).
+  The log names the tracked arm lengths and how far the tracked elbow stands from the guess. Not tried yet.
+- Leaning to roll (Raik, 2026-12-07, to try): `VrBodyTracking.TrySideLean` gives the spine's angle out of the plane of
+  up and the chest's forward (`LeanRoll.Side`, an arcsine, so bending forward neither counts nor magnifies the sideways
+  part); `VrControls.RollFromLean` rolls around the head's forward as VTOL's hand tilt does (`RollSpeed`), nothing up to
+  8 degrees, all of it from 25 (`LeanRoll.Rate`), through the tutorial's roll blocks. Not while a hand holds on, never
+  with Stabilized. The lean is measured against the room, so the roll does not feed back. Row *Body tracking: lean to
+  roll* (`Experimente/KoerpertrackingRollen`, off). Log: "Lean roll:" when it starts and stops. Not tried yet.
+- Bending to pitch was tried the same day (forward or back more than 8 degrees tips the view, as the right stick)
+  and taken out again: in the headset it threw the view about (Raik, 2026-12-07). Not to be tried again as is.
 
 ## Tools afloat are taken as they lie (0.34.0)
 
@@ -2565,3 +2615,46 @@ the little finger's knuckle towards the index finger's, leaning back a little. T
 finger is. Each change is logged ("Hands: ... thumb goes up").
 Raik's right controller: its stick's sensor hangs (tells of a touch for good), so his right thumb never goes up; he
 tests with the left, the right hand runs the same code. Not yet seen in the headset.
+
+## Tools knock loose things aside (0.34.1)
+
+Raik, 2026-12-06: with a tool in the hand one should knock away small things and fragments that do not weigh 100 kg,
+as with the hands' impulses, "but quite a bit stronger: the tools weigh 5 kg and are rigid, not as squishy as the
+hands. 5 kg plus the movement."
+Before, with extended tool physics, every loose thing stopped the tool as a wall does (`VrToolCollide.Free`), and the
+tool pushed nothing; pushing heavy parts with the tool had been tried and left out earlier.
+`VrToolPush`, late in the frame after the arms (`VrArmPush`): the tool's shape as `VrToolCollide` placed it this frame
+(`TryGetPose`: the boxes of its model, or the ball along it for the second tool), grown by 1.5 cm and swept from last
+frame's pose in steps of 3 cm. A blow as of a body of the tool's mass (Tool weight, 5 kg, plus 3 kg of the arm behind
+it) into the thing at the speed the controller's pose goes into it at that point, half elastic: the thing gets
+1.5 × M / (M + m) of that speed, at most 10 m/s. Up to 25 kg the tool goes through the thing (`VrToolPush.Passes`,
+asked in `VrToolCollide.Free`) and pushes it on each frame it is in it (the bounce only the first frame); heavier, up
+to 2000 kg, the tool stops at it as before and it gets one blow as the tool comes to it. Held things, tools afloat,
+the player's body and parts just let go (`VrArmPush.Spares`) are left alone. A buzz per blow, the log names each
+("Tool push: ..."). No push back on the body (the hands' blows have none either). Not yet seen in the headset.
+
+## Options with presets (0.34.1)
+
+Raik, 2026-12-06/07: the VR options were too long to find one's way. Comfort, Gameplay and Physics start with a preset
+row (`VrOptions.Preset`, `PresetRow`): three levels, each a value for a list of rows; the row shows the level all of
+them are at or Custom, and a step sets all of them (from Custom to the first or the last). Personal rows are left out
+(head height and sideways, world scale, hand tilt, visor and menu places, the turning value, thrust dead zones, forces,
+the experiments). Rows can hang on other settings: `Row.Dynamic` refreshes them on any change, `Row.LabelNow` renames
+(the turning row is *Turning speed (°/s)* or *Turn step (°)*, `SliderRow.Pick` choosing `Drehgeschwindigkeit` or
+`Drehschritt`), `Row.Enabled` greys a row out (selectable off, alpha 0.4) and makes it ignore input (*Movement
+direction* only with Shooter). `SomeOf` offers only some values of an enum (Thrust complexity without Simple).
+- Turning: `Steuerung/Drehart` (Stufenlos/Schritte), `Drehgeschwindigkeit` (°/s, 10-240) and `Drehschritt` (°, 10-90),
+  taken over from the old `Drehen` (Snap30/45/90 to the step); smooth speed once from the game's mouse sensitivity (47.5
+  times it, `DrehgeschwindigkeitUebernommen`). Pitch still follows the game's vertical sensitivity.
+- Brake assist (`Steuerung/Bremshilfe`, `BrakeAssistPatch`): instead of Schubmodus Einfach (which becomes Standard with
+  it). Brakes against the way at the jetpack's thrust that way (`FlightThrusters.Against`), fuel as thrusting
+  (`FlightThrusters.Drain`), also with the beam on. While the grapple reels in (`GrapplingHook.IsRetracting`) no
+  braking but at most 15 m/s; after the last hand lets go (`VrClimb.LetGoAt`) 2.25 s of drift unless thrust or the reel
+  came after (`BrakeAssist.Drifts`). Log "Brake assist:".
+- Motion vignette (`Anzeige/Bewegungsvignette`, `VrVignette`): measured on the rig (turn rate, speeding up, a little
+  speed), faded over ~0.25 s; a ring per eye around that eye's straight ahead, clear within 42/35/28 degrees, black 14
+  degrees beyond, drawn in our UI pass under the HUD. Not tried in the headset yet.
+- Movement direction (`Steuerung/Bewegungsausrichtung`): Shooter's forward from the head (`HeadRotation`) instead of the
+  left controller's aim.
+- Not built yet: handedness of the controls (thrust hand and turning hand swapped); the buttons on the right
+  controller need checking for conflicts first.

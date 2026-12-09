@@ -37,16 +37,19 @@ namespace ShipbreakerVR
         // Originalarme (Raik, 2026-11-19): the body of the T-pose model without its arms, rigid at the chest, and the
         // game's arms as they are: their round cap at the shoulder sits in the body's side like a ball joint, so nothing
         // of the suit follows the arms (no Shoulders.Follow). Knees, feet and toes have joints of their own in the file.
-        public enum Quality { Aus, Originalarme }
+        // Keiner (Raik, 2026-12-06): no body at all, only the arms and hands. Until then the switch had only Aus (the
+        // game's body) and Originalarme; from the head both are an orange suit below the chest, and Raik took the switch
+        // for doing nothing. The names stay as they are in the .cfg.
+        public enum Quality { Keiner, Aus, Originalarme }
 
         private static bool ArmsAsTheyAre => Folder != null;
 
-        // The folder with the suit's files, or null: none there, or the suit off (Aus).
+        // The folder with the suit's files, or null: none there, or another body chosen (Aus, Keiner).
         private static string Folder
         {
             get
             {
-                if (VrSettings.SuitQuality == null || VrSettings.SuitQuality.Value == Quality.Aus) return null;
+                if (VrSettings.SuitQuality == null || VrSettings.SuitQuality.Value != Quality.Originalarme) return null;
                 var local = Path.Combine(Paths.BepInExRootPath, "ShipbreakerVR-suit-local", Quality.Originalarme.ToString());
                 if (File.Exists(Path.Combine(local, "Anzug-Koerper.suit"))) return local;
                 var shipped = Path.Combine(Paths.PluginPath, "ShipbreakerVR", "Anzug");
@@ -89,6 +92,11 @@ namespace ShipbreakerVR
             if (!VrXr.IsRunning)
             {
                 Undress();
+                return;
+            }
+            if (VrSettings.SuitQuality != null && VrSettings.SuitQuality.Value == Quality.Keiner)
+            {
+                HideGameBody();
                 return;
             }
             if (failed) return;
@@ -1203,8 +1211,37 @@ namespace ShipbreakerVR
             cappedArms.sharedMesh = capsMesh;
         }
 
+        // Keiner: the game's body stops drawing (as under the suit), its arms stay. Looked for again for a new player.
+        private static SkinnedMeshRenderer hiddenBody;
+
+        private static void HideGameBody()
+        {
+            if (hiddenBody != null)
+            {
+                hiddenBody.forceRenderingOff = true;
+                return;
+            }
+            if (Time.unscaledTime < nextSearch) return;
+            nextSearch = Time.unscaledTime + 1f;
+            foreach (var found in Object.FindObjectsOfType<SkinnedMeshRenderer>())
+            {
+                if (found.name != BodyName || found.sharedMesh == null) continue;
+                hiddenBody = found;
+                found.forceRenderingOff = true;
+                Plugin.Log.LogInfo($"Local suit: no body, '{VrUtil.Path(found.transform)}' hidden, the arms stay");
+                return;
+            }
+        }
+
+        private static void ShowGameBody()
+        {
+            if (hiddenBody != null) hiddenBody.forceRenderingOff = false;
+            hiddenBody = null;
+        }
+
         private static void Undress()
         {
+            ShowGameBody();
             Backpack.Remove();
             Mannequin.Remove();
             OwnJoints.Remove();
@@ -1374,6 +1411,7 @@ namespace ShipbreakerVR
             material = visorMaterial = null;
             colour = normal = mask = null;
             failed = checkedFiles = false;
+            nextSearch = 0f;
         }
     }
 }

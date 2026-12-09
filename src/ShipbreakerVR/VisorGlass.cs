@@ -523,11 +523,13 @@ namespace ShipbreakerVR
         // Glass scatters a little of the light that goes through it: most of it close around the sun, less and less
         // far from it, but never quite nothing, so the whole pane lifts a little as one looks towards the sun. 1 on
         // the sun. Made of two fractions over 1 - cos of the angle, as it runs for every corner of the pane each frame.
+        // Raik, 2026-12-07: the glass in the sun still looked milky, the view clearly flatter than with the glass off;
+        // the wide part halved (0.15 before), the glow close around the sun as it was.
         public static float Veil(Vector3 direction, Vector3 sunPoint)
         {
             var off = Mathf.Max(0f, 1f - Vector3.Dot(direction, sunPoint));
             var wide = 1f + off / 0.04f;
-            return 0.85f / (1f + off / 0.004f) + 0.15f / (wide * wide);
+            return 0.925f / (1f + off / 0.004f) + 0.075f / (wide * wide);
         }
 
         // The sheen towards the pane's rim, where one looks through the glass at a flat angle: none over the middle
