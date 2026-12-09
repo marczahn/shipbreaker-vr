@@ -73,8 +73,14 @@ namespace ShipbreakerVR
         // angles, which seen from the head lie closer together the nearer the part (the hand is in front of the head);
         // so the dots are laid out anew along each unbroken run of the line, from where it starts. A run breaks where a
         // sample misses or jumps more than LineJump of its distance from the muzzle (onto another surface).
-        private const float LineDotSize = 0.0036f;
-        private const float LineDotCore = 0.0014f;
+        // Raik, the same evening: 30% smaller again, and more even across the dot: less bright in the middle, a little
+        // brighter towards the edge (LineDotProfile), instead of the hot core fading out to nothing.
+        private const float LineDotSize = 0.0025f;
+        private const float LineDotCore = 0.0009f;
+        // How opaque a line dot is from its middle out: (radius as a share of the dot, opacity).
+        private static readonly Vector2[] LineDotProfile = { new Vector2(0f, 0.85f), new Vector2(0.6f, 0.85f), new Vector2(0.85f, 0.6f), new Vector2(1f, 0f) };
+        // The line dots' middle, only a little lighter than the cutter's red.
+        private static readonly Color LineDotCoreColor = new Color(2.5f, 0.55f, 0.4f);
         private const float LineDotStep = 0.75f;
         private const float LineJump = 0.06f;
         private const int DotSegments = 16;
@@ -131,6 +137,8 @@ namespace ShipbreakerVR
         private static Material tetherMaterial;
         private static Mesh dotMesh;
         private static Material coreMaterial;
+        private static Mesh lineDotMesh;
+        private static Material lineCoreMaterial;
 
         private static readonly AccessTools.FieldRef<CuttingToolController, CuttingController> CuttingControllerOf =
             AccessTools.FieldRefAccess<CuttingToolController, CuttingController>("m_CuttingController");
@@ -429,8 +437,8 @@ namespace ShipbreakerVR
         private static void DrawLineDot(CommandBuffer cmd, Vector3 eye, Vector3 point)
         {
             var distance = Vector3.Distance(eye, point);
-            DrawDisc(cmd, eye, point, LineDotSize * distance, beamMaterial);
-            DrawDisc(cmd, eye, point, LineDotCore * distance, coreMaterial);
+            DrawDisc(cmd, eye, point, LineDotSize * distance, beamMaterial, lineDotMesh);
+            DrawDisc(cmd, eye, point, LineDotCore * distance, lineCoreMaterial, lineDotMesh);
         }
 
         private static void DrawImpact(CommandBuffer cmd, Vector3 eye, float scale, Vector3 point, Material glow, Material core)
@@ -441,12 +449,44 @@ namespace ShipbreakerVR
         }
 
         // A disc of that radius facing the eye.
-        private static void DrawDisc(CommandBuffer cmd, Vector3 eye, Vector3 point, float radius, Material material)
+        private static void DrawDisc(CommandBuffer cmd, Vector3 eye, Vector3 point, float radius, Material material, Mesh mesh = null)
         {
             var toEye = eye - point;
             if (toEye.sqrMagnitude <= 1e-4f) return;
             var matrix = Matrix4x4.TRS(point + toEye * DotLift, Quaternion.LookRotation(-toEye), Vector3.one * radius);
-            cmd.DrawMesh(dotMesh, matrix, material, 0, 0);
+            cmd.DrawMesh(mesh != null ? mesh : dotMesh, matrix, material, 0, 0);
+        }
+
+        // A flat disc of radius 1 facing along z, in rings whose opacity follows the profile (radius, opacity) from the middle.
+        private static Mesh ProfiledDisc(string name, Vector2[] profile)
+        {
+            var vertices = new List<Vector3> { Vector3.zero };
+            var colors = new List<Color> { new Color(1f, 1f, 1f, profile[0].y) };
+            var triangles = new List<int>();
+            for (var ring = 1; ring < profile.Length; ring++)
+            {
+                var start = vertices.Count;
+                for (var i = 0; i < DotSegments; i++)
+                {
+                    var angle = i * 2f * Mathf.PI / DotSegments;
+                    vertices.Add(new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * profile[ring].x);
+                    colors.Add(new Color(1f, 1f, 1f, profile[ring].y));
+                }
+                for (var i = 0; i < DotSegments; i++)
+                {
+                    var a = start + i;
+                    var b = start + (i + 1) % DotSegments;
+                    if (ring == 1)
+                    {
+                        triangles.AddRange(new[] { 0, a, b });
+                        continue;
+                    }
+                    var c = a - DotSegments;
+                    var d = b - DotSegments;
+                    triangles.AddRange(new[] { c, a, b, c, b, d });
+                }
+            }
+            return new Mesh { name = name, vertices = vertices.ToArray(), colors = colors.ToArray(), triangles = triangles.ToArray() };
         }
 
         // A line is a strip along its direction, turned to face the eye.
@@ -711,6 +751,8 @@ namespace ShipbreakerVR
                 dotTriangles[i * 3 + 2] = (i + 1) % DotSegments + 1;
             }
             dotMesh = new Mesh { name = "ShipbreakerVR Aim Dot", vertices = dotVertices, colors = dotColors, triangles = dotTriangles };
+            lineDotMesh = ProfiledDisc("ShipbreakerVR Line Dot", LineDotProfile);
+            lineCoreMaterial = VrUtil.DepthTestedMaterial(LineDotCoreColor);
 
             // A flat ring of radius 1 facing along z.
             var vertices = new Vector3[RingSegments * 2];
@@ -739,7 +781,7 @@ namespace ShipbreakerVR
         public static void Release()
         {
             if (aim != null) Object.Destroy(aim.gameObject);
-            foreach (var o in new Object[] { beamMesh, beamMaterial, grappleMaterial, grappleCoreMaterial, ringMesh, tetherMaterial, dotMesh, coreMaterial })
+            foreach (var o in new Object[] { beamMesh, beamMaterial, grappleMaterial, grappleCoreMaterial, ringMesh, tetherMaterial, dotMesh, coreMaterial, lineDotMesh, lineCoreMaterial })
                 if (o != null) Object.Destroy(o);
             aim = null;
             throwOrigin = null;
@@ -752,6 +794,8 @@ namespace ShipbreakerVR
             tetherMaterial = null;
             dotMesh = null;
             coreMaterial = null;
+            lineDotMesh = null;
+            lineCoreMaterial = null;
             beamCollider = secondBeamCollider = null;
             VrGrappleMarks.Release();
             cutPoints.Clear();
