@@ -347,10 +347,6 @@ Yes, press F3 in the game.
 Yes. They keep working while you look around with the headset. Set **Thrust control type** to *Off* in the VR options if
 you don't fly with the motion controllers.
 
-**Is this the same as the ShipbreakerVr mod by Raicuparta?**
-No. Raicuparta's mod was an earlier, simpler VR mode for the same game without motion controls; this mod builds on
-parts of it. Use only one of the two at a time.
-
 **Does it work with other mods?**
 That has not been tested.
 
@@ -392,8 +388,6 @@ request to you; the legal terms are in [LICENSE](LICENSE).
 
 ## Thanks
 
-- **Raicuparta**, whose [ShipbreakerVr](https://github.com/Raicuparta/shipbreaker-vr) mod showed how to get VR into
-  this game; our VR setup builds on it.
 - **[Bobmightypirate](https://github.com/Bobmightypirate)**, for testing and ideas.
 - **BepInEx** and **Unity's OpenXR plugin**, which make the mod possible.
 - **Blackbird Interactive**, for making the game.

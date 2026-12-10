@@ -134,8 +134,8 @@ whoever asks.
   - Picture and diagnosis: `VrDebrisRange`, `VrLampShadows` (options under Bild), `VrDiagnostics` / `VrHabSurvey` /
     `VrLoadTrace` / `VrRenderInfo` (the F8 dump, the Hab's floor plan, load screens and HDRP's state in the log).
   A new module gets its line here in the same change.
-- `unity/ShipbreakerVRUnity/` – helper project that builds the `xrmanager` AssetBundle with the XR/OpenXR settings and
-  collects the OpenXR DLLs (menu *ShipbreakerVR → Build for the game*).
+- `unity/ShipbreakerVRUnity/` – helper project that creates the XR/OpenXR settings, builds them into the `xrmanager`
+  AssetBundle and collects the OpenXR DLLs (menu *ShipbreakerVR → Build for the game*).
 - `docs/NOTES.md` – technical findings about the game and why the mod does what it does.
 - `README.md` – the players' front page (written for non-technical users); `CONTRIBUTING.md` – building and layout for developers;
   `docs/EINSTIEG.md` – German starter guide for contributors without a software background (workflow, words, rules).

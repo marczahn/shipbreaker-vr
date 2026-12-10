@@ -198,7 +198,6 @@ All license texts are in `BepInEx\plugins\ShipbreakerVR\licenses\`; `THIRD-PARTY
 | Unity Doorstop 4.4.0 (BepInEx loader) | `winhttp.dll` | LGPL-2.1 |
 | Unity OpenXR 1.2.8, XR Management 4.2.1, Input System 1.0.2 | `Unity.XR.*.dll`, `Unity.InputSystem.dll`, `UnityOpenXR.dll` | Unity Companion License |
 | Khronos OpenXR loader | `openxr_loader.dll` | Apache-2.0 |
-| XR settings derived from ShipbreakerVR by Raicuparta | AssetBundle | MIT |
 
 The LGPL-licensed `winhttp.dll` is shipped unmodified; its source code is available at
 https://github.com/NeighTools/UnityDoorstop (tag v4.4.0).
